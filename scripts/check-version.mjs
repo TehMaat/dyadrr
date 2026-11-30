@@ -42,7 +42,7 @@ if (baseRef && current) {
   }
   const base = parse(baseVersion);
   // Solo le PR che cambiano ciò che si usa alzano la versione (standard comune, .github/standard/versioni.md).
-  const changed = execFileSync('git', ['diff', '--name-only', `${baseRef}...HEAD`], { encoding: 'utf8' })
+  const changed = execFileSync('git', ['diff', '--name-only', baseRef, 'HEAD'], { encoding: 'utf8' })
     .split('\n')
     .filter(Boolean);
   const app = changed.filter((f) => /^(src\/|bin\/|Dockerfile$|package(-lock)?\.json$)/.test(f));
