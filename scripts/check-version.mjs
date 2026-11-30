@@ -1,4 +1,5 @@
-// Controlli di versioning per una PR (CONTRIBUTING.md, "Versioning").
+// Controlli di versioning per una PR (CONTRIBUTING.md, "Versioning"): solo le PR che cambiano
+// l'app (src/, bin/, Dockerfile, package.json) devono alzare la versione.
 // Uso: node scripts/check-version.mjs [ref-di-base]   (per esempio origin/main)
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -25,7 +26,7 @@ if (lock.version !== version || lock.packages?.['']?.version !== version) {
 }
 
 if (!changelogSection(version)) {
-  errors.push(`docs/CHANGELOG.md: no "## [${version}]" section`);
+  errors.push(`CHANGELOG.md: no "## [${version}]" section`);
 }
 
 const baseRef = process.argv[2];
@@ -40,7 +41,14 @@ if (baseRef && current) {
     // Nessun package.json sulla base: è la prima versione.
   }
   const base = parse(baseVersion);
-  if (base && !greater(current, base)) {
+  // Solo le PR che cambiano ciò che si usa alzano la versione (standard comune, .github/standard/versioni.md).
+  const changed = execFileSync('git', ['diff', '--name-only', baseRef, 'HEAD'], { encoding: 'utf8' })
+    .split('\n')
+    .filter(Boolean);
+  const app = changed.filter((f) => /^(src\/|bin\/|Dockerfile$|package(-lock)?\.json$)/.test(f));
+  if (base && app.length === 0) {
+    console.log(`version ${version}: no app file changed, no bump needed`);
+  } else if (base && !greater(current, base)) {
     errors.push(`package.json: version ${version} must be higher than ${baseVersion} on ${baseRef}`);
   }
   console.log(`version ${version} (base ${baseRef}: ${baseVersion ?? 'none'})`);

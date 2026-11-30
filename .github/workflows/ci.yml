@@ -36,9 +36,9 @@ jobs:
             exit 1
           fi
 
-  # Ogni PR alza la versione e la descrive nel CHANGELOG (CONTRIBUTING.md).
+  # Ogni PR che cambia Dyadrr alza la versione e la descrive nel CHANGELOG (CONTRIBUTING.md).
   version:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

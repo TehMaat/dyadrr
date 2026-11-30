@@ -78,8 +78,6 @@ Nessuno: il container (studio §14, decisione 7) è fatto dalla 0.12.0.
 - `test/docs.test.ts` tiene la documentazione allineata al codice
   (vedi [CONTRIBUTING.md](../CONTRIBUTING.md#documentazione)): tabelle,
   variabili, link, immagini, diagrammi e nomi inventati.
-- `test/branch-cleanup.test.ts` prova le regole della pulizia dei branch
-  (`scripts/branch-cleanup.mjs`, [WORKFLOW.md](WORKFLOW.md#pulizia-dei-branch)).
 - `test/inputs.test.ts`, `test/audio.test.ts`, `test/measure.test.ts`,
   `test/build.test.ts`, `test/verify.test.ts`, `test/cli.test.ts` e `test/tools.test.ts` usano
   ffmpeg, ffprobe e mkvtoolnix veri: generano piccoli MKV in una cartella temporanea
@@ -146,6 +144,5 @@ Fuori da `src/`, in `scripts/`; non fanno parte della libreria
 |---|---|
 | `scripts/check-version.mjs` | Controllo di versione e CHANGELOG nelle PR (`npm run check:version`) |
 | `scripts/changelog.mjs` | Le note della release dalla sezione del CHANGELOG (workflow **Release**) |
-| `scripts/branch-cleanup.mjs` | La pulizia dei branch (workflow **Branch cleanup**) |
 | `scripts/docs-diagrams.mjs` | I diagrammi della documentazione, da Mermaid a SVG (`npm run docs:diagrams`) |
 | `scripts/docs-screens.mjs` | Le schermate del terminale della documentazione (`npm run docs:screens`) |

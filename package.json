@@ -1,8 +1,8 @@
 {
   "name": "dyadrr",
-  "version": "0.26.0",
+  "version": "0.26.1",
   "description": "Unisce l'audio italiano di un rip al video migliore di un altro, senza ricodificare",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
