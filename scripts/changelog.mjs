@@ -1,9 +1,9 @@
-// Legge le sezioni di docs/CHANGELOG.md.
+// Legge le sezioni di CHANGELOG.md.
 // Uso: node scripts/changelog.mjs <versione>  → stampa le note di quella versione.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-export const CHANGELOG = new URL('../docs/CHANGELOG.md', import.meta.url);
+export const CHANGELOG = new URL('../CHANGELOG.md', import.meta.url);
 
 /** Testo della sezione `## [versione]`, senza il titolo; `null` se manca. */
 export function changelogSection(version, text = readFileSync(CHANGELOG, 'utf8')) {
@@ -19,7 +19,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const version = process.argv[2];
   const section = version ? changelogSection(version) : null;
   if (!section) {
-    console.error(`docs/CHANGELOG.md: no section for version ${version ?? '(missing)'}`);
+    console.error(`CHANGELOG.md: no section for version ${version ?? '(missing)'}`);
     process.exit(1);
   }
   console.log(section);

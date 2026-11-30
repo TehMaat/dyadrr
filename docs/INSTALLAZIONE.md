@@ -178,7 +178,7 @@ Il significato di ogni valore è in [CLI.md](CLI.md#scelte) e
 - **Da sorgente:** `git pull && npm ci && npm run build`; con `npm link` i
   comandi puntano già alla nuova build.
 
-Prima di aggiornare conviene leggere il [CHANGELOG](CHANGELOG.md): una
+Prima di aggiornare conviene leggere il [CHANGELOG](../CHANGELOG.md): una
 versione che cambia l'analisi rende superati i report vecchi per
 `merge --expect` e per `dyadrr-pairs` ([COPPIE.md](COPPIE.md#report-importati)).
 

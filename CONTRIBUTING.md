@@ -50,11 +50,13 @@ Aggiungi la scelta della lingua di misura
 
 ## Versioning
 
-Dyadrr usa il [semantic versioning](https://semver.org), con le stesse regole
-di Wayfinderr. La versione sta in `package.json` (e `package-lock.json`, che
-`npm version` aggiorna insieme).
+Dyadrr usa il [semantic versioning](https://semver.org), con le regole dello
+[standard comune](https://github.com/TehMaat/unified-docs) di tutti i progetti
+del maintainer (`.github/standard/versioni.md`). La versione sta in `VERSION`,
+`package.json` e `package-lock.json`, allineati da `bump.py`.
 
-**Ogni pull request verso `main` alza la versione**, mai la abbassa:
+**Ogni pull request che cambia Dyadrr** (`src/`, `Dockerfile`, `package.json`)
+alza la versione, mai la abbassa; le PR di sole docs, test, CI o Dependabot no:
 
 - **patch** (`0.1.0` → `0.1.1`): solo correzioni;
 - **minor** (`0.1.1` → `0.2.0`): nuove funzioni o comportamenti diversi;
@@ -62,28 +64,23 @@ di Wayfinderr. La versione sta in `package.json` (e `package-lock.json`, che
   candidato naturale per la 1.0.0 è la chiusura della fase 1, con il
   contratto del report stabile.
 
+Le voci si scrivono, in inglese e per chi usa Dyadrr, nella sezione
+`## [Unreleased]` in cima a [CHANGELOG.md](CHANGELOG.md), sotto `### New`,
+`### Fixed` e `### Upgrade notes` (solo quelle che servono). Poi:
+
 ```bash
-npm version <nuova-versione> --no-git-tag-version
+python3 .github/standard/bump.py patch   # solo correzioni
+python3 .github/standard/bump.py minor   # funzioni o comportamenti nuovi
 ```
 
-Nella stessa PR si aggiunge in cima a [docs/CHANGELOG.md](docs/CHANGELOG.md)
-la sezione della nuova versione:
-
-```markdown
-## [0.2.0] - AAAA-MM-GG
-
-### Aggiunto
-### Modificato
-### Corretto
-### Rimosso
-```
-
-(solo le sottosezioni che servono, con voci scritte per chi usa Dyadrr).
+trasforma `Unreleased` nella sezione della nuova versione e aggiorna
+`VERSION`, `package.json` e `package-lock.json`.
 
 **Controlli automatici**
-- In ogni PR la CI verifica che la versione sia più alta di quella di `main`,
-  che `package-lock.json` sia allineato e che il CHANGELOG abbia la sezione
-  della versione (`npm run check:version -- origin/main` la lancia in locale).
+- In ogni PR la CI verifica che la versione sia più alta di quella di `main`
+  se la PR cambia Dyadrr, che `package-lock.json` sia allineato e che il
+  CHANGELOG abbia la sezione della versione (`npm run check:version --
+  origin/main` la lancia in locale). Le PR di Dependabot sono escluse.
 - Al merge su `main` il workflow **Release** crea il tag `vX.Y.Z` e la release
   GitHub, con le note prese dalla sezione del CHANGELOG. Non serve creare il
   tag a mano.
@@ -105,7 +102,7 @@ documenti che tocca**, nella stessa PR.
 
 | Cosa cambia | Cosa aggiornare |
 |---|---|
-| Qualsiasi PR | versione e [docs/CHANGELOG.md](docs/CHANGELOG.md) |
+| Qualsiasi PR che cambia Dyadrr | versione e [CHANGELOG.md](CHANGELOG.md) |
 | Comandi, opzioni, variabili d'ambiente, scelte | [docs/CLI.md](docs/CLI.md), e il [README](README.md) se è nell'uso rapido |
 | Codici di rifiuto, errore o avviso, codici di uscita | [docs/CODICI.md](docs/CODICI.md) |
 | Campi del report, eventi o fasi di `--progress json` | [docs/REPORT.md](docs/REPORT.md); per una modifica incompatibile anche `REPORT_FORMAT` |
@@ -123,7 +120,7 @@ documenti che tocca**, nella stessa PR.
 | Una variabile `DYADRR_*` nuova o tolta | la tabella delle variabili del [README](README.md#variabili-dambiente), [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md) e [docs/CLI.md](docs/CLI.md) |
 | Un rifiuto o un errore che gli utenti incontrano spesso | [docs/FAQ.md](docs/FAQ.md) |
 | Una parola nuova del metodo | [docs/GLOSSARIO.md](docs/GLOSSARIO.md) |
-| Workflow, regole o configurazione della pulizia dei branch | [docs/WORKFLOW.md](docs/WORKFLOW.md) e `.github/branch-cleanup.json` |
+| Workflow | [docs/WORKFLOW.md](docs/WORKFLOW.md) |
 | Un nuovo documento in `docs/` | l'indice [docs/README.md](docs/README.md) |
 | Esempi, prove, film o percorsi citati | **nomi inventati** ([docs/README.md](docs/README.md#nomi)): mai titoli veri, utenti, host o percorsi personali |
 
@@ -146,8 +143,8 @@ scostarsene, si aggiorna prima lo studio.
   `.ts` e `.json` di `src/`;
 - [docs/COPPIE.md](docs/COPPIE.md) non riporta le chiavi dell'elenco, le
   categorie, i verdetti e i campi del riassunto di `src/pairs.ts`;
-- [docs/CHANGELOG.md](docs/CHANGELOG.md) non ha la sezione della versione di
-  `package.json`;
+- [CHANGELOG.md](CHANGELOG.md) non ha `Unreleased` in cima e poi la sezione
+  della versione di `package.json`;
 - la tabella delle variabili del [README](README.md#variabili-dambiente) non
   elenca esattamente le variabili `DYADRR_*` del codice, o un documento cita
   una variabile che non esiste (né nel codice né nel Compose);
@@ -163,13 +160,13 @@ Le regole complete, e cosa controlla la CI, sono in
 
 ## Branch
 
-Un branch per modifica, cancellato dopo il merge. Lo fa il workflow **Branch
-cleanup**, con regole fisse: si cancellano i branch con la PR mergiata, quelli
-già in `main`, quelli con una PR chiusa da più di 14 giorni e quelli senza PR
-né commit da più di 30; mai il branch di default, quelli protetti, quelli con
-una PR aperta e le eccezioni (`keep/…`, `release/…`). I dettagli sono in
-[docs/WORKFLOW.md](docs/WORKFLOW.md#pulizia-dei-branch), i numeri in
-`.github/branch-cleanup.json`.
+Un branch per modifica, cancellato dopo il merge. Lo fa il workflow
+**Standard**, comune a tutti i progetti, con regole fisse: si cancellano i
+branch con la PR mergiata, quelli già in `main`, quelli con una PR chiusa da
+più di 14 giorni e quelli da lavoro senza PR né commit da più di 30; mai il
+branch di default, quelli protetti, quelli con una PR aperta o un commit negli
+ultimi 7 giorni e quelli `keep/…`. I dettagli sono in
+[docs/WORKFLOW.md](docs/WORKFLOW.md#pulizia-dei-branch).
 
 ## Proposte
 

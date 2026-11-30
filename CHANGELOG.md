@@ -1,8 +1,13 @@
 # Changelog
 
-Tutte le modifiche rilevanti, una sezione per versione. Le versioni seguono il
-[semantic versioning](https://semver.org); le regole sono in
-[CONTRIBUTING.md](../CONTRIBUTING.md#versioning).
+Every notable change of Dyadrr, one section per version, newest first. Versions follow [semver](https://semver.org); the rules are in [CONTRIBUTING.md](CONTRIBUTING.md#versioning). Entries up to 0.26.0 are in Italian.
+
+## [Unreleased]
+
+## [0.26.1] - 2026-11-30
+
+### New
+- **License**: Dyadrr is released under the [AGPL-3.0](LICENSE); versions up to 0.26.0 stay under MIT (#46).
 
 ## [0.26.0] - 2026-11-17
 
@@ -384,7 +389,7 @@ Tutte le modifiche rilevanti, una sezione per versione. Le versioni seguono il
   (`measurement.checkpoints[].local` e `.wide`). Il formato resta 1
 - Libreria: `runPairs`, `parsePairList`, `summarizePair`, `summarizeSeries`,
   `summaryMarkdown`
-- Documentazione: [COPPIE.md](COPPIE.md); studio di fattibilità 0.15 (§15)
+- Documentazione: [COPPIE.md](docs/COPPIE.md); studio di fattibilità 0.15 (§15)
 
 ### Modificato
 - Workflow **Image**: controlla anche `dyadrr-pairs --version` e lancia un
@@ -411,7 +416,7 @@ Tutte le modifiche rilevanti, una sezione per versione. Le versioni seguono il
 - Workflow **Image**: a ogni PR costruisce l'immagine, ci ripete tutta la
   suite, controlla le versioni e fa girare un job con il runner
 - Libreria: `runRunner`, `parseJob`, `jobArguments`, `writeOutcomeReport`
-- Documentazione: [CONTAINER.md](CONTAINER.md); studio di fattibilità 0.14
+- Documentazione: [CONTAINER.md](docs/CONTAINER.md); studio di fattibilità 0.14
   (§14.1, §14.2)
 
 ## [0.11.0] - 2026-10-18
@@ -457,7 +462,7 @@ Tutte le modifiche rilevanti, una sezione per versione. Le versioni seguono il
     variabile d'ambiente; `--help` e `--version`;
   - su stdout solo il percorso del report; codici di uscita 0, 20, 30, 40, 50;
   - argomenti sbagliati: `BAD_ARGUMENTS`, con il report comunque scritto
-- Report JSON, versione del formato 1 ([REPORT.md](REPORT.md)): intestazione
+- Report JSON, versione del formato 1 ([REPORT.md](docs/REPORT.md)): intestazione
   con versioni, argomenti e taratura; decisione e motivo; ingressi; ruoli;
   misura; controlli; scelte con l'effetto di ogni valore; piano; confronto con
   `--expect`; costruzione e verifiche; avvisi di tutte le fasi in un solo
@@ -682,8 +687,8 @@ Tutte le modifiche rilevanti, una sezione per versione. Le versioni seguono il
 - Taratura: file versionato `src/calibration.json` con limiti fissi nel codice;
   un valore fuori dai limiti è `BAD_ARGUMENTS`. θ_ncc, θ_rapporto, E_min e la
   fascia di `MEASURE_MIX_DIFFERS` hanno valori provvisori
-- Documentazione: [TARATURA.md](TARATURA.md) con valori, limiti e stato dei
-  parametri; in [CODICI.md](CODICI.md) la tabella che collega ogni codice al
+- Documentazione: [TARATURA.md](docs/TARATURA.md) con valori, limiti e stato dei
+  parametri; in [CODICI.md](docs/CODICI.md) la tabella che collega ogni codice al
   test che lo produce, controllata dai test
 - Studio di fattibilità 0.4: limiti della taratura, valori provvisori e regole
   della decisione (§9.6)

@@ -123,7 +123,7 @@ test('CLI.md riporta ogni scelta con opzione, variabile d\'ambiente e valori', (
   // Le variabili del codice, più quelle del Compose di CONTAINER.md (`${DYADRR_TAG:-latest}`).
   const compose = [...read('docs/CONTAINER.md').matchAll(/\$\{(DYADRR_[A-Z_]+):-/g)].map((m) => m[1]!);
   const envs = new Set<string>([...PROGRAM_ENVS, ...compose]);
-  for (const doc of markdownFiles().filter((f) => f !== 'docs/CHANGELOG.md')) {
+  for (const doc of markdownFiles().filter((f) => f !== 'CHANGELOG.md')) {
     for (const [, name] of read(doc).matchAll(/\b(DYADRR_[A-Z_]+)\b/g)) {
       assert.ok(envs.has(name!), `${doc} mentions ${name}, which does not exist`);
     }
@@ -286,10 +286,11 @@ test('ARCHITETTURA.md elenca esattamente i file di src/', () => {
   assert.deepEqual(documented, files);
 });
 
-test('CHANGELOG.md ha la sezione della versione di package.json, in cima', () => {
+test('CHANGELOG.md ha Unreleased in cima e poi la sezione della versione di package.json', () => {
   const { version } = JSON.parse(read('package.json')) as { version: string };
-  const first = read('docs/CHANGELOG.md').split('\n').find((l) => l.startsWith('## ['));
-  assert.match(first ?? '', new RegExp(`^## \\[${version.replace(/\./g, '\\.')}\\] - \\d{4}-\\d{2}-\\d{2}$`));
+  const headings = read('CHANGELOG.md').split('\n').filter((l) => l.startsWith('## ['));
+  assert.equal(headings[0], '## [Unreleased]');
+  assert.match(headings[1] ?? '', new RegExp(`^## \\[${version.replace(/\./g, '\\.')}\\] - \\d{4}-\\d{2}-\\d{2}$`));
 });
 
 test('COPPIE.md riporta chiavi dell\'elenco, categorie, verdetti e campi del riassunto, in ordine', () => {

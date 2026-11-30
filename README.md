@@ -5,7 +5,7 @@
 [![Release](https://img.shields.io/github/v/release/TehMaat/dyadrr?label=versione)](https://github.com/TehMaat/dyadrr/releases)
 [![Docker](https://img.shields.io/badge/ghcr.io-dyadrr-2496ED?logo=docker&logoColor=white)](docs/INSTALLAZIONE.md#docker)
 [![Node 22](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)](docs/INSTALLAZIONE.md#requisiti)
-[![Licenza MIT](https://img.shields.io/badge/licenza-MIT-blue)](LICENSE)
+[![Licenza AGPL-3.0](https://img.shields.io/badge/licenza-AGPL--3.0-blue)](LICENSE)
 [![Full Vibe Coded](https://img.shields.io/badge/Full-Vibe%20Coded-blueviolet)](#full-vibe-coded)
 
 Unisce due rip dello **stesso film nella stessa versione** in un unico MKV:
@@ -27,7 +27,7 @@ Il nome viene da *diade*: due elementi che formano una coppia.
 > ([docs/CONTAINER.md](docs/CONTAINER.md)). Le soglie sono quelle della
 > taratura 5, in parte ancora provvisorie ([docs/TARATURA.md](docs/TARATURA.md)),
 > da rivedere una alla volta con `dyadrr-pairs` ([docs/COPPIE.md](docs/COPPIE.md)).
-> Le modifiche sono nel [CHANGELOG](docs/CHANGELOG.md).
+> Le modifiche sono nel [CHANGELOG](CHANGELOG.md).
 
 ## Indice
 
@@ -207,9 +207,12 @@ Anche i contributi seguono le stesse regole ([CONTRIBUTING.md](CONTRIBUTING.md))
 
 ## Versioni e licenza
 
-[Semantic versioning](https://semver.org): ogni PR verso `main` alza la
-versione e la descrive nel [CHANGELOG](docs/CHANGELOG.md); al merge viene
-creata la release `vX.Y.Z` e pubblicata l'immagine Docker. Le regole sono in
+[Semantic versioning](https://semver.org): ogni PR che cambia Dyadrr alza la
+versione e la descrive nel [CHANGELOG](CHANGELOG.md); al merge viene creata la
+release `vX.Y.Z` e pubblicata l'immagine Docker. Le regole sono in
 [CONTRIBUTING.md](CONTRIBUTING.md#versioning).
 
-[MIT](LICENSE)
+[AGPL-3.0](LICENSE): puoi usare, studiare, modificare e condividere Dyadrr; se
+distribuisci una versione modificata, o la offri come servizio in rete, ne
+condividi il codice con la stessa licenza. Le versioni fino alla 0.26.0 restano
+sotto licenza MIT.

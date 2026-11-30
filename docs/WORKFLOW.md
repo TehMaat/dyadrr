@@ -5,7 +5,7 @@ tengono aggiornate la documentazione e i branch.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/diagrams/workflow-dark.svg">
-  <img alt="I workflow: a ogni pull request CI e Image, alla chiusura Branch cleanup; a ogni push su main CI, Image con la pubblicazione su GHCR e Release; ogni settimana o a mano Branch cleanup su tutti i branch" src="img/diagrams/workflow.svg">
+  <img alt="I workflow: a ogni pull request CI, Image e il controllo dello standard, al merge la pulizia del branch; a ogni push su main CI, Image con la pubblicazione su GHCR, Release ed etichette; ogni settimana o a mano l'aggiornamento dello standard e la pulizia di tutti i branch" src="img/diagrams/workflow.svg">
 </picture>
 
 | Workflow | File | Quando | Cosa fa |
@@ -13,50 +13,37 @@ tengono aggiornate la documentazione e i branch.
 | **CI** | `ci.yml` | Ogni PR e ogni push su `main` | `npm test` e `npm run build` su Ubuntu 24.04 con ffmpeg e mkvtoolnix; rigenera le [schermate](#schermate) e fallisce se sono diverse da quelle nel repository. Nelle PR controlla anche versione e CHANGELOG (`npm run check:version`) |
 | **Image** | `image.yml` | Ogni PR e ogni push su `main` | Costruisce l'immagine Docker per amd64 e arm64, ci ripete la suite, controlla le versioni, prova il runner e `dyadrr-pairs`; su `main` la pubblica su GHCR ([CONTAINER.md](CONTAINER.md#immagine)) |
 | **Release** | `release.yml` | Ogni push su `main` | Se la versione di `package.json` non ha ancora un tag, crea `vX.Y.Z` e la release con le note del CHANGELOG |
-| **Branch cleanup** | `branch-cleanup.yml` | PR chiusa, ogni lunedì, a mano | Cancella i branch secondo le [regole](#pulizia-dei-branch) |
+| **Standard** | `standard.yml` | Ogni PR, ogni push su `main`, ogni lunedì, a mano | Il workflow comune a tutti i progetti ([standard comune](https://github.com/TehMaat/unified-docs)): controlla i file comuni, tiene allineate le etichette, apre una PR quando esce una versione nuova dello standard e cancella i branch secondo le [regole](#pulizia-dei-branch) |
 
 ## Pulizia dei branch
 
-Ogni sessione di lavoro apre un branch; senza pulizia restano tutti. Il
-workflow **Branch cleanup** li cancella con regole fisse, scritte in
-`scripts/branch-cleanup.mjs` (funzione `decide`, provata da
-`test/branch-cleanup.test.ts`), con i numeri e le eccezioni in
-`.github/branch-cleanup.json`.
+Ogni sessione di lavoro apre un branch; senza pulizia restano tutti. Li
+cancella il workflow **Standard**, comune a tutti i progetti del maintainer:
+le regole stanno nello [standard comune](https://github.com/TehMaat/unified-docs)
+(`.github/standard/README.md`) e si cambiano lì.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/diagrams/branch-cleanup-dark.svg">
-  <img alt="Le regole: si tengono default, protetti, eccezioni e branch con una PR aperta; si cancellano i branch con l'ultima PR mergiata, già contenuti in main, con una PR chiusa da più di 14 giorni o abbandonati da più di 30 giorni" src="img/diagrams/branch-cleanup.svg">
+  <img alt="Le regole: si tengono default, protetti, keep/…, branch con una PR aperta o con commit negli ultimi 7 giorni; si cancellano i branch con l'ultima PR mergiata, già contenuti in main, con una PR chiusa da più di 14 giorni o da lavoro abbandonati da più di 30 giorni" src="img/diagrams/branch-cleanup.svg">
 </picture>
 
 **Non si cancella mai:** il branch di default, un branch protetto, un branch
-in `keep` o con un prefisso di `keepPrefixes` (oggi `keep/` e `release/`), un
-branch con una PR aperta, anche draft.
+`keep/…`, un branch con una PR aperta (anche draft) o con un commit negli
+ultimi 7 giorni.
 
-**Si cancella**, nell'ordine:
+**Si cancella:**
 
-| Regola | Quando | Configurazione |
-|---|---|---|
-| `merged` | L'ultima PR del branch è mergiata e sul branch non ci sono commit dopo | — |
-| `in-default` | L'ultimo commit del branch è già contenuto nel branch di default | — |
-| `closed` | L'ultima PR è chiusa senza merge da più di N giorni, senza commit dopo | `closedUnmergedDays`: 14 |
-| `stale` | Nessuna PR e ultimo commit di più di N giorni fa | `staleDays`: 30 |
+| Caso | Quando |
+|---|---|
+| PR mergiata | Subito, al merge, se dopo il merge il branch non ha commit nuovi |
+| Già in `main` | L'ultimo commit del branch è già contenuto in `main` |
+| PR chiusa senza merge | Dopo 14 giorni dalla chiusura |
+| Abbandonato | Nessuna PR e ultimo commit di più di 30 giorni fa, solo per i branch da lavoro (`claude/`, `feature/`, `fix/`, `docs/`, `chore/`, `standard/`) |
 
-Un branch con commit dopo il merge della sua PR si tiene (`new-commits`): è
-lavoro nuovo, non ancora in una PR.
-
-**Quando gira:**
-
-- **PR chiusa:** se è mergiata e il branch è di questo repository, solo quel
-  branch. È il caso normale: dopo il merge il branch sparisce.
-- **Ogni lunedì** alle 04:17 UTC: tutti i branch.
-- **A mano** (*Actions → Branch cleanup → Run workflow*): tutti i branch, per
-  default come **prova a vuoto** (`dry-run`), che elenca cosa cancellerebbe
-  senza cancellare. Il riepilogo, branch per branch con la regola, è nel
-  *summary* del job.
-
-In *Settings → General → Pull Requests* conviene anche attivare
-**Automatically delete head branches**: GitHub cancella il branch al merge,
-e il workflow resta per gli altri casi.
+**Quando gira:** al merge di una PR (solo quel branch), ogni lunedì notte
+(tutti i branch) e a mano da *Actions → Standard → Run workflow*, per default
+in **prova**: il riepilogo del job elenca cosa cancellerebbe e perché, senza
+cancellare.
 
 ## Documentazione sempre aggiornata
 

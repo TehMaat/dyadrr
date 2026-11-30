@@ -34,7 +34,7 @@ un assistente AI, guidato e rivisto dal maintainer, e controllata da
 | [ARCHITETTURA.md](ARCHITETTURA.md) | Moduli del codice e moduli previsti, immagine, test |
 | [WORKFLOW.md](WORKFLOW.md) | I workflow di GitHub Actions, la pulizia dei branch, diagrammi e schermate sempre aggiornati |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | Sviluppo, versioning e regole per tenere aggiornata la documentazione |
-| [CHANGELOG.md](CHANGELOG.md) | Modifiche per versione |
+| [CHANGELOG.md](../CHANGELOG.md) | Modifiche per versione, in inglese |
 
 ## Immagini
 
