@@ -4,14 +4,14 @@
 # default lancia il runner dei file job (§14.1).
 
 # Il TypeScript si compila una volta, sulla piattaforma della build.
-FROM --platform=$BUILDPLATFORM node:22-alpine3.22 AS build
+FROM --platform=$BUILDPLATFORM node:26-alpine3.22 AS build
 WORKDIR /src
 COPY package.json package-lock.json tsconfig.json ./
 RUN npm ci --ignore-scripts
 COPY src ./src
 RUN npm run build
 
-FROM alpine:3.22 AS runtime
+FROM alpine:3.24 AS runtime
 # Versioni fissate con "~": la revisione di Alpine può cambiare, la versione no.
 RUN apk add --no-cache 'nodejs~22' 'ffmpeg~6.1.2' 'mkvtoolnix~92.0' 'tini~0.19'
 WORKDIR /app
