@@ -28,11 +28,13 @@ Dyadrr unisce l'audio italiano di un rip al video migliore di un altro, senza ri
 - **Test**: `npm test` deve passare; comprende `test/docs.test.ts`, che confronta la documentazione con il codice.
 - **Documentazione** nella stessa PR, secondo la tabella «Documentazione» di `CONTRIBUTING.md` (CLI, report, codici, architettura, stato delle voci previste, studio):
   - un comando, un'opzione, una variabile, il report o l'uscita di `dyadrr-pairs` cambiano → `npm run build && npm run docs:screens` e si committano le schermate (la CI fallisce se sono vecchie);
-  - un flusso, una fase, un modulo, un workflow o una regola cambiano → il diagramma in `docs/diagrams/*.mmd` e `npm run docs:diagrams`;
-  - installazione, requisiti, variabili → `README.md` e `docs/INSTALLAZIONE.md`; un errore frequente → `docs/FAQ.md`.
-- **Nomi inventati**: mai titoli veri dei film, nomi di persone, utenti, host o percorsi personali (`docs/README.md`, «Nomi»).
+  - un flusso, una fase, un modulo, un workflow o una regola cambiano → il diagramma in `docs/diagrams/<nome>.<lingua>.mmd`, nelle due lingue, e `npm run docs:diagrams`;
+  - installazione, requisiti, variabili → `installation.md` di `docs/it/` e `docs/en/`, e l'avvio rapido dei due README; un errore frequente → `faq.md`.
+- **Banner e anteprima del link**: dati in `.github/progetto.json`, `node .github/standard/immagini.mjs`.
+- **Nomi inventati**: mai titoli veri dei film, nomi di persone, utenti, host o percorsi personali (`docs/it/README.md`, «Nomi»).
 
 ## Eccezioni allo standard
 
-- **Una lingua sola per README e docs**: sono in italiano finché non si chiude #47, con i nomi di file di oggi (`docs/MAIUSCOLO.md`, `docs/img/diagrams/`, `docs/img/screens/`).
+- **Lo studio resta in italiano**: `docs/STUDIO-DI-FATTIBILITA.md` (e i resoconti in `docs/fase1/`) sono documenti di lavoro; tradurli e tenerli allineati costerebbe più di quanto serve. Le pagine per chi usa Dyadrr sono in `docs/it/` e `docs/en/`.
+- **Interfaccia solo in inglese**: Dyadrr è una CLI e i suoi codici, messaggi e valori del report sono in inglese (sono un formato, letto anche da Wayfinderr); per lo stesso motivo le schermate del terminale (`docs/img/screens/`) sono le stesse nelle due lingue.
 - **CHANGELOG**: le voci fino alla 0.26.0 restano in italiano; dalla versione successiva si scrivono in inglese.

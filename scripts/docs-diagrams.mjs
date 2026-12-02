@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Diagrammi della documentazione: da docs/diagrams/<nome>.mmd (Mermaid) a
-// docs/img/diagrams/<nome>.svg (tema chiaro) e <nome>-dark.svg (tema scuro).
+// Diagrammi della documentazione, in italiano e in inglese: da docs/diagrams/<nome>.<lingua>.mmd
+// (Mermaid) a docs/img/diagrams/<nome>.<lingua>-light.svg (tema chiaro) e -dark.svg (tema scuro).
 //
 // Ogni SVG comincia con un commento con lo SHA-256 del sorgente: il test
 // test/docs.test.ts lo confronta con il .mmd e fallisce se un diagramma non è
@@ -28,7 +28,7 @@ export const MERMAID_CLI = '@mermaid-js/mermaid-cli@11.4.2';
 
 /** Le varianti di ogni diagramma: suffisso del file e tema di Mermaid. */
 export const VARIANTS = [
-  { suffix: '', theme: 'default' },
+  { suffix: '-light', theme: 'default' },
   { suffix: '-dark', theme: 'dark' },
 ];
 
@@ -37,7 +37,7 @@ export const hashComment = (name, hash) => `<!-- docs/diagrams/${name}.mmd sha25
 
 /** Lo SHA-256 scritto in testa a un SVG, o null. */
 export function svgHash(svg) {
-  return /^<!-- docs\/diagrams\/[\w-]+\.mmd sha256:([0-9a-f]{64}) -->/.exec(svg)?.[1] ?? null;
+  return /^<!-- docs\/diagrams\/[\w.-]+\.mmd sha256:([0-9a-f]{64}) -->/.exec(svg)?.[1] ?? null;
 }
 
 export function diagramNames(dir = SOURCES) {

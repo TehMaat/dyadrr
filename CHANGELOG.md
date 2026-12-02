@@ -4,6 +4,9 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+### New
+- **Documentation in English and Italian**: `README.md` and `docs/en/` in English, `README.it.md` and `docs/it/` in Italian, with banner, badges and diagrams in both languages (#47).
+
 ## [0.26.1] - 2026-11-30
 
 ### New
@@ -27,7 +30,7 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 - Il runner non parte se `/data/watch` è in sola lettura (`… is not writable:
   mount the watched folder read-write`): prima partiva senza poter prendere
   nessun lavoro
-- `docs/CONTAINER.md`, `docs/INSTALLAZIONE.md`, `docs/FAQ.md`, `docs/CODICI.md`
+- `docs/it/container.md`, `docs/it/installation.md`, `docs/it/faq.md`, `docs/it/codes.md`
   e lo studio (0.34, §14.1): le righe nuove del log, il mount di
   `/data/seeding` (`SEEDING_DIR`) e cosa fare se manca
 
@@ -44,9 +47,9 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 ### Aggiunto
 - README e documentazione rifatti (TehMaat/dyadrr#40): badge, indice, avvio
   rapido, tabella di tutte le variabili `DYADRR_*`, codici di uscita in breve.
-  Documenti nuovi: `docs/INSTALLAZIONE.md` (requisiti, Docker, Docker Compose
+  Documenti nuovi: `docs/it/installation.md` (requisiti, Docker, Docker Compose
   con Wayfinderr, da sorgente, variabili, aggiornare e disinstallare),
-  `docs/WORKFLOW.md`, `docs/FAQ.md`, `docs/GLOSSARIO.md`; indice dei
+  `docs/it/workflow.md`, `docs/it/faq.md`, `docs/it/glossary.md`; indice dei
   documenti per chi li legge
 - Diagrammi come immagini, chiare e scure: flusso, fasi dell'analisi con i
   rifiuti, merge, moduli, un lavoro con Wayfinderr, workflow, pulizia dei
@@ -96,7 +99,7 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 - Voce in `ANALYSIS_CHANGES`: i report con un punto senza corrispondenza
   sono superati
 - Documentazione: studio di fattibilità 0.33 (§4.5, §9.6, §20),
-  `docs/REPORT.md`, `docs/COPPIE.md`
+  `docs/it/report.md`, `docs/it/pairs.md`
 
 ## [0.23.0] - 2026-11-06
 
@@ -113,7 +116,7 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 - Le righe di avvio, stop ed errore le scrive il runner (`runRunner`), non
   più il processo: su stderr restano le stesse
 - Documentazione: studio di fattibilità 0.32 (§14, §14.1, §20),
-  `docs/CONTAINER.md`, `docs/ARCHITETTURA.md`
+  `docs/it/container.md`, `docs/it/architecture.md`
 
 ## [0.22.0] - 2026-11-03
 
@@ -128,7 +131,7 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
   Voce in `ANALYSIS_CHANGES`: i report con un punto spostato su un tratto
   sotto la soglia + 10 dB sono superati
 - Documentazione: studio di fattibilità 0.31 (§4.5, §9.2, §20),
-  `docs/TARATURA.md`, `docs/COPPIE.md`
+  `docs/it/calibration.md`, `docs/it/pairs.md`
 
 ## [0.21.2] - 2026-11-02
 
@@ -141,7 +144,7 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
   con video e audio interi. Ora è troncato solo un file che finisce prima
   della durata dichiarata oltre la tolleranza; il controllo per traccia non
   cambia. Voce in `ANALYSIS_CHANGES`
-- Documentazione: studio di fattibilità 0.30 (§4.8, §20), `docs/COPPIE.md`
+- Documentazione: studio di fattibilità 0.30 (§4.8, §20), `docs/it/pairs.md`
 
 ## [0.21.1] - 2026-11-01
 
@@ -151,7 +154,7 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
   gemello, certo o dubbio, tra i file trattenuti, i rip e i torrent del
   client, cercato con tutti i titoli TMDB del film; senza gemello il file si
   carica come prima. I file trattenuti hanno un nuovo stato nel database
-- `docs/CONTAINER.md`: il lato Wayfinderr c'è dalla 0.19.0 di Wayfinderr; nel
+- `docs/it/container.md`: il lato Wayfinderr c'è dalla 0.19.0 di Wayfinderr; nel
   Compose `user:` non serve, perché il backend di Wayfinderr gira come root
   come l'immagine; esempio con `DYADRR_TAG` e le cartelle del Compose di
   Wayfinderr
@@ -389,7 +392,7 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
   (`measurement.checkpoints[].local` e `.wide`). Il formato resta 1
 - Libreria: `runPairs`, `parsePairList`, `summarizePair`, `summarizeSeries`,
   `summaryMarkdown`
-- Documentazione: [COPPIE.md](docs/COPPIE.md); studio di fattibilità 0.15 (§15)
+- Documentazione: [COPPIE.md](docs/it/pairs.md); studio di fattibilità 0.15 (§15)
 
 ### Modificato
 - Workflow **Image**: controlla anche `dyadrr-pairs --version` e lancia un
@@ -416,7 +419,7 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 - Workflow **Image**: a ogni PR costruisce l'immagine, ci ripete tutta la
   suite, controlla le versioni e fa girare un job con il runner
 - Libreria: `runRunner`, `parseJob`, `jobArguments`, `writeOutcomeReport`
-- Documentazione: [CONTAINER.md](docs/CONTAINER.md); studio di fattibilità 0.14
+- Documentazione: [CONTAINER.md](docs/it/container.md); studio di fattibilità 0.14
   (§14.1, §14.2)
 
 ## [0.11.0] - 2026-10-18
@@ -462,7 +465,7 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
     variabile d'ambiente; `--help` e `--version`;
   - su stdout solo il percorso del report; codici di uscita 0, 20, 30, 40, 50;
   - argomenti sbagliati: `BAD_ARGUMENTS`, con il report comunque scritto
-- Report JSON, versione del formato 1 ([REPORT.md](docs/REPORT.md)): intestazione
+- Report JSON, versione del formato 1 ([REPORT.md](docs/it/report.md)): intestazione
   con versioni, argomenti e taratura; decisione e motivo; ingressi; ruoli;
   misura; controlli; scelte con l'effetto di ogni valore; piano; confronto con
   `--expect`; costruzione e verifiche; avvisi di tutte le fasi in un solo
@@ -687,8 +690,8 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 - Taratura: file versionato `src/calibration.json` con limiti fissi nel codice;
   un valore fuori dai limiti è `BAD_ARGUMENTS`. θ_ncc, θ_rapporto, E_min e la
   fascia di `MEASURE_MIX_DIFFERS` hanno valori provvisori
-- Documentazione: [TARATURA.md](docs/TARATURA.md) con valori, limiti e stato dei
-  parametri; in [CODICI.md](docs/CODICI.md) la tabella che collega ogni codice al
+- Documentazione: [TARATURA.md](docs/it/calibration.md) con valori, limiti e stato dei
+  parametri; in [CODICI.md](docs/it/codes.md) la tabella che collega ogni codice al
   test che lo produce, controllata dai test
 - Studio di fattibilità 0.4: limiti della taratura, valori provvisori e regole
   della decisione (§9.6)

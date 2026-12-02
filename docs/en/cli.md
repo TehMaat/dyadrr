@@ -1,0 +1,219 @@
+# Command line
+
+[Italiano](../it/cli.md)
+
+> **Status:** implemented since 0.9.0 (study §10–11). The report shape and the
+> events of `--progress json` are in [Report](report.md). In the container the
+> job-file runner launches it ([Container](container.md)). For the real pairs
+> of phase 1, `dyadrr-pairs` runs `analyze` on a list of pairs
+> ([Pairs](pairs.md)).
+
+## Commands
+
+```
+dyadrr analyze <a.mkv> <b.mkv> [options]
+dyadrr merge   <a.mkv> <b.mkv> --output <file> [options]
+dyadrr --help
+dyadrr --version
+```
+
+The two files are passed without roles: Dyadrr decides which one is the
+**donor** (the only one with Italian audio) and which one the **reference**
+(study §3.2).
+
+| Command | What it does | Status |
+|---|---|---|
+| `analyze` | Measurement and checks. Writes only the report, no MKV. It never asks for the choices: it lists them, with the effect of each value | implemented |
+| `merge` | Analysis, choices, writing of the final file, checks, delivery. The final file appears only if all the blocking checks pass | implemented |
+| `--help`, `--version` | Usage and version on stdout, exit 0, no report | implemented |
+
+![Terminal: dyadrr --help with the analyze and merge commands, the options, the choices and the exit codes](../img/screens/help.svg)
+
+The merge, from start to delivery (the sections below explain each step):
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../img/diagrams/merge.en-dark.svg">
+  <img alt="The merge: final file already there, --expect, choices needed, intermediate with the Italian tracks, merge, checks, delivery and inputs kept or deleted" src="../img/diagrams/merge.en-light.svg">
+</picture>
+
+## Options
+
+| Option | Commands | Meaning | Status |
+|---|---|---|---|
+| `--output <file>` | merge, required | Final file. If it already exists, in a terminal you are asked whether to delete it and go on ([below](#final-file-already-there)); otherwise, or if it is one of the inputs, or if it appears during the merge: `OUTPUT_EXISTS`. No overwrite option. Missing or non-writable folder: `OUTPUT_NOT_WRITABLE`. It is checked before reading the inputs | implemented |
+| `--report <file>` | both | Path of the JSON report (below) | implemented |
+| `--original-language <code>` | both | Original language of the film (below) | implemented |
+| `--temp-dir <folder>` | merge | Folder for temporary files. Default `.dyadrr/` next to the final file, removed when left empty; it must be on the same disk and in a folder starting with a dot, otherwise `BAD_ARGUMENTS` | implemented |
+| `--expect <report>` | merge | Report of a confirmed analysis: if inputs, roles, offset or plan have changed, `INPUT_CHANGED` (below) | implemented |
+| `--progress json` | both | Progress on stderr, one JSON line per event ([Report](report.md#progress)) | implemented |
+| `--inputs keep\|delete` | merge | What to do with the two inputs after a successful merge ([below](#inputs-after-the-merge)) | implemented |
+
+The options of the choices are in the [Choices](#choices) section. Options are
+written `--name value` or `--name=value`. These are `BAD_ARGUMENTS`: an unknown
+command, a number of files other than two, an unknown option, one without a
+value or repeated, `--output`, `--temp-dir`, `--expect` or `--inputs` with
+`analyze`, `merge` without `--output`, `--progress` with a value other than
+`json`.
+
+## Report
+
+- **Path:** `--report`; without it, `dyadrr-<mode>-<YYYYMMDD>T<HHMMSS>Z.json`
+  in the current folder, with the UTC time.
+- **Always written**, even for `BAD_ARGUMENTS`, with a temporary name starting
+  with a dot and then renamed. A report that already exists is replaced,
+  except in the case below.
+- **A cancellation or an error don't delete a finished report:** if there is
+  already an `eligible` or `refused` report, the `cancelled` or `error` report
+  goes next to it, `<name>-<decision>-<YYYYMMDD>T<HHMMSS>Z.json` (with `-2`,
+  `-3`… if needed). On stdout the path written; without `--progress json` also
+  a line on stderr. Since 0.18.1.
+- **Never in place of another file:** if `--report` is one of the inputs, the
+  final file or the report of `--expect`, no report: `BAD_ARGUMENTS` message
+  on stderr and exit 30.
+- **Report folder missing or not writable:** no report, `OUTPUT_NOT_WRITABLE`
+  message on stderr and exit 30, before reading the inputs.
+
+## Original language
+
+`--original-language` gives the original language of the film. It is used to
+choose the language the sync is measured with (study §3.3): it can't be told
+from the files. In Wayfinderr it is passed by Wayfinderr, which knows it from
+TMDB.
+
+- It accepts ISO 639-1 and 639-2 codes and IETF tags, upper or lower case:
+  `ITA`, `ENG`, `jpn`, `fr`, `pt-BR`. `fra`, `fre` and `fr` are the same
+  language. An unrecognizable value, or `und`, is `BAD_ARGUMENTS`.
+- The measurement language is, in this order: the original language, English,
+  the first other language present in both files. Never Italian.
+- If the original language is Italian, it doesn't count for the measurement
+  language.
+- If the original language isn't present in both files, English is used with
+  the `ORIGINAL_LANGUAGE_NOT_COMMON` warning.
+- It has no environment variable: it changes from film to film.
+
+## Choices
+
+Some behaviors are decided by whoever uses Dyadrr (study §10.1). Each choice is
+made in one of these ways, in order of precedence:
+
+1. a command-line **option**, for the single film;
+2. an **environment variable**, as a preset (for example in
+   `docker-compose.yml`);
+3. otherwise **the user at merge time**.
+
+| Choice | Option | Environment variable | Values | Needed only if |
+|---|---|---|---|---|
+| Italian excess at the end | `--tail` | `DYADRR_TAIL` | `trim` (remove), `keep` (leave) | the donor has a longer ending than the reference |
+| Italian audio tracks | `--italian` | `DYADRR_ITALIAN` | `all` (all of them), `main` (only the main one) | the donor has more than one Italian audio track |
+| Italian PGS already in the reference | `--reference-italian-subs` | `DYADRR_REFERENCE_ITALIAN_SUBS` | `keep` (keep, never default), `drop` (discard) | the reference has Italian PGS |
+| Italian audio on different intros or endings | `--edge-mismatch` | `DYADRR_EDGE_MISMATCH` | `drop` (discard), `keep` (keep, with a warning) | different intros or endings |
+
+**Rules**
+
+- A choice is asked only if it is needed for that pair. The `analyze` report
+  lists the choices needed with the effect of each value, and for each one the
+  value decided and its origin (`option`, `env`, `prompt`) or "pending".
+- The effect of a value is the range where the Italian is present, the Italian
+  audio tracks taken, the Italian PGS of the reference kept and the warnings
+  that would fire. What depends on another pending choice stays pending.
+- `--tail` isn't needed with different endings and `--edge-mismatch drop`: the
+  cut already falls on the edge of the material in common, before the end of
+  the video.
+- A different intro or ending, or an excess at the end, shorter than 1 s don't
+  count: no choice. It is the precision the edges are found with.
+- `merge` with a needed choice pending:
+  - if stdin and stderr are a terminal and there is no `--progress json`, it
+    asks on stderr, with the effect of each value: first `--edge-mismatch`,
+    then `--tail`, `--italian` and `--reference-italian-subs`, recomputing the
+    plan after each answer. An invalid answer is asked again; the end of input
+    (Ctrl-D) is `CHOICE_REQUIRED`;
+  - otherwise it stops before writing with `CHOICE_REQUIRED`.
+- A choice given but not needed is ignored, and the report says so.
+- An invalid value is `BAD_ARGUMENTS`, even if it comes from an environment
+  variable overridden by a valid option.
+- An empty environment variable counts as not set.
+
+**Status:** implemented.
+
+## Final file already there
+
+If `--output` already exists and stdin and stderr are a terminal (without
+`--progress json`), `merge` asks, before reading the inputs:
+
+```
+/film/Titolo (2020).mkv already exists.
+Delete it and continue? It is deleted only after the new file is built and verified.
+Choose yes or no:
+```
+
+- **`yes`:** the file is deleted only after the new file is built and
+  verified, right before delivery, and only if it is still the same file. If
+  the merge fails, is refused or cancelled, the old file stays.
+- **`no`**, the end of input or no terminal: `OUTPUT_EXISTS`.
+- A file that is also an input, the report of `--expect` or the report is
+  never deleted, and it isn't even asked; the same for a folder or a link.
+- The report says so in `output.build.replace` and `output.build.replaced`.
+
+## Inputs after the merge
+
+What to do with the two starting rips (study §10.2, decision 6). In Wayfinderr
+it is a setting of the Dyadrr panel (keep or delete them): Wayfinderr deletes
+them, and always passes `--inputs keep`.
+
+| Option | Environment variable | Values |
+|---|---|---|
+| `--inputs` | `DYADRR_INPUTS` | `keep` (keep them), `delete` (delete them) |
+
+- It applies only to `merge`, and only after a merge that succeeded, was
+  verified and delivered: a refusal, an error or a cancellation never touch
+  the inputs.
+- The option wins over the variable; an invalid value is `BAD_ARGUMENTS`, an
+  empty variable counts as not set. With `analyze` the option is
+  `BAD_ARGUMENTS`, the variable is ignored.
+- Without option or variable: in a terminal (stdin and stderr, without
+  `--progress json`) it asks, with the two paths; otherwise, or at the end of
+  input, the inputs **are kept**. It never gives `CHOICE_REQUIRED`.
+- An input is deleted only if size and modification date are still those read
+  at the start; if it changed or can't be deleted it stays where it is, with
+  the `INPUT_NOT_DELETED` warning. The decision stays `eligible`.
+- The report says so in `output.inputs` ([Report](report.md#fields)).
+
+## Confirmed analysis (`--expect`)
+
+`merge --expect <report>` runs exactly the plan approved with `analyze` (study
+§10). The report must be of the same format version and of an eligible pair,
+otherwise `BAD_ARGUMENTS`. Then, as soon as each piece is known:
+
+1. **fingerprints** (size, modification date, hash of the first and last MiB)
+   of the two inputs equal to those of the report, in any order and without
+   looking at the paths; before measuring;
+2. **roles** and final **S** equal, after the analysis;
+3. **plan** equal, after the choices: same choices needed (except one pending
+   in the report that the value given now to another pending one makes
+   useless: with different endings and `--edge-mismatch drop`, `--tail`), a
+   choice decided in the report with the same value, every value that wasn't
+   pending in the report equal, and the ones that were equal to the effect,
+   in the report, of the value chosen now.
+
+Every difference is `INPUT_CHANGED`; the report lists them all (`expect`).
+Dyadrr version and calibration aren't compared.
+
+## Cancellation
+
+SIGINT, SIGTERM or SIGHUP stop analysis and merge: mkvmerge, ffmpeg and
+ffprobe receive SIGTERM, the work folder is deleted, the final file isn't
+delivered, the report says `cancelled` (`CANCELLED`) and the exit is 50. A
+second signal exits right away with 50, without cleanup or report (the
+leftovers are deleted at the next merge). A signal after the file is delivered
+arrives too late: the report says `eligible`. In the container the signals
+arrive through the image's init and the runner ([Container](container.md#a-job)).
+
+## Output
+
+- **stdout:** only the report path (or usage and version with `--help` and
+  `--version`).
+- **stderr:** with `--progress json`, one JSON line per event, nothing else;
+  without it, the question of the choices and at the end a readable line with
+  the decision and the reason.
+- **Exit code:** see [Codes](codes.md#exit-codes). The caller decides only from
+  the `decision` field of the report.

@@ -1,0 +1,120 @@
+# Frequently asked questions and problems
+
+[Italiano](../it/faq.md)
+
+What to do with the most frequent outcomes. Every code is fully explained in
+[Codes](codes.md); the exact reason is always in the report, in `reasons`:
+
+```bash
+jq '{decision, reasons, warnings: [.warnings[] | {code, message}]}' analisi.json
+```
+
+## The merge
+
+**The final file isn't there.** It appears only if all the checks pass: with a
+refusal (exit 20), an error (30 or 40) or a cancellation (50) it isn't there,
+and the rips aren't touched. The reason is in the report.
+
+**Does Dyadrr re-encode anything?** No, never (premise P1): it moves and cuts
+packets with mkvmerge. ffmpeg reads the audio for the measurement and, in the
+merge, only writes the end of FLAC tracks by copying the packets.
+
+**Can I change a threshold to let a pair through?** No. The thresholds are in
+the versioned calibration file and change only with a new version of Dyadrr,
+after a measurement on the real pairs ([Calibration](calibration.md)).
+
+**The merge stops with `CHOICE_REQUIRED`.** The pair needs a choice (endings,
+Italian tracks, subtitles, different intros) and there is no terminal to ask
+it. The report says which choices are missing and the effect of each value
+(`choices`): they are passed with the option or with the variable
+([CLI](cli.md#choices)).
+
+**`OUTPUT_EXISTS`.** The final file is already there. In a terminal Dyadrr asks
+whether to delete it (it deletes it only after the checks of the new one);
+without a terminal it stops. There is no option to overwrite.
+
+**`INPUT_CHANGED` with `--expect`.** Since the confirmed analysis the files,
+the roles, the offset or the plan have changed: run `analyze` again and confirm
+the new report. It also happens after a Dyadrr update that changes the
+analysis.
+
+## The refusals
+
+**`NO_ITALIAN_AUDIO` or `BOTH_ITALIAN_AUDIO`.** Dyadrr recognizes Italian from
+the language tag of the tracks. If a tag is wrong, the refusal lists the tracks
+found and suggests how to fix it with mkvpropedit, for example:
+
+```bash
+mkvpropedit "Faro di Velmora (2011) [BD ITA].mkv" --edit track:a1 --set language=ita
+```
+
+**`NO_COMMON_LANGUAGE`.** To measure, the same non-Italian language is needed
+in both files. Rip the Italian disc again keeping English too, or the original
+language.
+
+**`DONOR_BETTER_VIDEO`.** The file with the Italian also has the better video:
+the merge isn't needed.
+
+**`FPS_MISMATCH` or `PAL_SPEEDUP`.** The two videos run at different speeds
+(23.976 against 24, or PAL's 25): aligning the audio would mean re-encoding
+it, and Dyadrr doesn't do that.
+
+**`NO_MATCH`.** No stretch of the two files is similar enough: different
+films, very different versions, or a redone audio. Check that you chose the
+right version of the film.
+
+**`CHECKPOINT_CONTRADICTION`, `CHECKPOINT_UNMATCHED`, `DRIFT`.** The offset
+changes along the film, a stretch has no match, or it grows over time: usually
+different cuts or masters. The report says where (`measurement.checkpoints`,
+with the position of each point). Merging anyway would bring the Italian out
+of sync in those stretches.
+
+**`LOW_COVERAGE`.** The material in common covers too little of the film: for
+example an extended version against the theatrical one.
+
+## The errors
+
+**`INPUT_BUSY`.** A file was modified less than 30 seconds ago: it is still
+being copied or written. Try again when it's done.
+
+**`INPUT_TRUNCATED` or `INPUT_UNREADABLE`.** The file is incomplete, isn't an
+MKV or can't be read. Redo the rip or the copy.
+
+**`INPUT_UNREADABLE` with `… is not mounted in this container`.** In the
+container the file is in a folder Dyadrr doesn't see, for example
+`/data/seeding` for films being seeded: Wayfinderr's backend mounts it, the
+`dyadrr` service doesn't. Add the mount in the Compose, with the same name, and
+restart the container ([Container](container.md#in-wayfinderrs-compose)):
+
+```yaml
+      - ${SEEDING_DIR:-./seeding}:/data/seeding:ro
+```
+
+At startup the runner writes the folders it sees (`mounted: watch (rw),
+downloads (ro), seeding (ro)`), in Wayfinderr's **Logs** page (source
+*dyadrr*) and in `docker compose logs dyadrr`.
+
+**The runner doesn't start: `/data/watch is not writable`.** The watched folder
+is mounted read-only (`:ro`): the runner writes jobs, temporary files and the
+final file there. Remove `:ro` from the `/data/watch` mount.
+
+**`TOOL_MISSING` or `TOOL_TOO_OLD`.** mkvmerge, ffprobe or ffmpeg are missing,
+or too old ([Installation](installation.md#requirements)). It doesn't happen
+with the Docker image.
+
+**`NO_SPACE`.** There isn't enough space for the final file and the temporary
+files: Dyadrr stops before writing.
+
+**`MERGE_FAILED`, `VERIFY_FAILED` or `INTERNAL` (exit 40).** It doesn't depend
+on the pair: it is a problem of Dyadrr or of the environment. Open an issue
+with the report attached (without the personal paths, if you prefer).
+
+## Wayfinderr and Docker
+
+**The runner doesn't take the jobs.** The watched folder must be mounted on
+`/data/watch`; the runner rewrites `dyadrr.alive` every 5 seconds in the job
+folder, and its lines are in `dyadrr.runner.jsonl` ([Container](container.md)).
+
+**The files written belong to root.** The container runs as root: with the
+command line add `--user "$(id -u):$(id -g)"`, in the Compose `user:` with the
+user of Wayfinderr's backend ([Installation](installation.md#docker)).

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="dbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#be123c"/><stop offset="1" stop-color="#2a0510"/></linearGradient>
+<filter id="dglow" filterUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><feGaussianBlur stdDeviation="2"/></filter></defs>
+<rect width="64" height="64" rx="14" fill="url(#dbg)"/><defs><clipPath id="dc"><circle cx="25" cy="32" r="14"/></clipPath></defs>
+<g fill="none" stroke-width="5" stroke="#fb7185" opacity=".7" filter="url(#dglow)"><circle cx="25" cy="32" r="14"/><circle cx="39" cy="32" r="14"/></g>
+<g fill="none" stroke-width="2.4" stroke="#fff1f2"><circle cx="25" cy="32" r="14"/><circle cx="39" cy="32" r="14"/></g>
+<circle cx="39" cy="32" r="14" fill="#fff1f2" clip-path="url(#dc)" opacity=".9"/>
+<g fill="#4c0519"><rect x="30" y="24" width="4" height="3" rx=".8"/><rect x="30" y="30.5" width="4" height="3" rx=".8"/><rect x="30" y="37" width="4" height="3" rx=".8"/></g></svg>

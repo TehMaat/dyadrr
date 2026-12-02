@@ -1,0 +1,29 @@
+%% A job between Wayfinderr and the runner (container.md, study §14.1).
+sequenceDiagram
+  autonumber
+  participant W as Wayfinderr
+  participant J as Job folder<br/>/data/watch/.wayfinderr/dyadrr/jobs
+  participant R as dyadrr-runner
+  participant D as dyadrr
+  R->>J: dyadrr.alive every 5 s
+  W->>J: writes .id.job and renames it to id.job
+  R->>J: takes the oldest: id.job → id.run
+  R->>J: creates id.log
+  opt wrong job, id.cancel already there or input in a folder not mounted
+    R->>J: id.json (BAD_ARGUMENTS, cancelled or INPUT_UNREADABLE) and id.exit, without running dyadrr
+  end
+  R->>D: dyadrr analyze|merge … --report id.json --progress json
+  loop during the job
+    D-->>R: lines of --progress json on stderr
+    R->>J: appends them to id.log
+    W->>J: reads id.log (progress)
+  end
+  opt cancellation
+    W->>J: writes id.cancel
+    R->>J: sees it (checked every second)
+    R->>D: SIGTERM, once only
+  end
+  D->>J: id.json (report)
+  D-->>R: exit code
+  R->>J: id.exit, last
+  W->>J: reads id.exit and id.json, then deletes the job files

@@ -25,7 +25,7 @@ jobs:
       - run: npm test
       - run: npm run build
       # Le schermate della documentazione si rigenerano con i veri comandi e
-      # devono essere quelle committate (docs/WORKFLOW.md, "Schermate").
+      # devono essere quelle committate (docs/it/workflow.md, "Schermate").
       - name: Screens up to date
         run: |
           npm run docs:screens
