@@ -1,7 +1,7 @@
 # Dyadrr pairs
 
 > Il riassunto scritto da `dyadrr-pairs`, con i titoli dei film e gli id
-> delle coppie sostituiti da nomi di fantasia ([nomi](../README.md#nomi)).
+> delle coppie sostituiti da nomi di fantasia ([nomi](../it/README.md#nomi)).
 > Misure, verdetti e cause sono quelli reali.
 
 Written by dyadrr-pairs 0.16.0 on 2026-10-31T14:04:30.837Z. Reports: Dyadrr 0.14.0, 0.13.1, 0.15.0, 0.15.2, 0.16.0, calibration 4, mkvmerge 92.0.0, ffmpeg 6.1.2.

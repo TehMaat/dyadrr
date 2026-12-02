@@ -1,0 +1,92 @@
+# Report
+
+[Italiano](../it/report.md)
+
+The report is Dyadrr's contract (study §11): one JSON file for every
+`analyze` or `merge`. The caller decides **only** from the `decision` field; a
+missing or unreadable report, or an undocumented exit code, is an error. The
+type is `Report` in `src/report.ts`.
+
+In the container, if a job doesn't reach the command line or Dyadrr ends
+without a report, the runner writes it: the same shape, with only outcome and
+reason (and `mode` and `arguments.files` if the job says them), the rest `null`
+or empty ([Container](container.md#a-job)).
+
+## Format version
+
+Format version: **1** (`format`, `REPORT_FORMAT` in `src/report.ts`).
+
+It is separate from Dyadrr's version and goes up only with an incompatible
+change: a field removed or changed in meaning. A new field or event doesn't
+raise it: readers ignore what they don't know. The same goes for the lines of
+`--progress json`. `merge --expect` accepts only reports of the same version.
+
+## Fields
+
+The test `test/docs.test.ts` checks that this table lists the report fields, in
+the order they are written.
+
+| Field | Content |
+|---|---|
+| `format` | Format version, an integer |
+| `dyadrr` | Dyadrr version |
+| `mode` | `analyze`, `merge`, or `null` if the command isn't recognized |
+| `startedAt` | Start, ISO 8601 in UTC |
+| `finishedAt` | End, ISO 8601 in UTC |
+| `durationMs` | Duration, in ms |
+| `tools` | Versions of mkvmerge, ffprobe and ffmpeg; `null` if not read |
+| `arguments` | Files as passed, `output`, `report` (the path written: next to `--report` if a cancellation or an error doesn't replace a finished report, [CLI](cli.md#report)), `originalLanguage`, `tempDir`, `expect` (absolute paths), `progress`, choices from option and from environment variable (`choices`, with the origin) |
+| `calibration` | Calibration used: version, all values, which ones are provisional ([Calibration](calibration.md)) |
+| `decision` | `eligible`, `refused`, `error`, `cancelled`. A completed and verified merge is `eligible` |
+| `reasons` | `{ code, message }`: a single reason for a refusal, an error or a cancellation (`CANCELLED`), none for `eligible` ([Codes](codes.md)) |
+| `inputs` | The two files in the order they were passed: path, fingerprint, duration, `startTimeMs`, integrity, video (codec, resolution, framerate, HDR, Dolby Vision profile, bitrate), every track (mkvmerge ID, type, language, codec and profile, channels, name, flags, compression, first and last timestamp, statistics tags), Italian or not; `null` for a file not read |
+| `roles` | `reference` and `donor` (indexes in `inputs`), `reason`, video check (`video`), original language and measurement language (`measureLanguage`), track pairs tried with the confidence (`pairs`); `null` if the roles weren't decided |
+| `measurement` | Language and chosen pair, anchors with the outcome (`accepted`, `agrees`, `shifted`, `disagrees`, `ambiguous`, `no-match`), `speedRatio`, `offset` (anchor S, median, final, spread), `drift`, `contradiction`, `checkpoints` (requested and real position, energy, offset, deviation, NCC, ratio, outcome `consistent`, `shifted`, `inconclusive`, `contradictory` or `unmatched`, added; `shifted` since 0.18.0 for deviations below one frame; the peaks measured before the decision, `local` of the near search and `wide` over the whole range, `{ offsetMs, ncc, ratio }` or `null`, for the calibration: [Pairs](pairs.md); since 0.24.0 the second try of a point without a match on the measurement pair: `alternates`, the other pairs tried again with their offset on the anchor (`anchorOffsetMs`) and the peak (`match`), empty if not needed, and `alternatePair`, the pair that decided the point, `null` if the measurement pair decided; with a pair of the second try, offset and deviation are on the scale of the measurement pair), `commonMaterial` (edges, `continuesElsewhere` with the sides where the film continues at another offset near the edge, since 0.20.0, verified stretch, coverage), `edgeProbes`, `transfer` (track used, Italian, `sameFormat` if they have the same format, since 0.21.0, offset, safe peaks, points; `candidates`, every track of the measurement language tried with its offset and its safe peaks), `bytesRead`; `null` if a structural check already decided or if the analysis stopped |
+| `checks` | All the checks of the decision: name, outcome (`pass`, `fail`, `skipped`), blocking or not, code, measured value, threshold |
+| `choices` | All the choices: needed or not, state (`decided`, `pending`, `ignored`, `not-needed`), value and origin (`option`, `env`, `prompt`), effect of each value for the needed ones; `null` without a plan |
+| `plan` | The start and end plan (study §5): S, film, material in common, start and end (case, amount, different intro or ending, cut, gap, level at the cut, excess), range of the Italian, audio tracks with role and reason, subtitles taken and forced (`pgs` and, since 0.16.0, `text` for SubRip, SSA/ASS and WebVTT: a new field that doesn't raise the format version), Italian PGS of the reference, pending choices (`pending`); `null` for a pair that isn't eligible |
+| `expect` | With `--expect`: `path`, `result` (`pass`, `fail`) and `differences`; otherwise `null` |
+| `output` | Only in the merge, once the build has finished: `path`, `delivered` (the final file is there), `sizeBytes`, `durationMs`, `build` (cuts, final tracks in order, subtitles lost at the cuts, space, commands run with exit code, warnings and errors, the final file that was already there to be replaced in `replace` and whether it was deleted in `replaced`) `verification` (outcome of each check, start and end of the Italian, duration, transfer with the reference tracks tried in `candidates`) and `inputs` (`value` `keep` or `delete`, `origin` `option`, `env`, `prompt` or `default`, the paths deleted in `deleted`; `null` if the file isn't delivered); after `VERIFY_FAILED` everything is there and `delivered` is false. Otherwise `null` |
+| `warnings` | All the warnings in a single list: `{ code, message, value?, source }`, with `source` the phase that gave it (`analysis`, `plan`, `build`, `verify`, `inputs`) |
+
+**Values:** in English, like the codes. Times in milliseconds on the timeline of
+the reference, integers except where a decimal is needed. Tracks with the IDs of
+mkvmerge -J. The energy of an all-zero stretch (−∞) is written `null`.
+
+The subtitles lost at the cuts aren't known in `analyze`: they are read from the
+donor during the build (`output.build.droppedSubtitles`).
+
+## Progress
+
+With `--progress json`, on stderr one JSON line per event, with `event`,
+`phase` and `elapsedMs` (ms since start). There is nothing else on stderr.
+
+| Event | Fields | When |
+|---|---|---|
+| `phase` | `phase` | At the start of each phase |
+| `progress` | `phase`, `done`, `total` (`null` if not known in advance); `outcomes` in the checkpoints | Inside the phases of the analysis |
+| `progress` | `phase`, `step`, `steps`, `percent` (`null` until mkvmerge says it) | Inside `intermediate` and `merge` |
+| `end` | `decision`, `exitCode` | Last, as soon as the report is written |
+
+The test `test/docs.test.ts` checks that this table lists the phases, in the
+order they arrive.
+
+| Phase | What is done |
+|---|---|
+| `read` | Reading of the inputs |
+| `anchors` | Initial measurement: the anchors |
+| `edges` | Edges of the material in common |
+| `checkpoints` | Checkpoints, with the points by outcome (`outcomes`: `consistent`, `shifted`, `inconclusive`, `contradictory`, `unmatched`; `shifted` since 0.18.0) |
+| `edge-probes` | Searches beyond the edges |
+| `transfer` | Transfer check in the donor |
+| `plan` | Start and end plan |
+| `intermediate` | Intermediate with the Italian tracks (merge) |
+| `merge` | Final merge (merge) |
+| `verify` | Checks after the merge (merge) |
+
+A phase can be missing: the analysis stops at the first check that fails, and
+`intermediate`, `merge` and `verify` are there only in the merge.
+
+An eligible analysis, with only the phase start lines, the totals and the end:
+
+![Terminal: dyadrr analyze --progress json, with the phase lines from read to plan, the totals of anchors, checkpoints and transfer, and the end line with eligible and exit 0](../img/screens/progress.svg)

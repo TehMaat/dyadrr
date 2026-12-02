@@ -1,0 +1,16 @@
+%% The flow of Dyadrr in short (README, study §2-6).
+flowchart LR
+  A["Rip A<br/><i>better video</i>"]:::file
+  B["Rip B<br/><i>Italian audio</i>"]:::file
+  A & B --> R{{"1 · Roles<br/>reference and donor"}}
+  R --> M["2 · Measure<br/>same language in both files<br/>→ one offset S"]
+  M --> C{"3 · Checks<br/>S constant?<br/>same speeds?"}
+  C -- "no" --> X["Refusal with a code<br/><code>NO_MATCH</code>, <code>DRIFT</code>…<br/>exit 20"]:::bad
+  C -- "yes" --> P["Plan<br/>cuts only at the start and the end"]
+  P --> G["4 · Merge with mkvmerge<br/>no re-encoding"]
+  G --> V{"Checks<br/>on the final file"}
+  V -- "ok" --> F["Final MKV<br/>video of A + Italian of B"]:::good
+  V -- "no" --> E["<code>VERIFY_FAILED</code><br/>no file, exit 40"]:::bad
+  classDef file fill:#e8f0fe,stroke:#4a6fa5,color:#1b2a41
+  classDef good fill:#e6f4ea,stroke:#2e7d32,color:#1b3a1f
+  classDef bad fill:#fdecea,stroke:#c62828,color:#4a1212

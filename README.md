@@ -1,218 +1,120 @@
-# Dyadrr
+<p align="right"><b>English</b> · <a href="README.it.md">Italiano</a></p>
 
-[![CI](https://github.com/TehMaat/dyadrr/actions/workflows/ci.yml/badge.svg)](https://github.com/TehMaat/dyadrr/actions/workflows/ci.yml)
-[![Image](https://github.com/TehMaat/dyadrr/actions/workflows/image.yml/badge.svg)](https://github.com/TehMaat/dyadrr/actions/workflows/image.yml)
-[![Release](https://img.shields.io/github/v/release/TehMaat/dyadrr?label=versione)](https://github.com/TehMaat/dyadrr/releases)
-[![Docker](https://img.shields.io/badge/ghcr.io-dyadrr-2496ED?logo=docker&logoColor=white)](docs/INSTALLAZIONE.md#docker)
-[![Node 22](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)](docs/INSTALLAZIONE.md#requisiti)
-[![Licenza AGPL-3.0](https://img.shields.io/badge/licenza-AGPL--3.0-blue)](LICENSE)
-[![Full Vibe Coded](https://img.shields.io/badge/Full-Vibe%20Coded-blueviolet)](#full-vibe-coded)
+<p align="center"><img src="docs/img/banner.en.jpg" alt="Dyadrr: merges the Italian audio of one rip with the better video of another, in sync and without re-encoding"></p>
 
-Unisce due rip dello **stesso film nella stessa versione** in un unico MKV:
-il video, i capitoli e le tracce del rip migliore, più l'audio e i sottotitoli
-italiani dell'altro, sincronizzati. **Niente viene ricodificato**: si spostano
-solo i pacchetti, con mkvmerge.
+<p align="center">
+  <a href="https://github.com/TehMaat/dyadrr/releases"><img src="https://img.shields.io/github/v/release/TehMaat/dyadrr?label=version&color=be123c" alt="Version"></a>
+  <a href="https://github.com/TehMaat/dyadrr/actions/workflows/ci.yml"><img src="https://github.com/TehMaat/dyadrr/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="docs/en/installation.md#docker"><img src="https://img.shields.io/badge/ghcr.io-dyadrr-2496ED?logo=docker&logoColor=white" alt="Docker image"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License AGPL-3.0"></a>
+  <a href="docs/en/how-its-made.md"><img src="https://img.shields.io/badge/Full-Vibe%20Coded-8a2be2" alt="Full Vibe Coded"></a>
+</p>
 
-Il nome viene da *diade*: due elementi che formano una coppia.
+> [!NOTE]
+> **Full Vibe Coded.** Dyadrr is written entirely with an AI coding assistant, directed and reviewed by its maintainer. [How it's made](docs/en/how-its-made.md).
 
-> **Full Vibe Coded.** Codice, test e documentazione di Dyadrr sono scritti
-> con un assistente AI, sotto la guida e la revisione del maintainer
-> ([dettagli](#full-vibe-coded)).
+<p align="center"><img src="docs/img/screens/analyze.svg" alt="Terminal: dyadrr analyze on two rips of Faro di Velmora, exit 0, decision eligible with an offset of 1500 ms confirmed by 30 points"></p>
 
-> **Stato:** fase 1 chiusa nella 0.17.0, su 25 coppie reali e senza merge
-> sbagliati ([riassunto](docs/fase1/summary.md)); in corso la fase 2,
-> l'integrazione in Wayfinderr spenta di default (servizio nel Compose e file
-> job dalla 0.19.0 di Wayfinderr). La riga di comando funziona dalla 0.9.0,
-> l'immagine Docker per Wayfinderr dalla 0.12.0
-> ([docs/CONTAINER.md](docs/CONTAINER.md)). Le soglie sono quelle della
-> taratura 5, in parte ancora provvisorie ([docs/TARATURA.md](docs/TARATURA.md)),
-> da rivedere una alla volta con `dyadrr-pairs` ([docs/COPPIE.md](docs/COPPIE.md)).
-> Le modifiche sono nel [CHANGELOG](CHANGELOG.md).
+<sub>Screens with synthetic films and invented names.</sub>
 
-## Indice
+## What it does
 
-- [Come funziona](#come-funziona)
-- [Avvio rapido](#avvio-rapido)
-- [Installazione](#installazione)
-- [Uso](#uso)
-- [Variabili d'ambiente](#variabili-dambiente)
-- [Codici di uscita](#codici-di-uscita)
-- [Documentazione](#documentazione)
-- [Full Vibe Coded](#full-vibe-coded)
-- [Versioni e licenza](#versioni-e-licenza)
-
-## Come funziona
+It merges two rips of the **same film in the same version** into a single MKV:
+the video, the chapters and the tracks of the better rip, plus the Italian
+audio and subtitles of the other one, in sync. **Nothing is re-encoded**: only
+packets are moved, with mkvmerge. The name comes from *dyad*: two elements that
+form a pair.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/diagrams/flusso-dark.svg">
-  <img alt="Il flusso di Dyadrr: due rip, ruoli, misura dello spostamento, controlli, rifiuto con un codice oppure piano, merge senza ricodifica, verifiche e MKV finale" src="docs/img/diagrams/flusso.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/diagrams/flow.en-dark.svg">
+  <img alt="The flow of Dyadrr: two rips, roles, measurement of the offset, checks, refusal with a code or plan, merge without re-encoding, checks and final MKV" src="docs/img/diagrams/flow.en-light.svg">
 </picture>
 
-1. **Ruoli.** Il file con l'audio italiano è il **donatore**, l'altro il
-   **riferimento** (di norma il video migliore). Li decide Dyadrr.
-2. **Misura.** La sincronia si misura confrontando la stessa lingua nei due
-   file (di norma l'inglese, o la lingua originale del film). Il risultato è
-   un solo spostamento per tutto il film, verificato in decine di punti.
-3. **Controlli.** Se lo spostamento cambia a metà film (montaggio o master
-   diversi), se le velocità sono diverse o se qualcosa non torna, la coppia
-   si rifiuta con un codice preciso.
-4. **Merge.** Le tracce italiane vengono spostate e tagliate solo all'inizio
-   o alla fine, unite al riferimento e verificate prima di consegnare il file.
+1. **Roles.** The file with the Italian audio is the **donor**, the other one
+   the **reference** (usually the better video). Dyadrr decides them.
+2. **Measurement.** The sync is measured by comparing the same language in the
+   two files (usually English, or the original language of the film). The
+   result is a single offset for the whole film, verified at dozens of points.
+3. **Checks.** If the offset changes mid-film (different cut or master), if the
+   speeds differ or if something doesn't add up, the pair is refused with a
+   precise code.
+4. **Merge.** The Italian tracks are shifted and cut only at the start or the
+   end, merged with the reference and verified before handing over the file.
 
-Le fasi dell'analisi, con i rifiuti di ciascuna, sono in
-[docs/CODICI.md](docs/CODICI.md#dove-nasce-un-rifiuto); tutti i dettagli nello
-[studio di fattibilità](docs/STUDIO-DI-FATTIBILITA.md). Le parole del progetto
-(donatore, riferimento, S, ancore…) sono nel [glossario](docs/GLOSSARIO.md).
+> [!NOTE]
+> **Status:** phase 1 closed in 0.17.0, on 25 real pairs and without wrong
+> merges ([summary](docs/fase1/summary.md)); phase 2 in progress, the
+> integration in Wayfinderr off by default. The thresholds are those of
+> calibration 5, partly still provisional ([Calibration](docs/en/calibration.md)).
 
-## Avvio rapido
+## Screenshots
 
-Con Docker non serve installare altro. Due rip nella stessa cartella, per
-esempio `/media/film`:
+The merge with the confirmed analysis, and a pair that must not be merged,
+refused with a code and exit 20:
 
-```bash
-docker run --rm -v /media/film:/data/film ghcr.io/tehmaat/dyadrr \
-  dyadrr analyze "film/Faro di Velmora (2011) [BD ITA].mkv" "film/Faro di Velmora (2011) [UHD].mkv" \
-  --report film/analisi.json
-```
+<p align="center"><img src="docs/img/screens/merge.svg" alt="Terminal: dyadrr merge with --expect, exit 0, and mkvmerge --identify on the final file with the video and the two audio tracks"></p>
 
-Uscita 0: la coppia è idonea, e il report dice lo spostamento e le scelte
-ancora da fare. Poi il merge, con l'analisi appena confermata:
+<p align="center"><img src="docs/img/screens/refused.svg" alt="Terminal: dyadrr analyze on two different films, exit 20, decision refused with the NO_MATCH code"></p>
 
-```bash
-docker run --rm -v /media/film:/data/film ghcr.io/tehmaat/dyadrr \
-  dyadrr merge "film/Faro di Velmora (2011) [BD ITA].mkv" "film/Faro di Velmora (2011) [UHD].mkv" \
-  --output "film/Faro di Velmora (2011).mkv" --expect film/analisi.json --report film/merge.json
-```
+The screens are generated by the real `dyadrr` and `dyadrr-pairs` on synthetic
+films; the CI checks that they are up to date.
 
-![Terminale: dyadrr analyze su due rip di Faro di Velmora, uscita 0, decisione eligible con uno spostamento di 1500 ms confermato da 30 punti](docs/img/screens/analyze.svg)
+## Quick start
 
-![Terminale: dyadrr merge con --expect, uscita 0, e mkvmerge --identify sul file finale con il video e le due tracce audio](docs/img/screens/merge.svg)
+With Docker nothing else needs to be installed. Two rips in the same folder,
+for example `/media/film`:
 
-Una coppia che non va unita si rifiuta, con un codice e uscita 20:
+1. Analysis: exit 0 if the pair is eligible, with the offset and the choices
+   still to make in the report.
 
-![Terminale: dyadrr analyze su due film diversi, uscita 20, decisione refused con il codice NO_MATCH](docs/img/screens/refused.svg)
+   ```bash
+   docker run --rm -v /media/film:/data/film ghcr.io/tehmaat/dyadrr \
+     dyadrr analyze "film/Faro di Velmora (2011) [BD ITA].mkv" "film/Faro di Velmora (2011) [UHD].mkv" \
+     --report film/analisi.json
+   ```
 
-Le schermate sono generate da `npm run docs:screens` con i veri `dyadrr` e
-`dyadrr-pairs` su film sintetici con nomi inventati; la CI controlla che siano
-aggiornate.
+2. Merge, with the analysis just confirmed:
 
-## Installazione
+   ```bash
+   docker run --rm -v /media/film:/data/film ghcr.io/tehmaat/dyadrr \
+     dyadrr merge "film/Faro di Velmora (2011) [BD ITA].mkv" "film/Faro di Velmora (2011) [UHD].mkv" \
+     --output "film/Faro di Velmora (2011).mkv" --expect film/analisi.json --report film/merge.json
+   ```
 
-Tre modi, descritti per intero in [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md):
+3. The final file appears only if all the checks pass.
 
-| Metodo | Per chi | Comando |
-|---|---|---|
-| [Docker](docs/INSTALLAZIONE.md#docker) | Chi vuole solo usarlo: Node, ffmpeg e mkvtoolnix sono già dentro | `docker pull ghcr.io/tehmaat/dyadrr` |
-| [Docker Compose con Wayfinderr](docs/INSTALLAZIONE.md#docker-compose-con-wayfinderr) | Chi usa Wayfinderr: il runner dei file job | servizio `dyadrr` nel Compose |
-| [Da sorgente](docs/INSTALLAZIONE.md#da-sorgente) | Chi sviluppa, o non usa Docker | `npm ci && npm run build && npm link` |
+From source, with Docker Compose and Wayfinderr, or with the environment
+variables: [Installation](docs/en/installation.md).
 
-**Requisiti** (da sorgente): Node 22, mkvtoolnix almeno v57, ffmpeg almeno 6.1
-con ffprobe. ffmpeg serve per l'analisi; nel merge solo per leggere i punti di
-taglio e per la coda delle tracce FLAC, sempre senza ricodificare. Nessuna
-scheda grafica: il video non viene mai decodificato.
+## Documentation
 
-## Uso
-
-```
-dyadrr analyze <a.mkv> <b.mkv> [--original-language <codice>] [--report <file>]
-dyadrr merge   <a.mkv> <b.mkv> --output <file> [--expect <report>] [scelte]
-```
-
-- `analyze` misura e controlla, e scrive solo il report JSON.
-- `merge` fa l'analisi, scrive il file finale e lo verifica; il file compare
-  solo se le verifiche passano.
-- `--original-language` indica la lingua originale del film (`ENG`, `jpn`,
-  `fr`…): serve a scegliere la lingua con cui misurare.
-- `--expect <report>` fa eseguire al merge esattamente il piano di un'analisi
-  confermata; `--progress json` scrive l'avanzamento su stderr.
-- `--inputs keep|delete` dice cosa fare dei due rip dopo un merge riuscito;
-  senza, in un terminale si chiede, altrimenti si tengono.
-- Su stdout c'è solo il percorso del report; la decisione sta nel report
-  ([docs/REPORT.md](docs/REPORT.md)) e nel codice di uscita.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/diagrams/merge-dark.svg">
-  <img alt="Il merge: file finale già presente, --expect, scelte necessarie, intermedio con le tracce italiane, unione, verifiche, consegna e ingressi tenuti o cancellati" src="docs/img/diagrams/merge.svg">
-</picture>
-
-Il riferimento completo è in [docs/CLI.md](docs/CLI.md); il report in
-[docs/REPORT.md](docs/REPORT.md); rifiuti, errori e codici di uscita in
-[docs/CODICI.md](docs/CODICI.md). Per misurare molte coppie insieme c'è
-`dyadrr-pairs` ([docs/COPPIE.md](docs/COPPIE.md)).
-
-## Variabili d'ambiente
-
-Alcuni comportamenti li decide chi usa Dyadrr: con un'opzione, oppure
-preimpostati con una variabile d'ambiente; altrimenti si scelgono al momento
-del merge. Una scelta si chiede solo se serve per quella coppia. L'opzione
-vince sulla variabile; una variabile vuota vale come non impostata.
-
-| Variabile | Opzione | Valori | Cosa decide |
-|---|---|---|---|
-| `DYADRR_TAIL` | `--tail` | `trim`, `keep` | Eccesso italiano in coda, oltre la fine del video |
-| `DYADRR_ITALIAN` | `--italian` | `all`, `main` | Tracce audio italiane da prendere |
-| `DYADRR_REFERENCE_ITALIAN_SUBS` | `--reference-italian-subs` | `keep`, `drop` | PGS italiani già nel riferimento |
-| `DYADRR_EDGE_MISMATCH` | `--edge-mismatch` | `drop`, `keep` | Audio italiano su intro o code diverse |
-| `DYADRR_INPUTS` | `--inputs` | `keep`, `delete` | I due rip dopo un merge riuscito e verificato |
-
-Esempio, per non farsi chiedere niente nel merge:
-
-```bash
-export DYADRR_TAIL=trim DYADRR_ITALIAN=all DYADRR_REFERENCE_ITALIAN_SUBS=keep DYADRR_EDGE_MISMATCH=drop DYADRR_INPUTS=keep
-```
-
-L'effetto di ogni valore è in [docs/CLI.md](docs/CLI.md#scelte). Le variabili
-del Compose (immagine, cartelle) sono in
-[docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md#variabili-del-compose). Le
-soglie della misura non sono variabili: stanno nel file di taratura
-versionato ([docs/TARATURA.md](docs/TARATURA.md)).
-
-## Codici di uscita
-
-| Codice | Esito |
+| Looking for | Page |
 |---|---|
-| 0 | Idoneo (`analyze`) oppure merge completato e verificato |
-| 20 | Rifiutato: la coppia non va unita |
-| 30 | Errore negli ingressi, nell'ambiente o nei parametri |
-| 40 | Errore interno, merge fallito o verifica fallita |
-| 50 | Annullato |
+| Requirements, Docker, Compose with Wayfinderr, from source, variables | [Installation](docs/en/installation.md) |
+| Commands, options, choices, report and output | [CLI](docs/en/cli.md) |
+| Refusals, errors, warnings and exit codes | [Codes](docs/en/codes.md) |
+| What to do with the most common refusals and errors | [FAQ](docs/en/faq.md) |
+| The JSON report and `--progress json` | [Report](docs/en/report.md) |
+| The container and the runner for Wayfinderr | [Container](docs/en/container.md) |
+| The real pairs and the calibration | [Pairs](docs/en/pairs.md) · [Calibration](docs/en/calibration.md) |
+| Modules, tests and workflows | [Architecture](docs/en/architecture.md) · [Workflow](docs/en/workflow.md) |
+| The project and its decisions | [Feasibility study](docs/STUDIO-DI-FATTIBILITA.md) (in Italian) |
+| What's new in each version | [CHANGELOG.md](CHANGELOG.md) |
 
-Ogni codice di rifiuto, errore e avviso è in [docs/CODICI.md](docs/CODICI.md);
-i casi più frequenti e cosa fare sono nelle [FAQ](docs/FAQ.md).
+The full index is in [docs/en/README.md](docs/en/README.md). The film titles in
+the examples are **invented** ([Names](docs/en/README.md#names)).
 
-## Documentazione
+## How it's made
 
-Tutta la documentazione è in [docs/](docs/README.md), con un indice per chi la
-legge (chi usa Dyadrr, chi lo integra, chi contribuisce), ed è tenuta allineata
-al codice a ogni PR: `npm test` fallisce se codici, scelte, variabili, taratura,
-report, moduli, link, immagini o diagrammi non corrispondono.
+Dyadrr is **Full Vibe Coded**: code, tests and documentation are written by an
+AI coding assistant (Claude Code), while the maintainer decides, checks and
+approves. The decisions are in the [feasibility study](docs/STUDIO-DI-FATTIBILITA.md),
+the safety net is `npm test`, and the rule that never changes is **no
+re-encoding**. The details are in [How it's made](docs/en/how-its-made.md).
 
-I titoli dei film negli esempi e nei risultati delle prove sono **inventati**
-([docs/README.md](docs/README.md#nomi)).
+## License
 
-## Full Vibe Coded
-
-Dyadrr è un progetto **Full Vibe Coded**: il codice, i test e la
-documentazione sono scritti con un assistente AI, guidato e rivisto dal
-maintainer. Per chi lo usa o contribuisce significa:
-
-- le decisioni non stanno nel codice ma nello
-  [studio di fattibilità](docs/STUDIO-DI-FATTIBILITA.md), che si aggiorna
-  prima del codice;
-- la rete di sicurezza sono `npm test` (con file MKV veri e i controlli sulla
-  documentazione) e le verifiche sul file finale prima di consegnarlo;
-- la regola che non cambia mai: **nessuna ricodifica** (premessa P1).
-
-Anche i contributi seguono le stesse regole ([CONTRIBUTING.md](CONTRIBUTING.md)).
-
-## Versioni e licenza
-
-[Semantic versioning](https://semver.org): ogni PR che cambia Dyadrr alza la
-versione e la descrive nel [CHANGELOG](CHANGELOG.md); al merge viene creata la
-release `vX.Y.Z` e pubblicata l'immagine Docker. Le regole sono in
-[CONTRIBUTING.md](CONTRIBUTING.md#versioning).
-
-[AGPL-3.0](LICENSE): puoi usare, studiare, modificare e condividere Dyadrr; se
-distribuisci una versione modificata, o la offri come servizio in rete, ne
-condividi il codice con la stessa licenza. Le versioni fino alla 0.26.0 restano
-sotto licenza MIT.
+[AGPL-3.0](LICENSE): you can use, study, change and share Dyadrr; if you
+distribute a changed version, or offer it as a service over a network, you
+share its source code under the same license. Versions up to 0.26.0 remain
+under the MIT license.

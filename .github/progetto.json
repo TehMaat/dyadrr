@@ -1,0 +1,10 @@
+{
+  "nome": "Dyadrr",
+  "repo": "TehMaat/dyadrr",
+  "logo": "docs/img/logo.svg",
+  "colori": ["#be123c", "#2a0510", "#fb7185"],
+  "descrizione": {
+    "en": "Merges the Italian audio of one rip with the better video of another, in sync and without re-encoding.",
+    "it": "Unisce l'audio italiano di un rip al video migliore di un altro, sincronizzato e senza ricodificare."
+  }
+}

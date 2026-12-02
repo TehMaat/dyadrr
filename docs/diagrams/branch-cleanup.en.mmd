@@ -1,0 +1,17 @@
+%% The branch cleanup rules (shared standard, workflow.md).
+flowchart TD
+  B(["A branch"]) --> P{"Is it the default branch,<br/>protected or keep/…?"}
+  P -- "yes" --> K["Kept"]:::keep
+  P -- "no" --> O{"Does it have an open PR, draft too,<br/>or a commit in the<br/>last 7 days?"}
+  O -- "yes" --> K
+  O -- "no" --> M{"Is its PR merged<br/>and the branch has no<br/>commits after it?"}
+  M -- "yes" --> D["Deleted"]:::del
+  M -- "no" --> A{"Is its last commit<br/>already in main?"}
+  A -- "yes" --> D
+  A -- "no" --> C{"PR closed without merge<br/>more than 14 days ago?"}
+  C -- "yes" --> D
+  C -- "no" --> S{"Work branch without a PR,<br/>last commit more<br/>than 30 days ago?"}
+  S -- "yes" --> D
+  S -- "no" --> K
+  classDef keep fill:#e6f4ea,stroke:#2e7d32,color:#1b3a1f
+  classDef del fill:#fdecea,stroke:#c62828,color:#4a1212

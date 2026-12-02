@@ -1,0 +1,144 @@
+# Calibration
+
+[Italiano](../it/calibration.md)
+
+The thresholds that decide whether a pair is eligible (study §9). If they could
+be changed at every run they would in fact be a "force anyway" option: that's
+why **there is no option and no environment variable to change them**.
+
+- **Values:** in the versioned file [`src/calibration.json`](../../src/calibration.json),
+  which has its own `version` number. They change only with a PR.
+- **Limits:** in the code, in `src/calibration.ts` (`CALIBRATION_LIMITS`), and
+  they never exceed the fixed rules of §9.1 (per-point tolerance ≤ 30 ms,
+  maximum offset ≤ 300 s). A value out of its limits, missing or unknown is
+  `BAD_ARGUMENTS`.
+- **Report:** it always records the calibration version, all the values used
+  and which ones are provisional.
+- **Provisional:** values set before the calibration on the real pairs (study
+  §15, phase 1, point 3). Decision 12 (study §17, 0.22) left them as they are,
+  still provisional: they are reviewed in phase 2, one at a time. The others
+  are the initial values of the study. The real pairs are measured with
+  `dyadrr-pairs`, which summarizes the margins of each provisional threshold
+  ([Pairs](pairs.md)); the summary of phase 1 is in
+  [fase1/summary.md](../fase1/summary.md).
+- **Version 5 (Dyadrr 0.21.0, decisions 3 and 5 of phase 2):** `ABRUPT_START`
+  from −40 to −25 dBFS and the new transfer tolerance between different
+  formats, 40 ms. Only warnings change: for `dyadrr-pairs` a report of
+  calibration 4 stays valid, with the difference ([Pairs](pairs.md#imported-reports)).
+
+## Parameters
+
+The test `test/docs.test.ts` checks that this table matches the calibration
+file and the limits in the code.
+
+| Parameter | Key | Value | Limits | Provisional | Study |
+|---|---|---|---|---|---|
+| Per-point tolerance (ms) | `toleranceMs` | `10` | `1` – `30` | no | §9.1, §9.2 |
+| Maximum offset S_max (ms) | `maxOffsetMs` | `180000` | `1000` – `300000` | no | §4.4, §9.1 |
+| Search range margin, ±(S_max + margin) (ms) | `searchMarginMs` | `60000` | `1000` – `120000` | no | §4.4 |
+| θ_ncc: minimum similarity of the peak | `nccMin` | `0.5` | `0.2` – `0.99` | yes | §4.4 |
+| θ_ratio: minimum uniqueness of the peak | `peakRatioMin` | `1.5` | `1.05` – `10` | yes | §4.4 |
+| Exclusion zone around the peak, per side (ms) | `exclusionZoneMs` | `25` | `5` – `250` | no | §4.4 |
+| `MEASURE_MIX_DIFFERS` band above θ_ncc | `measureMixDiffersBand` | `0.1` | `0` – `0.5` | yes | §4.4 |
+| Length of the anchors (ms) | `anchorWindowMs` | `30000` | `10000` – `120000` | no | §4.4 |
+| Length of the checkpoint, edge and transfer windows (ms) | `checkpointWindowMs` | `10000` | `2000` – `60000` | yes | §4.5–4.7 |
+| Planned checkpoints | `checkpointCount` | `30` | `10` – `100` | no | §4.5 |
+| Maximum checkpoints, with the added ones | `maxCheckpointCount` | `60` | `10` – `200` | no | §4.5 |
+| E_min: silence threshold (dBFS) | `silenceDbfs` | `-50` | `-90` – `-20` | yes | §4.5 |
+| Minimum consistent checkpoints | `minConsistentCheckpoints` | `20` | `10` – `60` | no | §9.3 |
+| Maximum gap between consistent checkpoints (ms) | `maxCheckpointGapMs` | `900000` | `60000` – `1800000` | no | §9.3 |
+| Starting and ending fraction with a consistent checkpoint | `edgeFraction` | `0.1` | `0.02` – `0.25` | no | §9.3 |
+| Minimum coverage | `minCoverage` | `0.9` | `0.5` – `1` | no | §4.6, §9.3 |
+| `MANY_INCONCLUSIVE` threshold | `manyInconclusiveFraction` | `0.1` | `0.01` – `0.5` | no | §9.3 |
+| Gap without Italian at the start or the end beyond which `LONG_GAP_WITHOUT_ITALIAN` fires (ms) | `longGapWithoutItalianMs` | `600000` | `60000` – `1800000` | yes | §5 |
+| Tolerance of the transfer check between tracks of different formats (ms) | `transferCrossFormatToleranceMs` | `40` | `10` – `100` | yes | §4.7, §9.5 |
+| Level after the initial cut beyond which `ABRUPT_START` fires (dBFS) | `abruptStartDbfs` | `-25` | `-70` – `-10` | yes | §5 |
+| Forced: less than this fraction of the blocks of the largest track of the same language | `forcedSubsFraction` | `0.15` | `0.01` – `0.5` | yes | §7 |
+| Bitrate margin for `VIDEO_QUALITY_UNCERTAIN` | `bitrateMargin` | `0.2` | `0.05` – `1` | no | §3.2 |
+| Maximum relative difference between framerates | `fpsRelativeTolerance` | `0.0001` | `0.000001` – `0.0005` | no | §9.2 |
+| Tolerance of the integrity check (ms) | `integrityToleranceMs` | `1000` | `50` – `5000` | yes | §4.8 |
+| `INPUT_BUSY` window (ms) | `inputBusyMs` | `30000` | `5000` – `600000` | no | §10 |
+
+`minConsistentCheckpoints`, `checkpointCount` and `maxCheckpointCount` must be
+integers. The maximum of `fpsRelativeTolerance` stays below 0.001, the
+difference between 24 and 23.976.
+
+Two limits tie two parameters, and a file that doesn't respect them is
+`BAD_ARGUMENTS`:
+- `maxCheckpointCount` not below `checkpointCount`;
+- `minConsistentCheckpoints` not above `maxCheckpointCount`: no pair could
+  pass.
+
+The maximum of `forcedSubsFraction` stays below half: a track with half the
+blocks of the largest one isn't "forced only". `longGapWithoutItalianMs` is
+calibrated together with `minCoverage`: with a high minimum coverage, the pair
+is refused before such a long gap can be there (study §5).
+
+## Method constants
+
+The pre-roll of the window reads (2 s), the threshold of timestamp gaps (2 ms)
+and that of the too-short window (90% of the expected samples) are **not**
+calibration parameters: they don't decide whether a pair is eligible but
+whether the read is correct, and they live in the code (`src/audio.ts`) as
+method constants (study §4.3).
+
+The same goes for the constants of the correlation, in `src/measure.ts` (study
+§4.4–4.7, §9.2): they say where and how to search, not when a pair is eligible.
+
+| Constant | Value |
+|---|---|
+| Positions of the anchors | 15%, 25%, 35%, 50% of the duration of the reference video |
+| Search near S (checkpoints, edges, transfer) | ±1 s |
+| NCC refinement around the peak of the whitened correlation | ±2 ms |
+| Band of the whitened correlation | 20 Hz – 3 kHz |
+| Shift of a silent window onto content | up to 60 s, in steps of 250 ms, within the range of the point |
+| Content margin for the checkpoints (`CONTENT_MARGIN_DB`, since 0.22.0) | the nearest stretch at least 10 dB above E_min; if there is none, the nearest above E_min. Not for the edges |
+| Short windows and precision of the edge search | 2 s; 1 s; at most 50 tries per edge |
+| Searches beyond the edges | up to 3 per side |
+| Points of the transfer check | 5 |
+| Tie between two track pairs | similarities within 0.02 |
+| Ratios of the speed diagnosis | 1.001, 25/24, 25/23.976, in both directions |
+
+The start and end plan has its own method constants too, in `src/plan.ts`
+(study §5):
+
+| Constant | Value |
+|---|---|
+| Different intros and endings and excess at the end shorter than this don't count (the precision of the edges) | 1 s |
+| Stretch after the initial cut on which the level is measured, the highest between center and L+R | 250 ms |
+
+And the build, in `src/build.ts` (study §6.5, §7, §13):
+
+| Constant | Value |
+|---|---|
+| Free-space margin, beyond the reference and the Italian tracks twice | 2 GiB |
+| Search of the TrueHD sync point after a cut | 1 s |
+| Stretch before a cut where an on-screen subtitle is searched | 30 s |
+
+And the checks after the merge, in `src/verify.ts` (study §9.5): how far the
+start and the end of an Italian audio track can differ from the planned ones,
+"within one packet" of the codec. The transfer check on the final file instead
+uses the parameters of the one in the donor (`checkpointWindowMs`, `nccMin`,
+`peakRatioMin`, `toleranceMs`, and `transferCrossFormatToleranceMs` between
+different formats).
+
+| Constant | Value |
+|---|---|
+| AC-3, E-AC-3 | 32 ms |
+| DTS, also HD and X | 11 ms |
+| TrueHD (at the end mkvmerge splits only on the sync points) | 107 ms |
+| FLAC | 96 ms |
+| Other codecs | 100 ms |
+| Timestamp rounding, added to every time comparison | 1 ms |
+
+## How to change a value
+
+1. Change `src/calibration.json` and raise its `version`. For a provisional
+   threshold, the PR brings the `summary.md` of the real pairs
+   ([Pairs](pairs.md)). The new version goes into `CALIBRATION_CHANGES`
+   (`src/pairs.ts`), with what changes and when it makes an earlier report
+   outdated: without it, `dyadrr-pairs` considers all the reports of the
+   previous calibration outdated.
+2. Update the table of the [parameters](#parameters) (the test checks it).
+3. If a limit changes, or a value stops being provisional after the
+   calibration, update the study too (§9.2), with an entry in the history.

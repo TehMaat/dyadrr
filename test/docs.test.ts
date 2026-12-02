@@ -25,11 +25,28 @@ function listFiles(dir: string): string[] {
     e.isDirectory() ? listFiles(join(dir, e.name)) : [join(dir, e.name)]);
 }
 
-/** I documenti Markdown: README, CONTRIBUTING, CLAUDE e docs/. */
+/** I documenti Markdown: i due README, CONTRIBUTING, CLAUDE e docs/. */
 function markdownFiles(): string[] {
   const docs = listFiles(join(ROOT, 'docs')).filter((f) => f.endsWith('.md') && statSync(f).isFile()).map((f) => relative(ROOT, f));
-  return ['README.md', 'CONTRIBUTING.md', 'CLAUDE.md', ...docs.sort()];
+  return ['README.md', 'README.it.md', 'CONTRIBUTING.md', 'CLAUDE.md', ...docs.sort()];
 }
+
+/** Le due lingue delle docs (#47) e i titoli delle sezioni che i test leggono in ciascuna. */
+const LANGS = ['it', 'en'] as const;
+const H = {
+  it: {
+    refusals: 'Rifiuti', warnings: 'Avvisi', cancellation: 'Annullamento', errors: 'Errori', tests: 'Test', planned: 'previsto: ',
+    choices: 'Scelte', inputs: 'Ingressi dopo il merge', variables: 'Variabili della riga di comando',
+    parameters: 'Parametri', yes: 'sì', formatVersion: 'Versione del formato', fields: 'Campi', progress: 'Avanzamento', phase: 'Fase',
+    modules: 'Moduli', pairList: 'Elenco delle coppie', categories: 'Categorie', point3: '§15, punto 3', verdicts: 'Verdetti', summary: 'Riassunto',
+  },
+  en: {
+    refusals: 'Refusals', warnings: 'Warnings', cancellation: 'Cancellation', errors: 'Errors', tests: 'Tests', planned: 'planned: ',
+    choices: 'Choices', inputs: 'Inputs after the merge', variables: 'Command-line variables',
+    parameters: 'Parameters', yes: 'yes', formatVersion: 'Format version', fields: 'Fields', progress: 'Progress', phase: 'Phase',
+    modules: 'Modules', pairList: 'Pair list', categories: 'Categories', point3: '§15, point 3', verdicts: 'Verdicts', summary: 'Summary',
+  },
+} as const;
 
 /** Il testo senza blocchi di codice e codice in linea: lì non ci sono link. */
 const withoutCode = (markdown: string) => markdown.replace(/^```[\s\S]*?^```/gm, '').replace(/`[^`\n]*`/g, '');
@@ -86,23 +103,27 @@ function codeRows(markdown: string, heading: string): Map<string, string[]> {
   return map;
 }
 
-test('CODICI.md elenca esattamente i codici di src/codes.ts', () => {
-  const doc = read('docs/CODICI.md');
-  assert.deepEqual([...codeRows(doc, 'Rifiuti').keys()].sort(), [...REFUSAL_CODES].sort());
-  assert.deepEqual([...codeRows(doc, 'Avvisi').keys()].sort(), [...WARNING_CODES].sort());
-  assert.deepEqual([...codeRows(doc, 'Annullamento').keys()], ['CANCELLED']);
+test('codes.md elenca esattamente i codici di src/codes.ts, nelle due lingue', () => {
+  for (const lang of LANGS) {
+    const h = H[lang];
+    const doc = read(`docs/${lang}/codes.md`);
+    assert.deepEqual([...codeRows(doc, h.refusals).keys()].sort(), [...REFUSAL_CODES].sort());
+    assert.deepEqual([...codeRows(doc, h.warnings).keys()].sort(), [...WARNING_CODES].sort());
+    assert.deepEqual([...codeRows(doc, h.cancellation).keys()], ['CANCELLED']);
 
-  const errors = codeRows(doc, 'Errori');
-  assert.deepEqual([...errors.keys()].sort(), [...ERROR_CODES].sort());
-  for (const code of ERROR_CODES) {
-    assert.equal(errors.get(code)?.[1], String(exitCodeFor('error', code)), `exit code of ${code}`);
+    const errors = codeRows(doc, h.errors);
+    assert.deepEqual([...errors.keys()].sort(), [...ERROR_CODES].sort());
+    for (const code of ERROR_CODES) {
+      assert.equal(errors.get(code)?.[1], String(exitCodeFor('error', code)), `${lang}: exit code of ${code}`);
+    }
+    assert.equal(codeRows(doc, h.cancellation).get('CANCELLED')?.[1], String(exitCodeFor('cancelled')));
   }
-  assert.equal(codeRows(doc, 'Annullamento').get('CANCELLED')?.[1], String(exitCodeFor('cancelled')));
 });
 
-test('CLI.md riporta ogni scelta con opzione, variabile d\'ambiente e valori', () => {
-  const doc = read('docs/CLI.md');
-  const rows = tableRows(doc, 'Scelte');
+test('cli.md riporta ogni scelta con opzione, variabile d\'ambiente e valori, nelle due lingue', () => {
+  for (const lang of LANGS) {
+  const doc = read(`docs/${lang}/cli.md`);
+  const rows = tableRows(doc, H[lang].choices);
   for (const name of CHOICE_NAMES) {
     const { option, env, values } = CHOICES[name];
     const row = rows.find((r) => r[1] === `\`${option}\``);
@@ -115,13 +136,14 @@ test('CLI.md riporta ogni scelta con opzione, variabile d\'ambiente e valori', (
   assert.equal(rows.length - 1, CHOICE_NAMES.length, 'one row per choice (plus the header)');
 
   // `--inputs` non è una scelta di §10.1, ma ha la sua variabile (studio §10.2).
-  const inputs = tableRows(doc, 'Ingressi dopo il merge').find((r) => r[0] === `\`${INPUTS_OPTION.option}\``);
-  assert.ok(inputs, `${INPUTS_OPTION.option} missing from CLI.md`);
+  const inputs = tableRows(doc, H[lang].inputs).find((r) => r[0] === `\`${INPUTS_OPTION.option}\``);
+  assert.ok(inputs, `${INPUTS_OPTION.option} missing from ${lang}/cli.md`);
   assert.equal(inputs[1], `\`${INPUTS_OPTION.env}\``, `environment variable of ${INPUTS_OPTION.option}`);
   for (const value of INPUTS_OPTION.values) assert.ok(inputs[2]?.includes(`\`${value}\``), `value ${value} of ${INPUTS_OPTION.option}`);
+  }
 
   // Le variabili del codice, più quelle del Compose di CONTAINER.md (`${DYADRR_TAG:-latest}`).
-  const compose = [...read('docs/CONTAINER.md').matchAll(/\$\{(DYADRR_[A-Z_]+):-/g)].map((m) => m[1]!);
+  const compose = [...read('docs/it/container.md').matchAll(/\$\{(DYADRR_[A-Z_]+):-/g)].map((m) => m[1]!);
   const envs = new Set<string>([...PROGRAM_ENVS, ...compose]);
   for (const doc of markdownFiles().filter((f) => f !== 'CHANGELOG.md')) {
     for (const [, name] of read(doc).matchAll(/\b(DYADRR_[A-Z_]+)\b/g)) {
@@ -130,8 +152,9 @@ test('CLI.md riporta ogni scelta con opzione, variabile d\'ambiente e valori', (
   }
 });
 
-test('README: la tabella delle variabili elenca esattamente le variabili DYADRR_* del codice', () => {
-  const rows = firstTable(read('README.md'), "Variabili d'ambiente");
+test('installation.md: la tabella delle variabili elenca esattamente le variabili DYADRR_* del codice, nelle due lingue', () => {
+  for (const lang of LANGS) {
+  const rows = firstTable(read(`docs/${lang}/installation.md`), H[lang].variables);
   const options = new Map<string, { option: string; values: readonly string[] }>([
     ...CHOICE_NAMES.map((n) => [CHOICES[n].env, CHOICES[n]] as const),
     [INPUTS_OPTION.env, INPUTS_OPTION],
@@ -144,16 +167,14 @@ test('README: la tabella delle variabili elenca esattamente le variabili DYADRR_
     assert.equal(row[1], `\`${o.option}\``, `option of ${env}`);
     for (const value of o.values) assert.ok(row[2]?.includes(`\`${value}\``), `value ${value} of ${env}`);
   }
-  // INSTALLAZIONE.md ha la stessa tabella.
-  const install = firstTable(read('docs/INSTALLAZIONE.md'), 'Variabili della riga di comando');
-  assert.deepEqual(install.map((r) => r[0]).sort(), rows.map((r) => r[0]).sort());
+  }
 });
 
-test('Full Vibe Coded: la dicitura è nel README, nell\'indice dei documenti e in CONTRIBUTING.md', () => {
-  for (const doc of ['README.md', 'docs/README.md', 'CONTRIBUTING.md']) {
+test('Full Vibe Coded: la dicitura è nei README, negli indici dei documenti e in CONTRIBUTING.md', () => {
+  for (const doc of ['README.md', 'README.it.md', 'docs/it/README.md', 'docs/en/README.md', 'CONTRIBUTING.md']) {
     assert.ok(read(doc).includes('Full Vibe Coded'), `${doc} does not say Full Vibe Coded`);
   }
-  assert.ok(read('README.md').includes('## Full Vibe Coded'), 'README section');
+  for (const lang of LANGS) assert.ok(read(`docs/${lang}/how-its-made.md`).includes('## Full Vibe Coded'), `${lang}/how-its-made.md section`);
 });
 
 test('documenti: link relativi, ancore e immagini esistono; ogni immagine di docs/img è usata', () => {
@@ -177,7 +198,9 @@ test('documenti: link relativi, ancore e immagini esistono; ogni immagine di doc
   }
   const images = listFiles(join(ROOT, 'docs', 'img')).map((f) => relative(ROOT, f)).sort();
   assert.ok(images.length > 0, 'docs/img is empty');
-  assert.deepEqual(images.filter((f) => !used.has(f)), [], 'images not used in any document');
+  // Logo e anteprima del link servono agli strumenti dello standard (banner, Settings), non alle pagine.
+  const tooling = new Set(['docs/img/logo.svg', 'docs/img/social-preview.jpg']);
+  assert.deepEqual(images.filter((f) => !used.has(f) && !tooling.has(f)), [], 'images not used in any document');
 });
 
 test('diagrammi: immagini e non ASCII; ogni SVG rigenerato dal suo sorgente Mermaid', async () => {
@@ -227,14 +250,15 @@ test('nomi inventati: niente titoli veri dei film delle prove né percorsi perso
   }
 });
 
-test('CODICI.md collega ogni codice al test che lo produce', () => {
+test('codes.md collega ogni codice al test che lo produce, nelle due lingue', () => {
   const all = [...REFUSAL_CODES, ...ERROR_CODES, ...WARNING_CODES, 'CANCELLED'];
-  const rows = codeRows(read('docs/CODICI.md'), 'Test');
+  for (const lang of LANGS) {
+  const rows = codeRows(read(`docs/${lang}/codes.md`), H[lang].tests);
   assert.deepEqual([...rows.keys()].sort(), [...all].sort());
 
   for (const [code, row] of rows) {
     const cell = row[1] ?? '';
-    if (cell.startsWith('previsto: ')) continue;
+    if (cell.startsWith(H[lang].planned)) continue;
     for (const ref of cell.split('<br>')) {
       const m = /^`(test\/[\w.-]+\.test\.ts)` › (.+)$/.exec(ref);
       assert.ok(m?.[1] && m[2], `${code}: "${ref}" is neither a test nor "previsto: <modulo>"`);
@@ -246,44 +270,52 @@ test('CODICI.md collega ogni codice al test che lo produce', () => {
       assert.ok(body.includes(`'${code}'`), `${code}: test "${m[2]}" does not use ${code}`);
     }
   }
+  }
 });
 
-test('TARATURA.md riporta ogni parametro con valore, limiti e stato', () => {
+test('calibration.md riporta ogni parametro con valore, limiti e stato, nelle due lingue', () => {
   const cal = loadCalibration();
-  const rows = tableRows(read('docs/TARATURA.md'), 'Parametri');
+  for (const lang of LANGS) {
+  const rows = tableRows(read(`docs/${lang}/calibration.md`), H[lang].parameters);
   for (const name of CALIBRATION_NAMES) {
     const row = rows.find((r) => r[1] === `\`${name}\``);
     assert.ok(row, `${name} missing from TARATURA.md`);
     const { min, max } = CALIBRATION_LIMITS[name];
     assert.equal(row[2], `\`${cal.values[name]}\``, `value of ${name}`);
     assert.equal(row[3], `\`${min}\` – \`${max}\``, `limits of ${name}`);
-    assert.equal(row[4], cal.provisional.includes(name) ? 'sì' : 'no', `provisional flag of ${name}`);
+    assert.equal(row[4], cal.provisional.includes(name) ? H[lang].yes : 'no', `provisional flag of ${name}`);
   }
   assert.equal(rows.length - 1, CALIBRATION_NAMES.length, 'one row per parameter (plus the header)');
+  }
 });
 
-test('REPORT.md riporta la versione del formato, i campi e le fasi dell\'avanzamento, in ordine', () => {
-  const doc = read('docs/REPORT.md');
-  assert.ok(doc.includes(`Versione del formato: **${REPORT_FORMAT}**`), 'format version');
-  const first = (rows: string[][]) => rows.map((r) => /^`([\w-]+)`$/.exec(r[0] ?? '')?.[1]).filter((c): c is string => c !== undefined);
-  assert.deepEqual(first(tableRows(doc, 'Campi')), [...REPORT_FIELDS]);
-  const progress = tableRows(doc, 'Avanzamento');
-  const phases = progress.slice(progress.findIndex((r) => r[0] === 'Fase') + 1);
-  assert.deepEqual(first(phases), [...PROGRESS_PHASES]);
+test('report.md riporta la versione del formato, i campi e le fasi dell\'avanzamento, in ordine, nelle due lingue', () => {
+  for (const lang of LANGS) {
+    const h = H[lang];
+    const doc = read(`docs/${lang}/report.md`);
+    assert.ok(doc.includes(`${h.formatVersion}: **${REPORT_FORMAT}**`), `${lang}: format version`);
+    const first = (rows: string[][]) => rows.map((r) => /^`([\w-]+)`$/.exec(r[0] ?? '')?.[1]).filter((c): c is string => c !== undefined);
+    assert.deepEqual(first(tableRows(doc, h.fields)), [...REPORT_FIELDS]);
+    const progress = tableRows(doc, h.progress);
+    const phases = progress.slice(progress.findIndex((r) => r[0] === h.phase) + 1);
+    assert.deepEqual(first(phases), [...PROGRESS_PHASES]);
+  }
 });
 
-test('ARCHITETTURA.md elenca esattamente i file di src/', () => {
+test('architecture.md elenca esattamente i file di src/, nelle due lingue', () => {
   const listFiles = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? listFiles(join(dir, e.name)) : [relative(ROOT, join(dir, e.name))]);
   const files = listFiles(join(ROOT, 'src')).filter((f) => /\.(ts|json)$/.test(f)).sort();
 
-  const doc = read('docs/ARCHITETTURA.md');
-  const documented = tableRows(doc, 'Moduli')
-    .map((r) => /^`(src\/[^`]+)`$/.exec(r[0] ?? '')?.[1])
-    .filter((f): f is string => f !== undefined)
-    .sort();
-  assert.deepEqual(documented, files);
+  for (const lang of LANGS) {
+    const doc = read(`docs/${lang}/architecture.md`);
+    const documented = tableRows(doc, H[lang].modules)
+      .map((r) => /^`(src\/[^`]+)`$/.exec(r[0] ?? '')?.[1])
+      .filter((f): f is string => f !== undefined)
+      .sort();
+    assert.deepEqual(documented, files, `${lang}/architecture.md`);
+  }
 });
 
 test('CHANGELOG.md ha Unreleased in cima e poi la sezione della versione di package.json', () => {
@@ -293,13 +325,16 @@ test('CHANGELOG.md ha Unreleased in cima e poi la sezione della versione di pack
   assert.match(headings[1] ?? '', new RegExp(`^## \\[${version.replace(/\./g, '\\.')}\\] - \\d{4}-\\d{2}-\\d{2}$`));
 });
 
-test('COPPIE.md riporta chiavi dell\'elenco, categorie, verdetti e campi del riassunto, in ordine', () => {
-  const doc = read('docs/COPPIE.md');
-  const first = (rows: string[][]) => rows.map((r) => /^`([\w-]+)`$/.exec(r[0] ?? '')?.[1] ?? r[0]);
-  assert.deepEqual(first(firstTable(doc, 'Elenco delle coppie')), [...PAIR_KEYS]);
-  const categories = firstTable(doc, 'Categorie');
-  assert.deepEqual(first(categories), Object.keys(PAIR_CATEGORIES));
-  assert.deepEqual(first(categories.filter((r) => r[2] === '§15, punto 3')), [...PHASE1_CATEGORIES]);
-  assert.deepEqual(first(firstTable(doc, 'Verdetti')), [...VERDICTS]);
-  assert.deepEqual(first(firstTable(doc, 'Riassunto')), [...SUMMARY_FIELDS]);
+test('pairs.md riporta chiavi dell\'elenco, categorie, verdetti e campi del riassunto, in ordine, nelle due lingue', () => {
+  for (const lang of LANGS) {
+    const h = H[lang];
+    const doc = read(`docs/${lang}/pairs.md`);
+    const first = (rows: string[][]) => rows.map((r) => /^`([\w-]+)`$/.exec(r[0] ?? '')?.[1] ?? r[0]);
+    assert.deepEqual(first(firstTable(doc, h.pairList)), [...PAIR_KEYS]);
+    const categories = firstTable(doc, h.categories);
+    assert.deepEqual(first(categories), Object.keys(PAIR_CATEGORIES));
+    assert.deepEqual(first(categories.filter((r) => r[2] === h.point3)), [...PHASE1_CATEGORIES]);
+    assert.deepEqual(first(firstTable(doc, h.verdicts)), [...VERDICTS]);
+    assert.deepEqual(first(firstTable(doc, h.summary)), [...SUMMARY_FIELDS]);
+  }
 });

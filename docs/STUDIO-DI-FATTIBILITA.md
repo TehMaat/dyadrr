@@ -2,7 +2,7 @@
 
 Stato: bozza 0.34, novembre 2026.
 
-I film delle prove reali hanno un titolo di fantasia al posto di quello vero ([nomi](README.md#nomi)); le misure sono quelle reali.
+I film delle prove reali hanno un titolo di fantasia al posto di quello vero ([nomi](it/README.md#nomi)); le misure sono quelle reali.
 
 Questo documento raccoglie le decisioni prese, quelle ancora aperte e i risultati delle prime verifiche sperimentali (§18). È il punto di partenza del repo.
 
@@ -542,7 +542,7 @@ Le soglie decidono cosa conta come "contraddittorio". Se si potessero cambiare a
 
 ### 9.2 Parametri di taratura
 
-Hanno limiti fissi. Stanno in un file di configurazione versionato (`src/calibration.json`), deciso con la fase 1, e **non** si cambiano a ogni esecuzione: non c'è né un'opzione né una variabile d'ambiente per farlo. I limiti stanno nel codice e non superano mai le regole di §9.1. Un valore fuori dai limiti è un errore di utilizzo (`BAD_ARGUMENTS`). Il report registra sempre la versione del file, i valori usati e quali sono provvisori. L'elenco completo, con le chiavi del file, è in `docs/TARATURA.md`.
+Hanno limiti fissi. Stanno in un file di configurazione versionato (`src/calibration.json`), deciso con la fase 1, e **non** si cambiano a ogni esecuzione: non c'è né un'opzione né una variabile d'ambiente per farlo. I limiti stanno nel codice e non superano mai le regole di §9.1. Un valore fuori dai limiti è un errore di utilizzo (`BAD_ARGUMENTS`). Il report registra sempre la versione del file, i valori usati e quali sono provvisori. L'elenco completo, con le chiavi del file, è in `docs/it/calibration.md`.
 
 I valori **provvisori** sono fissati prima della taratura sulle coppie reali (§15, fase 1, punto 3). La decisione 12 (§17, 0.22) li ha lasciati come sono e ancora provvisori: le coppie della fase 1 non bastano a fissarli, e si rivedono uno alla volta in fase 2, ognuno con la sua PR e il suo riassunto.
 
@@ -1106,7 +1106,7 @@ Prima di scrivere codice si verificano su file di prova i meccanismi da cui dipe
 - `DRIFT`, `TOO_FEW_CHECKPOINTS`, `AMBIGUOUS_MATCH` e gli avvisi si provano con serie di punti sintetiche.
 - `NO_SPACE` con un disco piccolo, `VERIFY_FAILED` con un errore iniettato apposta.
 - Una tabella collega **ogni codice** al test che lo produce.
-- *Stato (Dyadrr 0.2.0):* funzione di decisione e tabella dei codici fatte (`docs/CODICI.md`, sezione Test). Dalla 0.6.0 anche il piano, funzione pura, con le sue serie sintetiche: casi di inizio e fine, scelte con il loro effetto, tracce prese, forced e avvisi del piano. Dalla 0.7.0 `NO_SPACE` con un disco piccolo (spazio libero simulato) e con un disco che si riempie, `MERGE_FAILED` e `MKVMERGE_WARNING` con un mkvmerge finto, `SUBTITLES_DROPPED_AT_CUT` su file veri. `VERIFY_FAILED` arriva con le verifiche. Dalla 0.8.0 `VERIFY_FAILED` con errori iniettati: il risultato della costruzione alterato (un flag, un inizio previsto) e il file costruito cambiato con mkvpropedit. Dalla 0.9.0 `INPUT_CHANGED` con report confermati alterati (S, piano, una scelta) e con un ingresso copiato, `CANCELLED` durante l'analisi e durante il merge, `BAD_ARGUMENTS` per gli argomenti: ogni codice ha un test.
+- *Stato (Dyadrr 0.2.0):* funzione di decisione e tabella dei codici fatte (`docs/it/codes.md`, sezione Test). Dalla 0.6.0 anche il piano, funzione pura, con le sue serie sintetiche: casi di inizio e fine, scelte con il loro effetto, tracce prese, forced e avvisi del piano. Dalla 0.7.0 `NO_SPACE` con un disco piccolo (spazio libero simulato) e con un disco che si riempie, `MERGE_FAILED` e `MKVMERGE_WARNING` con un mkvmerge finto, `SUBTITLES_DROPPED_AT_CUT` su file veri. `VERIFY_FAILED` arriva con le verifiche. Dalla 0.8.0 `VERIFY_FAILED` con errori iniettati: il risultato della costruzione alterato (un flag, un inizio previsto) e il file costruito cambiato con mkvpropedit. Dalla 0.9.0 `INPUT_CHANGED` con report confermati alterati (S, piano, una scelta) e con un ingresso copiato, `CANCELLED` durante l'analisi e durante il merge, `BAD_ARGUMENTS` per gli argomenti: ogni codice ha un test.
 
 **2. Casi da rifiutare con file reali**
 - Theatrical contro extended, framerate diversi, due film diversi.
@@ -1551,7 +1551,7 @@ Restano aperti, per la fase 2: le categorie `non-english` e `two-discs`; un `dub
   - **3:** il controllo di trasferimento, nel donatore e nel file finale, tra tracce di formati diversi usa `transferCrossFormatToleranceMs`, 40 ms, nuovo parametro di taratura (§4.7, §9.2, §9.5).
   - **4:** gli avvisi sull'italiano restano avvisi (§4.7).
   - **5:** `ABRUPT_START` a −25 dBFS (§9.2). Taratura 5.
-  - **6:** per la taratura solo rip di MakeMKV (§15, `docs/COPPIE.md`).
+  - **6:** per la taratura solo rip di MakeMKV (§15, `docs/it/pairs.md`).
   - **7:** a parità, la coppia con le tracce principali prima dell'ordine del file (§4.2).
   - **Report importati:** una taratura che cambia solo avvisi non rende superati i report della precedente (`CALIBRATION_CHANGES`); i report la cui coppia di misura cambierebbe sono superati (`ANALYSIS_CHANGES`, §15).
   - **Decisione 9 rimandata:** un solo film per provarla, e senza più i rip.
@@ -1560,7 +1560,7 @@ Restano aperti, per la fase 2: le categorie `non-english` e `two-discs`; un `dub
   - **Con l'audio italiano:** trattenuto se ha un gemello, **certo o dubbio**, tra i file trattenuti, i rip e i torrent del client, cercato con tutti i titoli TMDB del film (*Altrimenti ci arrabbiamo!* contro `Zwei.wie.Pech.und.Schwefel.1974`); nel dubbio la GUI dice perché. Senza gemello si carica come prima.
   - **Perché:** lo studio diceva di trattenere "i file di una possibile coppia" senza dire come riconoscerli. Trattenere tutto avrebbe fermato ogni upload con il merge attivo; non trattenere il disco italiano lo avrebbe caricato, e magari cancellato, prima che arrivasse il gemello.
   - **Come:** un nuovo stato dell'upload nel database, non una cartella separata.
-  - **Utente del container:** il backend di Wayfinderr gira come root, come l'immagine di Dyadrr: `user:` non serve (§14.2, `docs/CONTAINER.md`).
+  - **Utente del container:** il backend di Wayfinderr gira come root, come l'immagine di Dyadrr: `user:` non serve (§14.2, `docs/it/container.md`).
 - **0.30:** il controllo di integrità (§4.8) confrontava in valore assoluto la fine degli ultimi cluster con la durata dichiarata.
   - **Visto:** sulla prima coppia vera della fase 2 in Wayfinderr (Mercante di Varno, rip di MakeMKV del BD italiano) un sottotitolo PGS finisce a 7304334 ms, 1038 ms dopo la durata dichiarata (7303296 ms), con video e audio interi: `INPUT_TRUNCATED` falso.
   - **Ora:** è troncato solo un file la cui fine resta prima della durata dichiarata oltre `integrityToleranceMs`; una fine oltre non è un errore. Il controllo per traccia (audio e video) non cambia.

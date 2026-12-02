@@ -1,0 +1,19 @@
+%% The merge (cli.md, study §6, §9.5, §10).
+flowchart TD
+  S0(["dyadrr merge a.mkv b.mkv --output final.mkv"]) --> O{"Is the final file<br/>already there?"}
+  O -- "yes, without a terminal" --> O1["<code>OUTPUT_EXISTS</code> · exit 30"]:::bad
+  O -- "no, or confirmed" --> A["Full analysis<br/>like <code>analyze</code>"]
+  A --> X{"<code>--expect</code><br/>report confirmed?"}
+  X -- "different" --> X1["<code>INPUT_CHANGED</code> · exit 30"]:::bad
+  X -- "same, or none" --> C{"Choices needed<br/><code>--tail</code> <code>--italian</code><br/><code>--reference-italian-subs</code> <code>--edge-mismatch</code>"}
+  C -- "missing, without a terminal" --> C1["<code>CHOICE_REQUIRED</code> · exit 30"]:::bad
+  C -- "decided: option, variable<br/>or question in the terminal" --> I["<b>intermediate</b><br/>Italian tracks shifted by S<br/>and cut (mkvmerge --sync / --split)"]
+  I --> M["<b>merge</b><br/>reference + Italian tracks<br/>in <code>.dyadrr/</code>"]
+  M --> V{"<b>verify</b><br/>tracks, video, packets,<br/>start and end of the Italian"}
+  V -- "no" --> V1["<code>VERIFY_FAILED</code> · exit 40<br/>temporary files deleted"]:::bad
+  V -- "yes" --> D["Rename: the final file appears"]:::good
+  D --> IN{"<code>--inputs</code>"}
+  IN -- "keep (default)" --> K["Rips kept"]
+  IN -- "delete" --> DL["Rips deleted<br/>if they haven't changed"]
+  classDef good fill:#e6f4ea,stroke:#2e7d32,color:#1b3a1f
+  classDef bad fill:#fdecea,stroke:#c62828,color:#4a1212

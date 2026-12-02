@@ -1,0 +1,11 @@
+%% The GitHub Actions workflows (workflow.md).
+flowchart LR
+  PR(["Pull request"]) --> CI["<b>CI</b><br/>npm test · build<br/>version and CHANGELOG<br/>screens up to date"]
+  PR --> IM["<b>Image</b><br/>suite in the image<br/>amd64 and arm64"]
+  PR --> ST["<b>Standard</b><br/>check of the<br/>shared files"]
+  PR -- "merged" --> BC["<b>Standard</b><br/>deletes the branch<br/>of the PR"]
+  MAIN(["Push to main"]) --> CI
+  MAIN --> IM2["<b>Image</b><br/>publishes to GHCR<br/>latest · sha-… · version"]
+  MAIN --> RL["<b>Release</b><br/>tag vX.Y.Z and notes<br/>from the CHANGELOG"]
+  MAIN --> LB["<b>Standard</b><br/>shared labels"]
+  WEEK(["Every week<br/>or by hand"]) --> BC2["<b>Standard</b><br/>update of the standard<br/>cleanup of all branches<br/>(by hand: dry run)"]

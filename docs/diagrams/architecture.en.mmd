@@ -1,0 +1,43 @@
+%% The modules of src/ in layers (architecture.md). The arrows are the main calls.
+flowchart TD
+  subgraph P["Processes"]
+    bin["bin.ts<br/><code>dyadrr</code>"]
+    rbin["runner-bin.ts<br/><code>dyadrr-runner</code>"]
+    pbin["pairs-bin.ts<br/><code>dyadrr-pairs</code>"]
+  end
+  subgraph O["Orchestration"]
+    cli["cli.ts<br/>command line"]
+    runner["runner.ts<br/>job files"]
+    pairs["pairs.ts<br/>phase 1 pairs"]
+  end
+  subgraph F["Phases, in order"]
+    direction LR
+    inputs["inputs.ts<br/>inputs"]
+    measure["measure.ts<br/>measure"]
+    decision["decision.ts<br/>decision"]
+    plan["plan.ts<br/>plan"]
+    build["build.ts<br/>build"]
+    verify["verify.ts<br/>checks"]
+    report["report.ts<br/>report"]
+  end
+  subgraph B["Foundations, used by the phases"]
+    direction LR
+    audio["audio.ts"]
+    correlation["correlation.ts"]
+    matroska["matroska.ts"]
+    tools["tools.ts<br/>ffmpeg · mkvmerge"]
+    languages["languages.ts"]
+    choices["choices.ts"]
+    calibration["calibration.ts<br/>+ calibration.json"]
+    codes["codes.ts"]
+  end
+  bin --> cli
+  rbin --> runner
+  pbin --> pairs
+  runner -- "runs dyadrr" --> cli
+  pairs -- "runs dyadrr analyze" --> cli
+  cli --> F
+  inputs --> measure --> decision --> plan --> build --> verify --> report
+  F --> B
+  audio ~~~ correlation ~~~ matroska ~~~ tools
+  languages ~~~ choices ~~~ calibration ~~~ codes
