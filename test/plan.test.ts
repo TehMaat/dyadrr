@@ -521,6 +521,18 @@ test('forced: flag, nome, oppure molti meno blocchi della traccia più grande de
   assert.equal(mixed[3]!.reason, '100 blocks, 6.67% of the largest ita text track (1500): below 15%');
 });
 
+test('--video-offset: con S dal video il piano chiede la conferma, che non cambia il piano', () => {
+  const base = { donor: donor([italian(2, 0, FILM)]), offsetMs: 0 };
+  assert.deepEqual(planMerge(input(base), cal).pending, []);
+  const video = planMerge(input({ ...base, offsetFromVideo: true }), cal);
+  assert.deepEqual(video.pending, ['videoOffset']);
+  const effect = video.choices.find((c) => c.name === 'videoOffset')!.effects;
+  assert.deepEqual(effect.map((e) => [e.value, e.italianStartMs, e.italianEndMs, e.audioTrackIds]), [['accept', 0, FILM, [2]]]);
+  const accepted = planMerge(input({ ...base, offsetFromVideo: true, choices: { videoOffset: { value: 'accept', origin: 'prompt' } } }), cal);
+  assert.deepEqual(accepted.pending, []);
+  assert.deepEqual(accepted.italian, video.italian);
+});
+
 test('scelte: si chiedono solo se servono, con l\'effetto di ogni valore; quelle indicate e non necessarie si ignorano', () => {
   const p = planMerge(input({
     donor: donor([italian(2, 0, FILM)]),
@@ -532,6 +544,7 @@ test('scelte: si chiedono solo se servono, con l\'effetto di ogni valore; quelle
     ['italian', 'not-needed'],
     ['referenceItalianSubs', 'not-needed'],
     ['edgeMismatch', 'not-needed'],
+    ['videoOffset', 'not-needed'],
   ]);
   assert.deepEqual(warnings(p), []);
 
@@ -549,6 +562,7 @@ test('scelte: si chiedono solo se servono, con l\'effetto di ogni valore; quelle
     ['italian', 'decided'],
     ['referenceItalianSubs', 'pending'],
     ['edgeMismatch', 'pending'],
+    ['videoOffset', 'not-needed'],
   ]);
   assert.deepEqual(all.pending, ['referenceItalianSubs', 'edgeMismatch']);
   assert.deepEqual(all.italian, { startMs: null, endMs: FILM });

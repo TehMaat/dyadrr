@@ -46,6 +46,7 @@ Il merge, dall'inizio alla consegna (le sezioni sotto spiegano ogni passo):
 | `--expect <report>` | merge | Report di un'analisi confermata: se ingressi, ruoli, spostamento o piano sono cambiati, `INPUT_CHANGED` (sotto) | implementato |
 | `--progress json` | entrambi | Avanzamento su stderr, una riga JSON per evento ([Report](report.md#avanzamento)) | implementato |
 | `--inputs keep\|delete` | merge | Cosa fare dei due ingressi dopo un merge riuscito ([sotto](#ingressi-dopo-il-merge)) | implementato |
+| `--video-check off\|diagnose\|merge` | entrambi | Leggere lo spostamento del video quando i punti di conferma si contraddicono ([sotto](#controllo-del-video)) | implementato |
 
 Le opzioni delle scelte sono nella sezione [Scelte](#scelte). Le opzioni si
 scrivono `--nome valore` o `--nome=valore`. Sono `BAD_ARGUMENTS`: un comando
@@ -103,6 +104,7 @@ fa in uno di questi modi, in ordine di precedenza:
 | Tracce audio italiane | `--italian` | `DYADRR_ITALIAN` | `all` (tutte), `main` (solo la principale) | il donatore ha più di una traccia audio italiana |
 | PGS italiani già nel riferimento | `--reference-italian-subs` | `DYADRR_REFERENCE_ITALIAN_SUBS` | `keep` (tieni, mai predefiniti), `drop` (scarta) | il riferimento ha PGS italiani |
 | Audio italiano su intro o code diverse | `--edge-mismatch` | `DYADRR_EDGE_MISMATCH` | `drop` (scarta), `keep` (tieni, con avviso) | intro o code diverse |
+| Merge allo spostamento del video | `--video-offset` | — | `accept` (conferma) | lo spostamento viene dal video ([sotto](#controllo-del-video)) |
 
 **Regole**
 
@@ -120,8 +122,8 @@ fa in uno di questi modi, in ordine di precedenza:
   contano: nessuna scelta. È la precisione con cui si trovano i confini.
 - `merge` con una scelta necessaria in sospeso:
   - se stdin e stderr sono un terminale e non c'è `--progress json`, la
-    chiede su stderr, con l'effetto di ogni valore: prima `--edge-mismatch`,
-    poi `--tail`, `--italian` e `--reference-italian-subs`, ricalcolando il
+    chiede su stderr, con l'effetto di ogni valore: prima `--video-offset`, poi
+    `--edge-mismatch`, `--tail`, `--italian` e `--reference-italian-subs`, ricalcolando il
     piano dopo ogni risposta. Una risposta non valida si richiede; la fine
     dell'ingresso (Ctrl-D) è `CHOICE_REQUIRED`;
   - altrimenti si ferma prima di scrivere con `CHOICE_REQUIRED`.
@@ -129,6 +131,9 @@ fa in uno di questi modi, in ordine di precedenza:
 - Un valore non valido è `BAD_ARGUMENTS`, anche se viene da una variabile
   d'ambiente sovrascritta da un'opzione valida.
 - Una variabile d'ambiente vuota vale come non impostata.
+- `--video-offset` non ha variabile d'ambiente e ha un solo valore: è una
+  conferma, mai una preimpostazione. In un terminale si risponde `accept` o
+  `no`; `no` è `CHOICE_REQUIRED`.
 
 **Stato:** implementato.
 
@@ -174,6 +179,38 @@ Wayfinderr, che passa sempre `--inputs keep`.
   quelle lette all'inizio; se è cambiato o non si può cancellare resta dov'è,
   con l'avviso `INPUT_NOT_DELETED`. La decisione resta `eligible`.
 - Il report lo dice in `output.inputs` ([Report](report.md#campi)).
+
+## Controllo del video
+
+Quando i punti di conferma si contraddicono, l'audio da solo non sa dire se il
+video salta (un master diverso) o se sono le due tracce di misura a non andare
+a tempo tra loro, con il video identico. Con il controllo del video Dyadrr
+legge i tagli di scena dei due file e lo misura (studio §4.10).
+
+| Opzione | Variabile d'ambiente | Valori |
+|---|---|---|
+| `--video-check` | `DYADRR_VIDEO_CHECK` | `off` (predefinito: il video non si legge), `diagnose` (il rifiuto resta e dice che cosa fa il video), `merge` (con il video costante la coppia passa allo spostamento del video, con la tua conferma) |
+
+- Vale per `analyze` e per `merge`. L'opzione vince sulla variabile; un
+  valore non valido è `BAD_ARGUMENTS`, una variabile vuota vale come non
+  impostata. Il report lo registra in `arguments.videoCheck`.
+- Il video si legge **solo** quando c'è un punto di conferma contraddittorio o
+  senza corrispondenza, in 12 finestre di 60 s distribuite nel materiale in
+  comune. Decodificare il video 4K costa: su una macchina lenta l'analisi può
+  durare decine di minuti in più ([Installazione](installation.md#variabili-della-riga-di-comando)).
+- **Esito** (`measurement.video.result`): `constant` (le finestre concordano
+  entro mezzo fotogramma, sono abbastanza e ben distribuite), `changes` (il
+  video cambia: la contraddizione è vera), `insufficient` (tagli troppo
+  pochi). Con `changes` o `insufficient` il rifiuto resta in ogni modo.
+- **`diagnose`:** il codice resta `CHECKPOINT_CONTRADICTION` o
+  `CHECKPOINT_UNMATCHED`, e il messaggio aggiunge il video, per esempio
+  `…: noise; the video is at a constant 3253 ms (78 frames) in 10 windows: the measure tracks are between -16 and +121 ms from it`.
+- **`merge`:** con il video costante e ogni punto con un picco entro ±200 ms
+  da lui (`videoAudioBandMs`), la coppia è idonea allo spostamento del video
+  (`measurement.offset.source` `video`), con l'avviso `VIDEO_OFFSET`. Il
+  merge chiede sempre la conferma `--video-offset accept` ([Scelte](#scelte)):
+  l'italiano mantiene rispetto alle immagini il sincrono che ha sul disco
+  del donatore.
 
 ## Analisi confermata (`--expect`)
 

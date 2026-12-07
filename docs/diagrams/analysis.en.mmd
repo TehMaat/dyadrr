@@ -8,6 +8,9 @@ flowchart TD
   AN -- "ok" --> ED["<b>edges</b><br/>edges of the material in common"]
   ED --> CP["<b>checkpoints</b><br/>30+ checkpoints along the film"]
   CP -- "failed" --> C1["<code>CHECKPOINT_CONTRADICTION</code> · <code>CHECKPOINT_UNMATCHED</code><br/><code>DRIFT</code> · <code>TOO_FEW_CHECKPOINTS</code> · <code>LOW_COVERAGE</code>"]:::bad
+  CP -- "contradictory or unmatched,<br/>with <code>--video-check</code>" --> VI["<b>video</b><br/>scene cuts in 12 windows"]
+  VI -- "<code>merge</code>, constant video,<br/>tracks within ±200 ms, <code>VIDEO_OFFSET</code>" --> EP
+  VI -- "otherwise: the same refusal,<br/>with the video in the message" --> C1
   CP -- "ok" --> EP["<b>edge-probes</b><br/>searches beyond the edges"]
   EP --> TR["<b>transfer</b><br/>does the Italian follow the measured language?"]
   TR --> PL["<b>plan</b><br/>cuts, tracks taken, pending choices"]

@@ -25,6 +25,10 @@ why **there is no option and no environment variable to change them**.
   from −40 to −25 dBFS and the new transfer tolerance between different
   formats, 40 ms. Only warnings change: for `dyadrr-pairs` a report of
   calibration 4 stays valid, with the difference ([Pairs](pairs.md#imported-reports)).
+- **Version 6 (Dyadrr 0.27.0, #59):** the values of the video check
+  (`video…`, study §4.10), all provisional. They count only with
+  `--video-check` ([CLI](cli.md#video-check)): for `dyadrr-pairs` a report of
+  calibration 5 stays valid.
 
 ## Parameters
 
@@ -57,17 +61,25 @@ file and the limits in the code.
 | Bitrate margin for `VIDEO_QUALITY_UNCERTAIN` | `bitrateMargin` | `0.2` | `0.05` – `1` | no | §3.2 |
 | Maximum relative difference between framerates | `fpsRelativeTolerance` | `0.0001` | `0.000001` – `0.0005` | no | §9.2 |
 | Tolerance of the integrity check (ms) | `integrityToleranceMs` | `1000` | `50` – `5000` | yes | §4.8 |
+| Scene threshold of the video check | `videoSceneThreshold` | `0.12` | `0.02` – `0.5` | yes | §4.10 |
+| Length of the video windows (ms) | `videoWindowMs` | `60000` | `10000` – `300000` | yes | §4.10 |
+| Video windows | `videoWindowCount` | `12` | `3` – `60` | yes | §4.10 |
+| Minimum matched cuts in a valid window | `videoMinCuts` | `3` | `2` – `20` | yes | §4.10 |
+| Minimum valid windows for a constant video | `videoMinWindows` | `6` | `2` – `60` | yes | §4.10 |
+| Maximum gap without a valid window (ms) | `videoMaxGapMs` | `1800000` | `300000` – `3600000` | yes | §4.10 |
+| Band of the measure tracks around the video offset (ms) | `videoAudioBandMs` | `200` | `50` – `1000` | yes | §4.10, §9.6 |
 | `INPUT_BUSY` window (ms) | `inputBusyMs` | `30000` | `5000` – `600000` | no | §10 |
 
-`minConsistentCheckpoints`, `checkpointCount` and `maxCheckpointCount` must be
-integers. The maximum of `fpsRelativeTolerance` stays below 0.001, the
+`minConsistentCheckpoints`, `checkpointCount`, `maxCheckpointCount`,
+`videoWindowCount`, `videoMinCuts` and `videoMinWindows` must be integers. The maximum of `fpsRelativeTolerance` stays below 0.001, the
 difference between 24 and 23.976.
 
 Two limits tie two parameters, and a file that doesn't respect them is
 `BAD_ARGUMENTS`:
 - `maxCheckpointCount` not below `checkpointCount`;
 - `minConsistentCheckpoints` not above `maxCheckpointCount`: no pair could
-  pass.
+  pass;
+- `videoMinWindows` not above `videoWindowCount`: no video could be constant.
 
 The maximum of `forcedSubsFraction` stays below half: a track with half the
 blocks of the largest one isn't "forced only". `longGapWithoutItalianMs` is
@@ -84,6 +96,10 @@ method constants (study §4.3).
 
 The same goes for the constants of the correlation, in `src/measure.ts` (study
 §4.4–4.7, §9.2): they say where and how to search, not when a pair is eligible.
+The same for those of the video check, in `src/video.ts` (study §4.10): the
+frame is scaled to 320 px before the scene score, the donor window is 1 s
+wider per side than the anchor offset, its read starts 2 s earlier (the seek
+lands on a keyframe), and two cuts match within half a frame.
 
 | Constant | Value |
 |---|---|

@@ -163,6 +163,7 @@ makes an earlier report outdated:
 | 0.21.2 | Integrity: a file whose last clusters end after the declared duration isn't truncated | an input turned out truncated with the end read beyond the declared duration |
 | 0.22.0 | A silent checkpoint is moved onto content at least 10 dB above E_min, if there is any | a point moved onto a stretch below E_min + 10 dB |
 | 0.24.0 | A point without a match is tried again on the other track pairs, each at its offset on the anchor | it has an unmatched point |
+| 0.27.0 | Video offset from scene cuts with `--video-check` (off unless given): a diagnosis, or the offset of the merge after a confirmation | never: without `--video-check` the analysis doesn't change |
 
 The same goes for the calibration (`CALIBRATION_CHANGES` in `src/pairs.ts`,
 since 0.21.0): a version that changes only warnings doesn't make the reports of
@@ -172,6 +173,7 @@ listed, or before 4, makes them outdated.
 | Calibration | What changes | Earlier report outdated if |
 |---|---|---|
 | 5 | `ABRUPT_START` at −25 dBFS instead of −40; transfer tolerance between different formats 40 ms | never: only warnings change |
+| 6 | Values of the video check (`video…`, [Calibration](calibration.md)) | never: they count only with `--video-check` |
 
 An older but valid imported report enters with its differences from today
 (`imported.differences`). If the versions of the pairs aren't all the same, the

@@ -3,6 +3,8 @@ import { DyadrrError } from './codes.js';
 // Scelte dell'utente (studio §10.1). Ogni scelta si fa con un'opzione da riga
 // di comando, che vince, o con una variabile d'ambiente che la preimposta;
 // altrimenti resta in sospeso e la fa l'utente al momento del merge.
+// `--video-offset` (§4.10, dalla 0.35) non ha variabile: è una conferma
+// dell'utente, mai una preimpostazione.
 
 export const CHOICES = {
   tail: {
@@ -25,7 +27,12 @@ export const CHOICES = {
     env: 'DYADRR_EDGE_MISMATCH',
     values: ['drop', 'keep'],
   },
-} as const;
+  videoOffset: {
+    option: '--video-offset',
+    env: null,
+    values: ['accept'],
+  },
+} as const satisfies Record<string, { option: string; env: string | null; values: readonly string[] }>;
 
 export type ChoiceName = keyof typeof CHOICES;
 export type ChoiceValue<N extends ChoiceName> = (typeof CHOICES)[N]['values'][number];
@@ -65,8 +72,8 @@ export function readGivenChoices(
   const given: Record<string, { value: string; origin: ChoiceOrigin }> = {};
   for (const name of CHOICE_NAMES) {
     const { option, env: envName } = CHOICES[name];
-    const envValue = env[envName]?.trim();
-    const fromEnv = envValue ? validate(name, envValue, envName) : undefined;
+    const envValue = envName === null ? undefined : env[envName]?.trim();
+    const fromEnv = envValue ? validate(name, envValue, envName!) : undefined;
     const optionValue = options[name];
     const fromOption = optionValue !== undefined ? validate(name, optionValue, option) : undefined;
     if (fromOption !== undefined) given[name] = { value: fromOption, origin: 'option' };

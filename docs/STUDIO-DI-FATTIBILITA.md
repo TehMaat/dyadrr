@@ -1,6 +1,6 @@
 # Dyadrr: studio di fattibilità
 
-Stato: bozza 0.34, novembre 2026.
+Stato: bozza 0.35, dicembre 2026.
 
 I film delle prove reali hanno un titolo di fantasia al posto di quello vero ([nomi](it/README.md#nomi)); le misure sono quelle reali.
 
@@ -263,7 +263,7 @@ Per ridurli: il pezzo da cercare si prende sempre dal riferimento e la ricerca a
 7. **Più punti dove servono.** Se troppi punti sono non conclusivi, se ne aggiungono nei tratti scoperti, fino a un massimo (60, `maxCheckpointCount`). Il report distingue i punti previsti da quelli aggiunti.
    - **Quando (0.7):** finché i punti coerenti (dalla 0.24 anche gli spostati) non soddisfano la regola di §9.3 (quanti, buco massimo, primo e ultimo 10%), e solo se non ci sono punti contraddittori o senza corrispondenza: con quelli la decisione è già un rifiuto. Non per abbassare la quota di non conclusivi: l'avviso `MANY_INCONCLUSIVE` deve dire com'è il film, non quanti punti si sono aggiunti.
    - **Dove:** uno alla volta, a metà del buco più lungo tra due punti coerenti, o tra un confine e il primo punto coerente. Un punto aggiunto si sposta sul contenuto al più di un quarto del buco. Un buco in cui il punto aggiunto non risulta coerente non si riprova; un buco più corto di una finestra non si divide.
-8. **Dove ci si ferma.** Con un punto contraddittorio o senza corrispondenza le misure finiscono lì: la decisione rifiuta prima di arrivare ai confini e al trasferimento (§9.6).
+8. **Dove ci si ferma.** Con un punto contraddittorio o senza corrispondenza le misure finiscono lì: la decisione rifiuta prima di arrivare ai confini e al trasferimento (§9.6). Con `--video-check` acceso si legge prima il video (§4.10); con `merge` e il video costante le misure continuano con le ricerche oltre i confini e il trasferimento.
 
 ### 4.6 Confini del materiale in comune
 
@@ -323,6 +323,27 @@ S viene misurato sulla lingua di misura e applicato alla traccia italiana. Funzi
 | **Ripetibilità** | circa ±1 ms per finestra | Matroska memorizza i tempi al millisecondo |
 | **Accuratezza** | errore atteso sotto circa 11 ms | Due codec diversi nella coppia di misura (per esempio TrueHD contro AC3) possono introdurre un errore sistematico di qualche millisecondo, dovuto al ritardo dei codec. È ben dentro la tolleranza del labiale (circa +45/−125 ms). L'obiettivo è ±5 ms |
 | **Come si riduce** | | Coppie lossless con lossless, poi stesso codec. In fase 1 si misura l'errore su dischi che hanno lo stesso mix in due codec (§15) |
+
+### 4.10 Spostamento del video (0.35)
+
+Quando i punti di conferma si contraddicono, l'audio da solo non distingue due casi: un master diverso, con il video che salta, oppure due tracce della lingua di misura che non vanno a tempo tra loro, con il video identico. Su Lanterna Grigia (fase 2, TehMaat/dyadrr#59) il video dell'UHD e del BD è lo stesso, a 78 fotogrammi fissi (3253 ms), e sono i due inglesi a scostarsene, da −16 a +121 ms, rullo per rullo. Lo spostamento del video si misura dai **tagli di scena**.
+
+- **Impostazione:** `--video-check off|diagnose|merge`, o la variabile `DYADRR_VIDEO_CHECK`, con la precedenza e la validazione delle scelte (§10.1); per default `off`. Non è una scelta di §10.1: decide che cosa misura l'analisi, non come si costruisce il file, e vale per `analyze` e per `merge`. Il report la registra in `arguments`.
+  - `off`: il video non si legge; l'analisi è quella di prima.
+  - `diagnose`: il video si legge; il rifiuto resta, ma il messaggio e il report dicono che cosa fa il video.
+  - `merge`: come `diagnose`; in più, con il video costante, la coppia può passare allo spostamento del video (§9.6), e il merge lo chiede sempre all'utente (`--video-offset`, §10.1).
+  - **Perché spento:** decodificare il video 4K (HEVC 10 bit, anche Dolby Vision) senza decodifica hardware è lento: su 2 vCPU l'analisi può durare decine di minuti in più. Wayfinderr lo attiva da `.env` o dalla GUI (TehMaat/wayfinderr#138).
+- **Quando:** solo se, con l'impostazione accesa, i punti di conferma hanno almeno un punto contraddittorio o senza corrispondenza: dove oggi la misura si ferma (§4.5, punto 8). Non per le ancore in disaccordo, la deriva o i confini: lì il rifiuto resta com'è.
+- **Finestre:** `videoWindowCount` (12) finestre di `videoWindowMs` (60 s), al centro di altrettanti intervalli uguali del materiale in comune (§4.6). Nel donatore la finestra è quella allo spostamento dell'ancora, allargata della ricerca vicina (±1 s, §4.5): così i due elenchi di tagli sono confrontabili anche se l'audio sbaglia di qualche decina di ms.
+- **Lettura:** un processo ffmpeg per finestra e per file, sul solo video: timestamp non ribasati (`-copyts`, come l'audio, §4.3), taglio sui timestamp decodificati (`trim`), quadro ridotto a 320 px di larghezza, `select='gt(scene,θ_scena)'` e `showinfo`. Si tengono solo i timestamp dei fotogrammi scelti, nella base dei tempi del filtro. È una lettura, non una ricodifica: P1 resta intatta. La soglia `videoSceneThreshold` è 0,12: con 0,3 su Lanterna Grigia i tagli c'erano in 3 finestre su 7, perché l'HDR dell'UHD abbassa il punteggio di scena.
+- **Accoppiamento in una finestra:** per ogni coppia (taglio del riferimento, taglio del donatore) con una differenza entro ±1 s dallo spostamento dell'ancora, la differenza è uno spostamento candidato. Vale il candidato con più tagli del riferimento che hanno un taglio del donatore entro **mezzo fotogramma** (a parità, il più vicino all'ancora). Lo spostamento della finestra è la mediana delle differenze dei tagli accoppiati; la finestra è **valida** se i tagli accoppiati sono almeno `videoMinCuts` (3). Un caso: con 24 tagli per finestra, un candidato sbagliato ne accoppia in media meno di uno.
+- **Esito:**
+  - `changes`: due finestre valide non concordano, cioè una è a mezzo fotogramma o più dalla mediana delle valide. Il video cambia: la contraddizione è vera.
+  - `constant`: le finestre valide concordano, sono almeno `videoMinWindows` (6) e nessun tratto senza una finestra valida (tra due finestre valide, o tra un confine del materiale in comune e la finestra valida più vicina) supera `videoMaxGapMs` (30 min). Lo spostamento del video è la mediana delle finestre valide, arrotondata all'intero; il report dà anche i fotogrammi.
+  - `insufficient`: altrimenti (tagli troppo pochi o mal distribuiti). Si resta al rifiuto.
+- **Report:** `measurement.video` (§11.3): modo, esito, spostamento in ms e in fotogrammi, e ogni finestra con posizione, durata, tagli trovati nei due file, tagli accoppiati e spostamento. I byte letti si sommano a quelli dell'audio.
+- **Costanti del metodo** (§9.2): il quadro a 320 px, la ricerca ±1 s e il mezzo fotogramma dell'accoppiamento. Sono parametri di taratura, **provvisori**: soglia di scena, durata e numero delle finestre, tagli minimi, finestre valide minime, buco massimo e la fascia `videoAudioBandMs` della decisione (§9.6).
+- **Cosa non vede:** un italiano doppiato su un montaggio diverso dal suo stesso disco; per questo il controllo di trasferimento (§4.7) resta com'è. Una scena sostituita da un'altra della stessa durata tra due finestre. Frame rate diversi (TehMaat/dyadrr#34): il controllo strutturale li rifiuta prima.
 
 ---
 
@@ -535,7 +556,7 @@ Le soglie decidono cosa conta come "contraddittorio". Se si potessero cambiare a
 | Lingua di misura in comune | obbligatoria |
 | Video del donatore non chiaramente migliore | obbligatorio (§3.2) |
 | Ingressi integri | obbligatorio |
-| Punti contraddittori o senza corrispondenza | **zero**, sempre. Contraddittorio vuol dire a **un fotogramma o più** del riferimento da S, sia da quello dell'ancora sia da quello definitivo; sotto il fotogramma e oltre la tolleranza il punto è spostato, ed è solo un avviso (`SUBFRAME_JUMPS`, 0.24). Lo stesso per le ancore e per le prove oltre i confini |
+| Punti contraddittori o senza corrispondenza | **zero**, sempre. Contraddittorio vuol dire a **un fotogramma o più** del riferimento da S, sia da quello dell'ancora sia da quello definitivo; sotto il fotogramma e oltre la tolleranza il punto è spostato, ed è solo un avviso (`SUBFRAME_JUMPS`, 0.24). Lo stesso per le ancore e per le prove oltre i confini. Unica eccezione (0.35): con `--video-check merge`, il video costante e la conferma dell'utente (`--video-offset accept`), i punti entro la fascia `videoAudioBandMs` dallo spostamento del video (§4.10, §9.6) |
 | Tolleranza per punto | mai oltre 30 ms (meno di un fotogramma fino a 30 fps) |
 | Deriva totale sul tratto verificato | mai oltre la tolleranza per punto |
 | Spostamento massimo | mai oltre 300 s |
@@ -562,10 +583,11 @@ I valori **provvisori** sono fissati prima della taratura sulle coppie reali (§
 | Framerate uguale | differenza relativa sotto 1e-4 (non uguaglianza esatta: 23,976 si può scrivere in modi diversi) | da 1e-6 a 5e-4: sempre sotto 1e-3, la differenza tra 24 e 23,976 |
 | Tolleranza del controllo di integrità (§4.8) | 1 s, **provvisoria** | 50 ms – 5 s |
 | Finestra di `INPUT_BUSY` (§10) | 30 s, come Wayfinderr | 5 s – 10 min |
+| Controllo del video (§4.10, 0.35) | soglia di scena 0,12; 12 finestre di 60 s; almeno 3 tagli accoppiati per finestra e 6 finestre valide; buco massimo 30 min; fascia delle tracce di misura dallo spostamento del video ±200 ms; tutti **provvisori** | soglia 0,02–0,5; 3–60 finestre (intero) di 10 s – 5 min; 2–20 tagli (intero); 2–60 finestre valide (intero, non oltre le finestre); 5–60 min; 50–1000 ms |
 
 I parametri dei moduli non ancora scritti entrano nel file insieme ai moduli che li usano. Il pre-roll e le soglie della lettura delle finestre non sono parametri di taratura ma costanti del metodo (§4.3).
 
-Anche le costanti della correlazione sono costanti del metodo: ricerca vicina ±1 s, rifinitura ±2 ms, banda della correlazione sbiancata, posizioni delle ancore, spostamento sul contenuto (60 s, a passi di 250 ms; per i punti di conferma 10 dB sopra E_min, se c'è, dalla 0.31), finestre brevi (2 s), precisione (1 s) e numero massimo di prove dei confini, ricerche oltre i confini (3 per lato), punti del trasferimento (5), parità tra coppie (0,02) e rapporti della diagnosi di velocità (§4.2, §4.4–4.7). Dicono dove e come cercare, non quando una coppia è idonea; stanno in `src/measure.ts` e si cambiano con una PR che aggiorna questi paragrafi. Lunghezza delle finestre, zona di esclusione, numero di punti e margine di ricerca stanno invece in `calibration.json`: cambiano quanto è severo il giudizio, e vanno tarati con le soglie.
+Anche le costanti della correlazione sono costanti del metodo: ricerca vicina ±1 s, rifinitura ±2 ms, banda della correlazione sbiancata, posizioni delle ancore, spostamento sul contenuto (60 s, a passi di 250 ms; per i punti di conferma 10 dB sopra E_min, se c'è, dalla 0.31), finestre brevi (2 s), precisione (1 s) e numero massimo di prove dei confini, ricerche oltre i confini (3 per lato), punti del trasferimento (5), parità tra coppie (0,02) e rapporti della diagnosi di velocità (§4.2, §4.4–4.7). Del video (0.35): il quadro ridotto a 320 px, la ricerca ±1 s e il mezzo fotogramma dell'accoppiamento (§4.10), in `src/video.ts`. Dicono dove e come cercare, non quando una coppia è idonea; stanno in `src/measure.ts` e si cambiano con una PR che aggiorna questi paragrafi. Lunghezza delle finestre, zona di esclusione, numero di punti e margine di ricerca stanno invece in `calibration.json`: cambiano quanto è severo il giudizio, e vanno tarati con le soglie.
 
 Costanti del metodo sono anche quelle del piano (§5): la precisione sotto la quale intro e code diverse ed eccesso in coda non contano (1 s, quella dei confini) e il tratto su cui si misura il livello dopo un taglio (250 ms). Stanno in `src/plan.ts`.
 
@@ -588,7 +610,7 @@ Se la regola non è soddisfatta il merge si rifiuta con `TOO_FEW_CHECKPOINTS` o 
 
 1. **Controlli strutturali** (lingue, ruoli, video, framerate, integrità): se uno fallisce ci si ferma subito, e i successivi risultano "saltati".
 2. **Misura iniziale.**
-3. **Punti di conferma:** prima la deriva, poi le contraddizioni, poi i confini del materiale in comune (§4.6) e la copertura; infine il controllo di trasferimento (§4.7), che all'inizio dà solo avvisi.
+3. **Punti di conferma:** prima la deriva, poi le contraddizioni (con il video, se letto: §4.10), poi i confini del materiale in comune (§4.6) e la copertura; infine il controllo di trasferimento (§4.7), che all'inizio dà solo avvisi.
 4. **Solo in modalità merge:** scelte dell'utente (§10.1, `CHOICE_REQUIRED`), confronto con il report di `--expect` (`INPUT_CHANGED`), poi spazio libero.
    - Dalla 0.11 il confronto con `--expect` si fa a pezzi, appena ciascun pezzo si conosce: le impronte subito dopo la lettura degli ingressi, prima di misurare (un file cambiato non vale gigabyte di letture); ruoli e S dopo l'analisi, prima di chiedere le scelte; il piano dopo le scelte (§10).
    - Anche il file finale e la cartella dei temporanei (`OUTPUT_EXISTS`, `OUTPUT_NOT_WRITABLE`, `BAD_ARGUMENTS`) si controllano prima di leggere gli ingressi, e di nuovo prima di scrivere (§6.4).
@@ -666,6 +688,20 @@ La decisione è una **funzione pura**: riceve i fatti dei due file e le misure, 
 - Un picco sicuro prima del confine iniziale o oltre quello finale, a uno spostamento diverso da S di un fotogramma o più, vuol dire che il film continua a un altro spostamento: `CHECKPOINT_CONTRADICTION` (§4.6). Sotto il fotogramma e oltre la tolleranza è un salto delle tracce audio, come a metà film (0.24). Se oltre quel confine il riferimento ha al più `longGapWithoutItalianMs` (10 min), non si rifiuta: avviso `EDGE_CONTINUES_ELSEWHERE`, e nel piano l'italiano si taglia sul confine di quel lato senza la scelta `--edge-mismatch` (0.27, decisione 10). Il report lo segna in `commonMaterial.continuesElsewhere`.
 - **Salti sotto il fotogramma (0.24, decisione 1 di TehMaat/dyadrr#16).** Ancore spostate, punti spostati e prove oltre i confini sotto il fotogramma danno un solo avviso, `SUBFRAME_JUMPS`, con lo scarto più grande dallo S definitivo: in quei tratti l'italiano è spostato di tanto, sotto la soglia oltre cui il labiale si nota (circa 45 ms). La forma (salti, rumore) si riporta come per una contraddizione. Il rifiuto resta da un fotogramma in su: un montaggio o un master diverso spostano l'immagine di fotogrammi interi. Il limite è il fotogramma intero, non metà: una misura che sbaglia di 1–2 ms può far passare per avviso un salto vero di un fotogramma misurato un po' corto, con l'italiano a poco meno di un fotogramma; si è scelto di accettarlo per non perdere i salti delle tracce AC-3 (32 ms, §18).
 
+**Spostamento del video (§4.10, 0.35)**
+- Con il video letto, i messaggi di `CHECKPOINT_CONTRADICTION` (punti di conferma) e di `CHECKPOINT_UNMATCHED` dicono anche l'esito del video: costante (spostamento in ms e in fotogrammi, finestre valide e scarto delle tracce di misura dal video), che cambia (i due spostamenti e da dove), o tagli insufficienti. Il codice resta lo stesso (domanda 1 di TehMaat/dyadrr#59): Wayfinderr e `dyadrr-pairs` lo conoscono già, e il messaggio basta.
+- Con `--video-check merge` e il video `constant`, i due controlli passano se **ogni** punto con un picco sicuro (coerente, spostato o contraddittorio) è entro `videoAudioBandMs` (±200 ms, provvisorio) dallo spostamento del video: le tracce di misura non vanno a tempo tra loro, ma lo stesso film c'è dappertutto. Un punto oltre la fascia lascia il rifiuto, con il messaggio. Se passano:
+  - **S definitivo** = spostamento del video (`offset.source` `video`); `offset.medianMs` è la mediana delle finestre valide, `dispersionMs` la deviazione assoluta mediana dei punti con un picco dallo S del video. Gli esiti dei punti restano rispetto all'ancora: dicono che cosa fa l'audio;
+  - i punti **senza corrispondenza** si tollerano: un tratto davvero diverso sposterebbe il video nelle finestre dopo di lui (`changes`), salvo che cada fuori dalle finestre o sostituisca un tratto della stessa durata;
+  - avviso **`VIDEO_OFFSET`**, con lo scarto più grande delle tracce di misura dal video (il valore) e i punti senza corrispondenza; al suo posto non c'è `SUBFRAME_JUMPS`;
+  - **confini (§4.6):** le prove oltre i confini si confrontano con lo S del video e sono a un altro spostamento solo oltre la fascia; le regole sul bordo restano;
+  - **distribuzione (§9.3):** la sostituiscono le finestre valide del video, già controllate dall'esito `constant` (minimo e buco massimo); il tratto verificato va dall'inizio della prima finestra valida alla fine dell'ultima;
+  - copertura, `MANY_INCONCLUSIVE` e trasferimento come sempre;
+  - il piano chiede la scelta `--video-offset` (§10.1): il merge non parte senza la conferma dell'utente.
+- **Solo le contraddizioni dei punti di conferma** (domanda 2): ancore in disaccordo, deriva e prove oltre i confini senza contraddizioni nei punti restano come prima. La deriva si controlla prima, come sempre: una retta che spiega i punti è `DRIFT` anche con il video.
+- **Il fotogramma in più** (domanda 4): un video più lungo di qualche fotogramma alla fine non cambia lo spostamento, e il controllo dei confini sull'audio (§4.6) resta quello che decide dove finisce il materiale in comune.
+
+
 **Video (§3.2)**
 - "Risoluzione più alta" vuol dire più pixel (larghezza × altezza). A parità di pixel conta il livello HDR.
 - L'avviso sul bitrate scatta solo se è il **donatore** ad avere il bitrate più alto oltre il margine; se un bitrate manca, il controllo lo riporta come criterio saltato.
@@ -685,7 +721,8 @@ La decisione è una **funzione pura**: riceve i fatti dei due file e le misure, 
 - `--output` (file finale, solo per merge);
 - `--report` (percorso del report);
 - `--original-language <codice>` (lingua originale del film, facoltativa, §3.3);
-- le quattro scelte dell'utente: `--tail`, `--italian`, `--reference-italian-subs`, `--edge-mismatch` (§10.1);
+- le scelte dell'utente: `--tail`, `--italian`, `--reference-italian-subs`, `--edge-mismatch` e, dalla 0.35, `--video-offset` (§10.1);
+- `--video-check off|diagnose|merge` (dalla 0.35: se e come si legge lo spostamento del video, §4.10);
 - `--inputs keep|delete` (solo merge: cosa fare dei due ingressi dopo un merge riuscito, §10.2);
 - `--temp-dir` (cartella temporanea; per default `.dyadrr/` accanto al file finale; deve stare sullo stesso disco del file finale e in una cartella che inizia con un punto, altrimenti `BAD_ARGUMENTS`, §6.4);
 - `--expect <report di analyze>`;
@@ -717,7 +754,7 @@ La decisione è una **funzione pura**: riceve i fatti dei due file e le misure, 
   - Se la sua cartella manca o non è scrivibile, nessun report si può scrivere: Dyadrr lo dice su stderr ed esce con 30 prima di leggere gli ingressi, senza niente su stdout.
 - **Ordine nel merge:** argomenti, programmi esterni (§13), file finale e cartella dei temporanei, report di `--expect`, ingressi, impronte, analisi, ruoli e S, scelte, piano, costruzione (con lo spazio libero), verifiche, rinomina (§9.4).
 - **Le scelte** (§10.1) si chiedono solo se stdin e stderr sono un terminale e non c'è `--progress json` (chi legge righe JSON è un programma, e la domanda le romperebbe). La domanda va su stderr, con l'effetto di ogni valore.
-  - Prima `--edge-mismatch`, poi `--tail`, `--italian` e `--reference-italian-subs`. Dopo ogni risposta il piano si ricalcola: una scelta cambia l'effetto delle altre e può renderne una non necessaria (`--tail` con `--edge-mismatch drop`).
+  - Prima `--video-offset` (0.35), poi `--edge-mismatch`, `--tail`, `--italian` e `--reference-italian-subs`. Dopo ogni risposta il piano si ricalcola: una scelta cambia l'effetto delle altre e può renderne una non necessaria (`--tail` con `--edge-mismatch drop`).
   - Una risposta che non è uno dei valori si richiede; la fine dell'ingresso (Ctrl-D) è `CHOICE_REQUIRED`. L'origine nel report è `prompt`.
   - `analyze` non chiede mai: elenca le scelte in sospeso, con l'effetto di ogni valore, ed esce con 0.
 - **`--expect <report>`:**
@@ -747,6 +784,7 @@ Alcuni comportamenti non hanno una risposta giusta per tutti: li decide chi usa 
 | Tracce audio italiane (§8) | `--italian` | `DYADRR_ITALIAN` | `all`, `main` | il donatore ha più di una traccia audio italiana |
 | PGS italiani già nel riferimento (§7) | `--reference-italian-subs` | `DYADRR_REFERENCE_ITALIAN_SUBS` | `keep`, `drop` | il riferimento ha PGS italiani |
 | Audio italiano fuori dal materiale in comune: intro o code diverse (§5) | `--edge-mismatch` | `DYADRR_EDGE_MISMATCH` | `drop`, `keep` | intro o code diverse |
+| Merge allo spostamento del video (§4.10, 0.35) | `--video-offset` | nessuna | `accept` | lo S definitivo viene dal video (`--video-check merge`, §9.6) |
 
 **Regole:**
 - **Una scelta si chiede solo se serve.** analyze calcola quali scelte servono per quella coppia e, per ognuna, l'effetto di ogni valore (per esempio l'intervallo in cui l'italiano è presente). Nel report, ogni scelta necessaria ha il valore deciso con la sua origine (`option`, `env`, `prompt`) oppure risulta in sospeso.
@@ -758,9 +796,10 @@ Alcuni comportamenti non hanno una risposta giusta per tutti: li decide chi usa 
 - Con `--expect`, il piano confrontato è quello che corrisponde alle scelte fatte.
 - **L'effetto di ogni valore** (0.8): l'intervallo in cui l'italiano è presente, le tracce audio italiane prese, i PGS italiani del riferimento tenuti e gli avvisi che scatterebbero. Quello che dipende da un'altra scelta in sospeso resta in sospeso.
 - **`--tail` e `--edge-mismatch`** (0.8): con code diverse e `--edge-mismatch drop`, `--tail` non serve, perché il taglio cade sul confine, prima della fine del video (§5).
+- **`--video-offset` (0.35)** serve solo quando lo S definitivo viene dal video (§4.10, §9.6). Ha un solo valore, `accept`, e **nessuna variabile d'ambiente**: è una conferma dell'utente, mai una preimpostazione (decisione del maintainer in TehMaat/dyadrr#59: il merge allo spostamento del video non è mai automatico). In un terminale si chiede come le altre, e la fine dell'ingresso è `CHOICE_REQUIRED`; il suo effetto è il piano stesso, perché non cambia né intervallo né tracce.
 - Con `--edge-mismatch drop` il taglio cade sul confine del materiale in comune, che è noto con circa 1 s di precisione (§4.6). Con `keep` scattano `INTRO_MISMATCH` o `OUTRO_MISMATCH`.
 
-**In Wayfinderr (fase 2)** le stesse quattro scelte diventano impostazioni della GUI, ognuna con un valore fisso oppure "chiedi ogni volta". Wayfinderr passa sempre a Dyadrr le scelte come opzioni, anche quelle preimpostate, così il report registra il valore usato. Con "chiedi ogni volta" la GUI mostra le scelte in sospeso del report di analyze insieme alla conferma del merge.
+**In Wayfinderr (fase 2)** le quattro scelte con una variabile diventano impostazioni della GUI, ognuna con un valore fisso oppure "chiedi ogni volta". Wayfinderr passa sempre a Dyadrr le scelte come opzioni, anche quelle preimpostate, così il report registra il valore usato. Con "chiedi ogni volta" la GUI mostra le scelte in sospeso del report di analyze insieme alla conferma del merge.
 
 ### 10.2 Gli ingressi dopo il merge (0.12)
 
@@ -837,11 +876,11 @@ Decisione 6 (§17), per la riga di comando. In Wayfinderr la pulizia la fa Wayfi
 
 - **Versione del formato:** `format`, un intero, oggi **1**. Si alza solo con una modifica incompatibile: un campo tolto o cambiato di significato. Un campo o un evento nuovo non la alza; chi legge ignora quello che non conosce. Le righe di `--progress json` seguono la stessa versione.
 - **Campi,** in quest'ordine:
-  1. intestazione: `format`, `dyadrr` (la versione), `mode` (`analyze`, `merge`, `null` se il comando non si riconosce), `startedAt` e `finishedAt` (ISO 8601, UTC), `durationMs`, `tools` (versioni di mkvmerge, ffprobe e ffmpeg, `null` se non lette), `arguments` (file, `--output`, `--report`, `--original-language`, `--temp-dir`, `--expect`, `--progress`, scelte da opzione e da variabile d'ambiente), `calibration` (versione, tutti i valori, quali sono provvisori);
+  1. intestazione: `format`, `dyadrr` (la versione), `mode` (`analyze`, `merge`, `null` se il comando non si riconosce), `startedAt` e `finishedAt` (ISO 8601, UTC), `durationMs`, `tools` (versioni di mkvmerge, ffprobe e ffmpeg, `null` se non lette), `arguments` (file, `--output`, `--report`, `--original-language`, `--temp-dir`, `--expect`, `--progress`, scelte da opzione e da variabile d'ambiente, dalla 0.35 `--video-check` con la sua origine), `calibration` (versione, tutti i valori, quali sono provvisori);
   2. `decision` e `reasons`: un solo motivo per un rifiuto, un errore (il codice) o un annullamento (`CANCELLED`); nessuno per una coppia idonea;
   3. `inputs`: i due file nell'ordine in cui sono passati, come li legge Dyadrr (impronta, durate, integrità, video, tracce, italiano sì o no); `null` per un file non letto;
   4. `roles`: indici di riferimento e donatore in `inputs`, con il motivo; il controllo del video; lingua originale e lingua di misura; le coppie di tracce provate;
-  5. `measurement`: coppia scelta, ancore con l'esito, diagnosi di velocità, S (dell'ancora, mediana, definitivo, dispersione), deriva, forma della contraddizione, punti di conferma (posizione richiesta e reale, energia, spostamento, scarto, NCC, rapporto, esito; dalla 0.15 i picchi misurati `local` e `wide`), materiale in comune e copertura, ricerche oltre i confini, trasferimento (dalla 0.17 con ogni traccia provata), byte letti; `null` se un controllo strutturale ha già deciso;
+  5. `measurement`: coppia scelta, ancore con l'esito, diagnosi di velocità, S (dell'ancora, mediana, definitivo, dispersione; dalla 0.35 la fonte, `audio` o `video`), deriva, forma della contraddizione, punti di conferma (posizione richiesta e reale, energia, spostamento, scarto, NCC, rapporto, esito; dalla 0.15 i picchi misurati `local` e `wide`), materiale in comune e copertura, ricerche oltre i confini, trasferimento (dalla 0.17 con ogni traccia provata), spostamento del video (`video`, dalla 0.35, §4.10; `null` se non letto), byte letti; `null` se un controllo strutturale ha già deciso;
   6. `checks`: tutti i controlli della decisione, con esito, valore, soglia e codice;
   7. `choices`: tutte le scelte, con l'effetto di ogni valore per quelle necessarie; `null` senza piano;
   8. `plan`: il piano (§5) senza scelte e avvisi, che stanno in `choices` e `warnings`; `null` per una coppia non idonea. I sottotitoli persi ai tagli si leggono dal donatore nella costruzione (§6.5): stanno in `output`, solo nel merge;
@@ -850,7 +889,7 @@ Decisione 6 (§17), per la riga di comando. In Wayfinderr la pulizia la fa Wayfi
   11. `warnings`: gli avvisi di decisione, piano, costruzione e verifiche in un solo elenco, ognuno con la fase che l'ha dato (`analysis`, `plan`, `build`, `verify`).
 - **Numeri:** l'energia di un tratto tutto a zero è −∞, che in JSON si scrive `null`.
 - **Avanzamento** (`--progress json`): su stderr, una riga JSON per evento, con `event`, `phase` ed `elapsedMs` (dall'avvio):
-  - `{"event":"phase","phase":…}` all'inizio di ogni fase: `read` (ingressi), `anchors`, `edges` (confini), `checkpoints`, `edge-probes` (ricerche oltre i confini), `transfer`, `plan`, `intermediate`, `merge`, `verify`;
+  - `{"event":"phase","phase":…}` all'inizio di ogni fase: `read` (ingressi), `anchors`, `edges` (confini), `checkpoints`, `video` (dalla 0.35, §4.10), `edge-probes` (ricerche oltre i confini), `transfer`, `plan`, `intermediate`, `merge`, `verify`;
   - `{"event":"progress",…}` dentro una fase: `done` e `total` (`null` se non si sa prima) per l'analisi, con i punti per esito (`outcomes`) nei punti di conferma; `step`, `steps` e `percent` (`null` finché mkvmerge non lo dice) per intermedio e merge;
   - `{"event":"end","decision":…,"exitCode":…}` per ultimo, appena scritto il report.
   - Senza `--progress json` stderr ha solo la domanda delle scelte e, alla fine, una riga leggibile con la decisione e il motivo.
@@ -925,6 +964,7 @@ Ogni rifiuto elenca le tracce trovate. Se c'entra un tag di lingua, suggerisce c
 | `MANY_INCONCLUSIVE` | Più del 10% di punti non conclusivi |
 | `SUBFRAME_JUMPS` | Salti sotto il fotogramma: ancore, punti o prove oltre i confini oltre la tolleranza ma a meno di un fotogramma da S, con lo scarto più grande (0.24) |
 | `EDGE_CONTINUES_ELSEWHERE` | Il film continua a un altro spostamento oltre un confine vicino al bordo (al più 10 min): l'italiano si taglia sul confine, con il tratto del riferimento oltre (0.27) |
+| `VIDEO_OFFSET` | Lo S definitivo viene dal video (`--video-check merge`, §4.10): le tracce di misura se ne scostano fino al valore, e i punti senza corrispondenza si sono tollerati (0.35) |
 | `MKVMERGE_WARNING` | Avvisi di mkvmerge (codice 1) |
 | `OUTPUT_TRANSFER_OFFSET`, `OUTPUT_TRANSFER_UNVERIFIED` | Controllo di trasferimento sul file finale (§4.7, §9.5) |
 | `INPUT_NOT_DELETED` | Con `--inputs delete`, un ingresso cambiato dall'inizio o che non si è potuto cancellare: resta dov'è (§10.2) |
@@ -943,7 +983,7 @@ Ogni rifiuto elenca le tracce trovate. Se c'entra un tag di lingua, suggerisce c
 
 ## 13. Requisiti tecnici
 
-- **Nessuna scheda grafica:** il video non viene mai decodificato né codificato.
+- **Nessuna scheda grafica:** il video non viene mai codificato, e si decodifica solo con `--video-check` acceso, ridotto, nelle finestre del controllo del video (dalla 0.35, §4.10): lì la CPU conta, e su 2 vCPU l'analisi di un 4K può durare decine di minuti in più.
 - **Programmi esterni:** mkvmerge almeno v57, ffmpeg e ffprobe. Dyadrr controlla le versioni prima di cominciare (`TOOL_TOO_OLD`) e si ferma se un programma manca (`TOOL_MISSING`); le versioni finiscono nel report (§11.2).
   - **ffmpeg almeno 6.1.** Il metodo di lettura delle finestre (§4.3) è provato su ffmpeg 6.1.1 (Ubuntu 24.04) e 7.0.2 (§18), e legge alcuni messaggi di ffmpeg (`ashowinfo`, statistiche di lettura) il cui formato è garantito solo sulle versioni provate. La versione si legge da `ffmpeg -version`; per le build da git ("N-…"), che non hanno un numero di versione, da libavformat (almeno 60.16, quella di ffmpeg 6.1).
   - **ffprobe:** basta che ci sia; serve per i metadati e, nella costruzione, per i pacchetti nei punti di taglio (§6.5).
@@ -1013,7 +1053,8 @@ Il protocollo di §14 visto dal runner. Wayfinderr ne scrive l'altra metà (§15
     | `input` | un percorso; due righe, una per ingresso | i due file |
     | `output`, `temp-dir`, `expect` | un percorso | `--output`, `--temp-dir`, `--expect` |
     | `original-language` | un codice di lingua | `--original-language` |
-    | `tail`, `italian`, `reference-italian-subs`, `edge-mismatch` | un valore della scelta (§10.1) | le quattro scelte |
+    | `tail`, `italian`, `reference-italian-subs`, `edge-mismatch`, `video-offset` | un valore della scelta (§10.1) | le scelte |
+    | `video-check` | `off`, `diagnose` o `merge` (0.35, §4.10) | `--video-check` |
     | `inputs` | `keep` o `delete` (Wayfinderr passa sempre `keep`, §15) | `--inputs` |
 
   - Sono `BAD_ARGUMENTS`, decisi dal runner: una riga senza `=`, una chiave sconosciuta, una chiave ripetuta (salvo `input`), `command` mancante o diverso da `analyze` e `merge`, un percorso non valido. Non ci sono `report` e `progress`: li decide il runner. Tutto il resto (numero degli ingressi, valori delle scelte, opzioni solo per merge) lo controlla la riga di comando, come per chi la lancia a mano.
@@ -1584,3 +1625,8 @@ Restano aperti, per la fase 2: le categorie `non-english` e `two-discs`; un `dub
   - **Ora:** il log dice all'avvio le cartelle sotto `/data` con `rw` o `ro`, per ogni lavoro gli ingressi, e per un errore il messaggio del report. Un ingresso in una cartella che non c'è sotto `/data` lo riconosce il runner, senza lanciare Dyadrr: `INPUT_UNREADABLE` con `<cartella> is not mounted in this container (/data/<cartella>)`, lo stesso testo nel report e nel log.
   - **Nessun codice nuovo:** `INPUT_UNREADABLE` resta il codice (un file che non si legge, uscita 30); un codice nuovo andrebbe spiegato anche nella pagina del report di Wayfinderr, e il messaggio basta.
   - **Cartella sorvegliata in sola lettura:** il runner ora non parte, come senza la cartella; prima partiva senza poter prendere nessun lavoro né scrivere `dyadrr.alive`.
+- **0.35:** lo spostamento del video dai tagli di scena (TehMaat/dyadrr#59), dopo l'analisi di TehMaat/dyadrr#45 (chiusa).
+  - **Visto:** Lanterna Grigia (fase 2, `uhd-bd`) rifiutata con `CHECKPOINT_CONTRADICTION` "18 checkpoint(s) … noise". I tagli di scena, letti con ffmpeg in 10 finestre, danno 129 tagli su 129 a 3253 ms, 78 fotogrammi esatti: il video è lo stesso. Sono i due inglesi (Atmos dell'UHD, TrueHD del BD) a scostarsi dal video da −16 a +121 ms, rullo per rullo. Con lo S dell'ancora (3370 ms) l'italiano sarebbe stato 117 ms fuori posto per buona parte del film; a 3253 ms ha il sincrono che ha sul BD.
+  - **Ora:** `--video-check off|diagnose|merge` (`DYADRR_VIDEO_CHECK`, per default `off`). Con un punto contraddittorio o senza corrispondenza si legge il video in 12 finestre (§4.10). `diagnose` lascia il rifiuto e dice che cosa fa il video; `merge`, con il video costante e i punti entro ±200 ms da lui, passa allo spostamento del video, con l'avviso `VIDEO_OFFSET` e la scelta `--video-offset accept`, che conferma sempre l'utente (§9.6, §10.1). Nel report `measurement.video`, `offset.source`, `arguments.videoCheck` e la fase `video` dell'avanzamento; nel runner le chiavi `video-check` e `video-offset` (§14.1).
+  - **Decisioni (domande di #59):** codice del rifiuto invariato, con il messaggio nuovo; solo le contraddizioni dei punti di conferma; finestre e soglie provvisorie nella taratura 6; il fotogramma in più alla fine non si cerca; nomi `--video-check`, `--video-offset`, `VIDEO_OFFSET`.
+  - **Analisi:** con `off` non cambia; la voce in `ANALYSIS_CHANGES` (§15) non rende superato nessun report. `dyadrr-pairs` non conta tra i salti di 1–2 fotogrammi le coppie con il video costante.

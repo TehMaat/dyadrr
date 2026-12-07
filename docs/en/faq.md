@@ -69,6 +69,17 @@ different cuts or masters. The report says where (`measurement.checkpoints`,
 with the position of each point). Merging anyway would bring the Italian out
 of sync in those stretches.
 
+**`CHECKPOINT_CONTRADICTION` with jumps of a few frames, but the film is the
+same.** Sometimes it's the measure tracks that are out of step with each
+other, not the video: for example two English tracks edited apart by a few
+frames in some stretches. Running the analysis again doesn't help, the audio
+measures the same. With `--video-check diagnose` Dyadrr also reads the scene
+cuts of the two videos and says in the message whether the video is at a
+constant offset; with `--video-check merge` and a constant video it can take
+the offset from the video, after your confirmation (`--video-offset accept`).
+It costs a decode of the video in 12 windows of one minute: slow on a machine
+with few CPUs ([CLI](cli.md#video-check)).
+
 **`LOW_COVERAGE`.** The material in common covers too little of the film: for
 example an extended version against the theatrical one.
 

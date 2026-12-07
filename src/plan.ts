@@ -73,6 +73,8 @@ export interface PlanInput {
   choices: GivenChoices;
   /** Livelli nei punti di taglio iniziale (`startCuts`); servono per ogni taglio che il piano fa. */
   cutLevels?: readonly CutLevel[];
+  /** S viene dal video (§4.10, §9.6): serve la conferma `--video-offset`. */
+  offsetFromVideo?: boolean;
 }
 
 /**
@@ -307,6 +309,7 @@ interface Context extends Timeline {
   referenceForcedOther: SubtitleClass[];
   sdrOnHdr: boolean;
   levels: readonly CutLevel[];
+  offsetFromVideo: boolean;
 }
 
 function context(input: PlanInput, cal: Calibration): Context {
@@ -319,6 +322,7 @@ function context(input: PlanInput, cal: Calibration): Context {
     referenceForcedOther: referenceSubtitles.filter((s) => s.language !== ITALIAN && s.forced),
     sdrOnHdr: input.donor.video.hdr === 'SDR' && input.reference.video.hdr !== 'SDR',
     levels: input.cutLevels ?? [],
+    offsetFromVideo: input.offsetFromVideo ?? false,
   };
 }
 
@@ -364,6 +368,9 @@ function layout(ctx: Context, values: Partial<Record<ChoiceName, string>>): Layo
     if (isNeeded) needed.add(name);
     return isNeeded ? values[name] : undefined;
   };
+
+  // Merge allo spostamento del video (§10.1): solo una conferma, non cambia il piano.
+  value('videoOffset', ctx.offsetFromVideo);
 
   // Tracce audio (§8): con una sola traccia italiana non c'è niente da scegliere.
   const italian = value('italian', ctx.italianAudio.length > 1);
@@ -597,6 +604,8 @@ export interface PlanOptions {
   tools?: ToolPaths;
   /** Interrompe la lettura dei livelli: il piano fallisce con l'errore dell'annullamento. */
   signal?: AbortSignal;
+  /** S viene dal video: il piano chiede `--video-offset` (§10.1). */
+  offsetFromVideo?: boolean;
 }
 
 /**
@@ -616,7 +625,7 @@ export async function planPair(
   cal: Calibration,
   options: PlanOptions = {},
 ): Promise<Plan> {
-  const input = { reference, donor, offsetMs, commonMaterial, choices };
+  const input = { reference, donor, offsetMs, commonMaterial, choices, offsetFromVideo: options.offsetFromVideo ?? false };
   const levels: CutLevel[] = [];
   for (const cut of startCuts(input)) {
     const from = cut.atMs - offsetMs;

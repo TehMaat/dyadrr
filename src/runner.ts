@@ -4,6 +4,7 @@ import { access, appendFile, mkdir, open, readdir, readFile, rename, rm, stat, w
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CHOICES, CHOICE_NAMES } from './choices.js';
+import { VIDEO_CHECK } from './video.js';
 import { INPUTS_OPTION, writeOutcomeReport, type Outcome } from './cli.js';
 import { DyadrrError, exitCodeFor, type ErrorCode } from './codes.js';
 import { dyadrrVersion, type Mode, type Report } from './report.js';
@@ -66,6 +67,7 @@ export const JOB_KEYS = [
   'expect',
   ...CHOICE_NAMES.map((n) => CHOICES[n].option.slice(2)),
   INPUTS_OPTION.option.slice(2),
+  VIDEO_CHECK.option.slice(2),
 ] as const;
 
 /** Le chiavi con un percorso relativo a `dataDir`. */
