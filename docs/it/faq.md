@@ -69,6 +69,17 @@ cresce nel tempo: di norma montaggi o master diversi. Il report dice dove
 (`measurement.checkpoints`, con la posizione di ogni punto). Unire comunque
 porterebbe l'italiano fuori sincrono in quei tratti.
 
+**`CHECKPOINT_CONTRADICTION` con salti di pochi fotogrammi, ma il film è lo
+stesso.** A volte sono le tracce di misura a non andare a tempo tra loro, non
+il video: per esempio due tracce inglesi montate a qualche fotogramma di
+distanza in alcuni tratti. Ripetere l'analisi non serve, l'audio misura lo
+stesso. Con `--video-check diagnose` Dyadrr legge anche i tagli di scena dei
+due video e dice nel messaggio se il video è a uno spostamento costante; con
+`--video-check merge` e il video costante può prendere lo spostamento dal
+video, dopo la tua conferma (`--video-offset accept`). Costa una decodifica
+del video in 12 finestre di un minuto: lenta su una macchina con poche CPU
+([CLI](cli.md#controllo-del-video)).
+
 **`LOW_COVERAGE`.** Il materiale in comune copre troppo poco del film: per
 esempio una versione estesa contro quella cinematografica.
 

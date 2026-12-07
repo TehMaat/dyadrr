@@ -34,6 +34,16 @@ import { isCommentaryOrDescription, mainItalianTrack, type InputFile, type Input
 import { trackLanguage } from './languages.js';
 import { planPair, type Plan } from './plan.js';
 import { DEFAULT_TOOLS, type ToolPaths } from './tools.js';
+import {
+  VIDEO_SEARCH_MS,
+  matchCuts,
+  readSceneCuts,
+  videoResult,
+  videoWindowPositions,
+  type VideoCheckMode,
+  type VideoMeasure,
+  type VideoWindow,
+} from './video.js';
 
 // Misura (studio §4.2, §4.4–4.7): dalle finestre audio dei due file alle misure
 // che la decisione si aspetta (`AnchorMeasure`, `CheckpointMeasure`,
@@ -45,7 +55,8 @@ import { DEFAULT_TOOLS, type ToolPaths } from './tools.js';
 // Le fasi seguono l'ordine della decisione (§9.4) e si fermano quando la
 // decisione non avrebbe bisogno di altro: senza un'ancora sicura, con ancore
 // in disaccordo, con S oltre il massimo, o con un punto contraddittorio o
-// senza corrispondenza.
+// senza corrispondenza. Con `--video-check` acceso, lì si legge il video
+// (§4.10); con `merge` e il video costante le misure continuano.
 
 // Costanti del metodo, non parametri di taratura (§4.4–4.7): dicono dove e come
 // cercare, non quando una coppia è idonea.
@@ -203,15 +214,17 @@ export interface Measurement {
     /** Ogni traccia della lingua di misura provata (§4.7), con il suo esito. */
     candidates: TransferCandidate[];
   } | null;
+  /** Controllo del video (§4.10); `null` se non letto. */
+  video: VideoMeasure | null;
   /** Byte letti da ogni file (§11.2, punto 4). */
   bytesRead: { reference: number; donor: number };
 }
 
 /**
  * Fasi dell'analisi per l'avanzamento (§11.1): ancore, confini, punti di
- * conferma, ricerche oltre i confini, trasferimento, piano.
+ * conferma, video (§4.10), ricerche oltre i confini, trasferimento, piano.
  */
-export type AnalysisPhase = 'anchors' | 'edges' | 'checkpoints' | 'edge-probes' | 'transfer' | 'plan';
+export type AnalysisPhase = 'anchors' | 'edges' | 'checkpoints' | 'video' | 'edge-probes' | 'transfer' | 'plan';
 
 export interface MeasureProgress {
   phase: AnalysisPhase;
@@ -229,6 +242,8 @@ export interface MeasureOptions {
   signal?: AbortSignal;
   /** Ogni passo della misura, per l'avanzamento. */
   onProgress?: (progress: MeasureProgress) => void;
+  /** `--video-check` (§4.10): `off` se assente. */
+  videoCheck?: VideoCheckMode;
 }
 
 // ---------------------------------------------------------------- segnali
@@ -519,6 +534,7 @@ export async function measurePair(
     edgeProbes: null,
     mainPair,
     transfer: null,
+    video: null,
     ...fields,
     bytesRead: { reference: ref.bytes, donor: donor.bytes },
   });
@@ -790,7 +806,34 @@ export async function measurePair(
   checkpoints.sort((a, b) => a.positionMs - b.positionMs);
 
   const blocked = checkpoints.some((c) => outcome(c) === 'contradictory' || outcome(c) === 'unmatched');
-  if (blocked) return result({ anchorOffsetMs: S, boundaries, checkpoints });
+  const videoCheck = options.videoCheck ?? 'off';
+  if (blocked && videoCheck === 'off') return result({ anchorOffsetMs: S, boundaries, checkpoints });
+
+  // 3b. Spostamento del video (§4.10): solo dove l'audio si contraddice.
+  let video: VideoMeasure | null = null;
+  if (blocked && videoCheck !== 'off') {
+    const positions = videoWindowPositions(startMs, endMs, cal);
+    const read = { tools, signal: options.signal };
+    const windows: VideoWindow[] = [];
+    progress('video', 0, positions.length);
+    for (const x of positions) {
+      const len = v.videoWindowMs;
+      const from = Math.max(0, x - S - VIDEO_SEARCH_MS);
+      const [r, d] = await Promise.all([
+        readSceneCuts(ref.file, { startMs: x, durationMs: len }, v.videoSceneThreshold, read),
+        readSceneCuts(donor.file, { startMs: from, durationMs: x + len - S + VIDEO_SEARCH_MS - from }, v.videoSceneThreshold, read),
+      ]);
+      ref.bytes += r.bytesRead ?? 0;
+      donor.bytes += d.bytesRead ?? 0;
+      const m = matchCuts(r.cuts, d.cuts, S, frameMs);
+      windows.push({ positionMs: x, durationMs: len, referenceCuts: r.cuts.length, donorCuts: d.cuts.length, ...m });
+      progress('video', windows.length, positions.length);
+    }
+    video = videoResult(videoCheck, windows, boundaries, ref.file.video.fps, cal);
+    if (videoCheck !== 'merge' || video.result !== 'constant') {
+      return result({ anchorOffsetMs: S, boundaries, checkpoints, video });
+    }
+  }
 
   // 4. Oltre i confini (§4.6): il riferimento prima del confine iniziale e dopo
   // quello finale, cercato nel donatore a qualsiasi spostamento.
@@ -828,6 +871,7 @@ export async function measurePair(
     anchorOffsetMs: S,
     boundaries,
     checkpoints,
+    video,
     edgeProbes,
     transfer: {
       measureTrackId: candidates[best]!.id,
@@ -961,6 +1005,7 @@ export function decisionMeasures(m: Measurement): Omit<DecisionInput, 'files' | 
     ...(m.boundaries && m.edgeProbes ? { commonMaterial: { ...m.boundaries, probes: m.edgeProbes } } : {}),
     ...(m.transfer ? { transfer: m.transfer.probes, transferSameFormat: m.transfer.sameFormat } : {}),
     mainPair: m.mainPair,
+    video: m.video,
   };
 }
 
@@ -1005,7 +1050,7 @@ export async function analyzePair(
     { ...measurement.boundaries, continuesElsewhere: report.commonMaterial?.continuesElsewhere },
     options.choices ?? {},
     cal,
-    options,
+    { ...options, offsetFromVideo: report.offset.source === 'video' },
   );
   return { report, measurement, plan };
 }

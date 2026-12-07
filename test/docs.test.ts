@@ -10,6 +10,7 @@ import { CHOICES, CHOICE_NAMES } from '../src/choices.js';
 import { CALIBRATION_LIMITS, CALIBRATION_NAMES, loadCalibration } from '../src/calibration.js';
 import { PROGRESS_PHASES, REPORT_FIELDS, REPORT_FORMAT } from '../src/report.js';
 import { INPUTS_OPTION } from '../src/cli.js';
+import { VIDEO_CHECK } from '../src/video.js';
 import { PAIR_CATEGORIES, PAIR_KEYS, PHASE1_CATEGORIES, SUMMARY_FIELDS, VERDICTS } from '../src/pairs.js';
 
 // I test girano da build/test/.
@@ -17,7 +18,11 @@ const ROOT = resolve(__dirname, '..', '..');
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
 
 /** Le variabili d'ambiente lette dal codice. */
-const PROGRAM_ENVS = [...CHOICE_NAMES.map((n) => CHOICES[n].env), INPUTS_OPTION.env];
+const PROGRAM_ENVS = [
+  ...CHOICE_NAMES.flatMap((n): string[] => { const env: string | null = CHOICES[n].env; return env === null ? [] : [env]; }),
+  INPUTS_OPTION.env,
+  VIDEO_CHECK.env,
+];
 
 /** Tutti i file sotto una cartella, ricorsivamente. */
 function listFiles(dir: string): string[] {
@@ -36,13 +41,13 @@ const LANGS = ['it', 'en'] as const;
 const H = {
   it: {
     refusals: 'Rifiuti', warnings: 'Avvisi', cancellation: 'Annullamento', errors: 'Errori', tests: 'Test', planned: 'previsto: ',
-    choices: 'Scelte', inputs: 'Ingressi dopo il merge', variables: 'Variabili della riga di comando',
+    choices: 'Scelte', inputs: 'Ingressi dopo il merge', video: 'Controllo del video', variables: 'Variabili della riga di comando',
     parameters: 'Parametri', yes: 'sì', formatVersion: 'Versione del formato', fields: 'Campi', progress: 'Avanzamento', phase: 'Fase',
     modules: 'Moduli', pairList: 'Elenco delle coppie', categories: 'Categorie', point3: '§15, punto 3', verdicts: 'Verdetti', summary: 'Riassunto',
   },
   en: {
     refusals: 'Refusals', warnings: 'Warnings', cancellation: 'Cancellation', errors: 'Errors', tests: 'Tests', planned: 'planned: ',
-    choices: 'Choices', inputs: 'Inputs after the merge', variables: 'Command-line variables',
+    choices: 'Choices', inputs: 'Inputs after the merge', video: 'Video check', variables: 'Command-line variables',
     parameters: 'Parameters', yes: 'yes', formatVersion: 'Format version', fields: 'Fields', progress: 'Progress', phase: 'Phase',
     modules: 'Modules', pairList: 'Pair list', categories: 'Categories', point3: '§15, point 3', verdicts: 'Verdicts', summary: 'Summary',
   },
@@ -128,7 +133,7 @@ test('cli.md riporta ogni scelta con opzione, variabile d\'ambiente e valori, ne
     const { option, env, values } = CHOICES[name];
     const row = rows.find((r) => r[1] === `\`${option}\``);
     assert.ok(row, `${option} missing from the choices table`);
-    assert.equal(row[2], `\`${env}\``, `environment variable of ${option}`);
+    assert.equal(row[2], env === null ? '—' : `\`${env}\``, `environment variable of ${option}`);
     for (const value of values) {
       assert.ok(row[3]?.includes(`\`${value}\``), `value ${value} of ${option}`);
     }
@@ -140,6 +145,11 @@ test('cli.md riporta ogni scelta con opzione, variabile d\'ambiente e valori, ne
   assert.ok(inputs, `${INPUTS_OPTION.option} missing from ${lang}/cli.md`);
   assert.equal(inputs[1], `\`${INPUTS_OPTION.env}\``, `environment variable of ${INPUTS_OPTION.option}`);
   for (const value of INPUTS_OPTION.values) assert.ok(inputs[2]?.includes(`\`${value}\``), `value ${value} of ${INPUTS_OPTION.option}`);
+  // Nemmeno `--video-check` (studio §4.10), che ha la sua sezione.
+  const video = tableRows(doc, H[lang].video).find((r) => r[0] === `\`${VIDEO_CHECK.option}\``);
+  assert.ok(video, `${VIDEO_CHECK.option} missing from ${lang}/cli.md`);
+  assert.equal(video[1], `\`${VIDEO_CHECK.env}\``, `environment variable of ${VIDEO_CHECK.option}`);
+  for (const value of VIDEO_CHECK.values) assert.ok(video[2]?.includes(`\`${value}\``), `value ${value} of ${VIDEO_CHECK.option}`);
   }
 
   // Le variabili del codice, più quelle del Compose di CONTAINER.md (`${DYADRR_TAG:-latest}`).
@@ -156,8 +166,9 @@ test('installation.md: la tabella delle variabili elenca esattamente le variabil
   for (const lang of LANGS) {
   const rows = firstTable(read(`docs/${lang}/installation.md`), H[lang].variables);
   const options = new Map<string, { option: string; values: readonly string[] }>([
-    ...CHOICE_NAMES.map((n) => [CHOICES[n].env, CHOICES[n]] as const),
+    ...CHOICE_NAMES.flatMap((n) => { const c = CHOICES[n]; return c.env === null ? [] : [[c.env as string, c] as const]; }),
     [INPUTS_OPTION.env, INPUTS_OPTION],
+    [VIDEO_CHECK.env, VIDEO_CHECK],
   ]);
   const listed = rows.map((r) => /^`(DYADRR_[A-Z_]+)`$/.exec(r[0] ?? '')?.[1]);
   assert.deepEqual([...listed].sort(), [...PROGRAM_ENVS].sort());

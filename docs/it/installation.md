@@ -24,7 +24,10 @@ Una versione troppo vecchia o mancante è un errore con il suo codice
 (`TOOL_TOO_OLD`, `TOOL_MISSING`, uscita 30), prima di leggere i file. Il
 metodo di lettura dell'audio è provato su ffmpeg 6.1 (studio §13, §14.2):
 l'immagine Docker usa la 6.1.2. Nessuna scheda grafica: il video non viene mai
-decodificato.
+codificato, e si decodifica solo con `--video-check` acceso, nelle finestre del
+[controllo del video](cli.md#controllo-del-video). Lì conta la CPU: su 2 vCPU
+senza decodifica hardware, l'analisi di una coppia 4K in cui il controllo legge
+il video può durare decine di minuti in più.
 
 ## Docker
 
@@ -158,7 +161,8 @@ dyadrr --version && mkvmerge --version && ffmpeg -version | head -n 1
 
 ## Variabili della riga di comando
 
-Preimpostano le scelte del merge e cosa fare dei rip dopo; un'opzione sulla
+Preimpostano le scelte del merge, cosa fare dei rip dopo e il controllo del
+video; un'opzione sulla
 riga di comando vince sempre. Sono le stesse con Docker (`-e`) e da sorgente
 (`export`).
 
@@ -169,9 +173,12 @@ riga di comando vince sempre. Sono le stesse con Docker (`-e`) e da sorgente
 | `DYADRR_REFERENCE_ITALIAN_SUBS` | `--reference-italian-subs` | `keep`, `drop` |
 | `DYADRR_EDGE_MISMATCH` | `--edge-mismatch` | `drop`, `keep` |
 | `DYADRR_INPUTS` | `--inputs` | `keep`, `delete` |
+| `DYADRR_VIDEO_CHECK` | `--video-check` | `off`, `diagnose`, `merge` |
 
-Il significato di ogni valore è in [CLI](cli.md#scelte) e
-[CLI](cli.md#ingressi-dopo-il-merge).
+Il significato di ogni valore è in [CLI](cli.md#scelte),
+[CLI](cli.md#ingressi-dopo-il-merge) e [CLI](cli.md#controllo-del-video).
+`--video-offset` non ha variabile: il merge allo spostamento del video lo
+confermi sempre tu.
 
 ## Aggiornare
 

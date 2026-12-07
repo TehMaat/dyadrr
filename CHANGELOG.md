@@ -4,6 +4,17 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-07
+
+### New
+- **Video check** (#59): with `--video-check diagnose` (or `DYADRR_VIDEO_CHECK`), when the checkpoints contradict each other or have no match, Dyadrr reads the scene cuts of the two videos in 12 windows of one minute and says in the refusal whether the video is at a constant offset, changes, or has too few cuts. Off by default: it decodes the video, slow on machines with few CPUs.
+- **Offset from the video** (#59): with `--video-check merge`, a constant video and every matched checkpoint within ±200 ms of it, the pair is eligible with the offset of the video and the `VIDEO_OFFSET` warning; the merge needs the new choice `--video-offset accept`, which has no environment variable.
+- **Report**: `arguments.videoCheck`, `measurement.video`, `measurement.offset.source` (`audio` or `video`) and the `video` progress phase (#59).
+
+### Upgrade notes
+- Calibration 6 adds the provisional values of the video check (`video…`); reports of calibration 5 stay valid for `dyadrr-pairs` (#59).
+- Without `--video-check` (the default) the analysis is unchanged (#59).
+
 ## [0.27.0] - 2026-12-07
 
 ### New

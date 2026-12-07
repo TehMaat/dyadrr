@@ -10,6 +10,7 @@ import type { Fingerprint, InputFile } from './inputs.js';
 import type { MeasuredTransferProbe, Measurement, TransferCandidate, PairAnalysis, PairTrial, TrackPair } from './measure.js';
 import type { Plan, PlanChoice } from './plan.js';
 import type { ToolVersions } from './tools.js';
+import type { VideoCheckMode } from './video.js';
 import type { Verification } from './verify.js';
 
 // Il report (studio §11): il contratto con chi lancia Dyadrr. Un file JSON
@@ -54,6 +55,7 @@ export const PROGRESS_PHASES = [
   'anchors',
   'edges',
   'checkpoints',
+  'video',
   'edge-probes',
   'transfer',
   'plan',
@@ -77,6 +79,8 @@ export interface ReportArguments {
   progress: 'json' | null;
   /** Scelte da opzione e da variabile d'ambiente; quelle chieste in un terminale stanno in `choices`. */
   choices: GivenChoices;
+  /** `--video-check` (§4.10, dalla 0.36), con la sua origine; `default` se non indicato. */
+  videoCheck: { value: VideoCheckMode; origin: 'option' | 'env' | 'default' };
 }
 
 export interface ReportReason {
@@ -127,6 +131,8 @@ export interface ReportMeasurement {
     probes: MeasuredTransferProbe[];
     candidates: TransferCandidate[];
   } | null;
+  /** Controllo del video (§4.10, dalla 0.36); `null` se non letto. */
+  video: Measurement['video'];
   bytesRead: Measurement['bytesRead'];
 }
 
@@ -220,6 +226,7 @@ export function analysisSections(analysis: PairAnalysis): Pick<Report, 'roles' |
       probes: m.transfer.probes,
       candidates: m.transfer.candidates,
     },
+    video: m.video,
     bytesRead: m.bytesRead,
   };
   return { roles, measurement, checks: d.checks };

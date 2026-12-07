@@ -128,7 +128,8 @@ inputs=keep
 | `temp-dir` | a path | `--temp-dir` |
 | `expect` | a path | `--expect` |
 | `original-language` | a language code | `--original-language` |
-| `tail`, `italian`, `reference-italian-subs`, `edge-mismatch` | a value of the choice | the [choices](cli.md#choices) |
+| `tail`, `italian`, `reference-italian-subs`, `edge-mismatch`, `video-offset` | a value of the choice | the [choices](cli.md#choices) |
+| `video-check` | `off`, `diagnose` or `merge` | `--video-check` ([video check](cli.md#video-check)) |
 | `inputs` | `keep` or `delete` | `--inputs` |
 
 The runner launches, in the `/data` folder:

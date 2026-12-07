@@ -14,6 +14,7 @@ import {
   type FileFacts,
   type Match,
 } from '../src/decision.js';
+import { videoResult, type VideoMeasure, type VideoWindow } from '../src/video.js';
 
 // Serie sintetiche (studio §15, test 1e): nessun file, solo numeri. La coppia
 // di base è un UHD inglese come riferimento e un BD italiano come donatore,
@@ -595,3 +596,79 @@ test('solo i controlli strutturali: dicono se vale la pena misurare', () => {
   assert.deepEqual(refused, decide({ files: [reference(), better], originalLanguage: null }, cal));
   assert.deepEqual(reasons(refused), ['DONOR_BETTER_VIDEO']);
 });
+
+// Spostamento del video (studio §4.10, §9.6). Come Lanterna Grigia: il video
+// è costante a VS, le tracce di misura se ne scostano rullo per rullo, e
+// l'ancora cade nel rullo a +117 ms.
+const VS = Math.round(S - 117);
+const REELS = [33, 117, 50, 12, 40, -15, 50];
+const reels = (p: number) => VS + REELS[Math.min(REELS.length - 1, Math.floor((p / DURATION) * REELS.length))]!;
+const reelAnchors = [anchor(0.15, reels(DURATION * 0.15)), anchor(0.25, reels(DURATION * 0.25))];
+/** Finestre del video al centro di 12 intervalli, con lo spostamento dato (`null`: tagli troppo pochi). */
+const windowsAt = (offsetAt: (p: number) => number | null): VideoWindow[] =>
+  positions(12).map((p) => {
+    const offsetMs = offsetAt(p);
+    return { positionMs: p - 30_000, durationMs: 60_000, referenceCuts: 20, donorCuts: 21, matched: offsetMs === null ? 1 : 18, offsetMs };
+  });
+const videoOf = (mode: VideoMeasure['mode'], offsetAt: (p: number) => number | null = () => VS) =>
+  videoResult(mode, windowsAt(offsetAt), { startMs: START, endMs: END }, FPS, cal);
+
+test('VIDEO_OFFSET: con --video-check merge e il video costante, S viene dal video', () => {
+  // Due punti senza corrispondenza: con il video costante si tollerano.
+  const pts = series(reels).map((p, i) => (i === 3 || i === 17 ? { ...p, local: match(S, 0.3, 1.1), wide: null } : p));
+  const r = decide(base({ anchors: reelAnchors, checkpoints: pts, video: videoOf('merge') }), cal);
+  assert.equal(r.decision, 'eligible');
+  assert.deepEqual(warnings(r), ['VIDEO_OFFSET']);
+  assert.equal(r.offset?.source, 'video');
+  assert.equal(r.offset?.offsetMs, VS);
+  assert.equal(r.checkpoints.filter((p) => p.outcome === 'unmatched').length, 2);
+  const w = r.warnings[0]!;
+  assert.match(w.message, new RegExp(`the offset comes from the video, ${VS} ms \\(27 frames\\)`));
+  assert.match(w.message, /2 checkpoint\(s\) match nowhere/);
+  assert.ok(Math.abs(w.value! - 117) < 3, `largest deviation ${w.value}`);
+  assert.equal(result(r, 'contradiction'), 'pass');
+  assert.equal(result(r, 'unmatched'), 'pass');
+  assert.match(r.checks.find((c) => c.name === 'checkpoint-distribution')!.detail!, /replaced by the video: 12 valid windows/);
+  // Le prove oltre i confini allo spostamento delle tracce di misura sono dentro la fascia.
+  const probes = decide(base({
+    anchors: reelAnchors,
+    checkpoints: series(reels),
+    video: videoOf('merge'),
+    commonMaterial: { startMs: 1_200_000, endMs: END, probes: [{ side: 'start', positionMs: 600_000, match: match(VS + 60) }] },
+  }), { ...cal, values: { ...cal.values, minCoverage: 0.5 } });
+  assert.equal(result(probes, 'edges'), 'pass');
+});
+
+test('CHECKPOINT_CONTRADICTION: con il video il rifiuto resta in diagnose, se il video cambia o ha pochi tagli, e oltre la fascia', () => {
+  const input = (video: VideoMeasure, offsetAt = reels) => base({ anchors: reelAnchors, checkpoints: series(offsetAt), video });
+
+  const diagnose = decide(input(videoOf('diagnose')), cal);
+  assert.deepEqual(reasons(diagnose), ['CHECKPOINT_CONTRADICTION']);
+  assert.match(diagnose.reasons[0]!.message, new RegExp(`the video is at a constant ${VS} ms \\(27 frames\\) in 12 windows: the measure tracks are between -1[0-9.]+ and \\+11[0-9.]+ ms from it$`));
+
+  const changes = decide(input(videoOf('merge', (p) => (p < DURATION / 2 ? VS : VS + 2000 / FPS))), cal);
+  assert.deepEqual(reasons(changes), ['CHECKPOINT_CONTRADICTION']);
+  assert.match(changes.reasons[0]!.message, /the video changes too \(\d+ ms, then \d+(\.\d)? ms from \d+(\.\d)? min\)$/);
+
+  const few = decide(input(videoOf('merge', (p) => (p < DURATION / 3 ? VS : null))), cal);
+  assert.deepEqual(reasons(few), ['CHECKPOINT_CONTRADICTION']);
+  assert.match(few.reasons[0]!.message, /too few scene cuts to measure the video \(4 valid windows of 12\)$/);
+
+  // Un rullo a 300 ms dal video: oltre la fascia di ±200 ms.
+  const far = decide(input(videoOf('merge'), (p) => (p > DURATION * 0.9 ? VS + 300 : reels(p))), cal);
+  assert.deepEqual(reasons(far), ['CHECKPOINT_CONTRADICTION']);
+  assert.match(far.reasons[0]!.message, /beyond the ±200 ms band$/);
+  assert.equal(far.offset?.source, 'audio');
+});
+
+test('CHECKPOINT_UNMATCHED: con il video in diagnose il messaggio dice il video', () => {
+  const pts = series(() => S).map((p, i) => (i >= 26 ? { ...p, local: match(S, 0.2, 1.1), wide: null } : p));
+  const r = decide(base({ checkpoints: pts, video: videoResult('diagnose', windowsAt(() => Math.round(S)), { startMs: START, endMs: END }, FPS, cal) }), cal);
+  assert.deepEqual(reasons(r), ['CHECKPOINT_UNMATCHED']);
+  assert.match(r.reasons[0]!.message, /first at \d+ ms; the video is at a constant 1234 ms \(30 frames\) in 12 windows: the measure tracks are between/);
+  // Senza punti che bloccano il video non conta: la coppia è idonea come sempre.
+  const ok = decide(base({ video: videoOf('merge') }), cal);
+  assert.equal(ok.decision, 'eligible');
+  assert.equal(ok.offset?.source, 'audio');
+});
+

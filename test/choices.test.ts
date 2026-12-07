@@ -41,6 +41,7 @@ test('una scelta si chiede solo se serve', () => {
     { name: 'italian', needed: true, status: 'decided', value: 'all', origin: 'option' },
     { name: 'referenceItalianSubs', needed: false, status: 'not-needed' },
     { name: 'edgeMismatch', needed: true, status: 'pending' },
+    { name: 'videoOffset', needed: false, status: 'not-needed' },
   ]);
   assert.deepEqual(pendingChoices(states), ['edgeMismatch']);
 });
@@ -54,4 +55,15 @@ test('merge senza terminale: una scelta in sospeso è CHOICE_REQUIRED', () => {
     readGivenChoices({}, { DYADRR_EDGE_MISMATCH: 'drop' }),
   );
   assert.doesNotThrow(() => assertNoPendingChoices(decided));
+});
+
+test('--video-offset: solo una conferma, senza variabile d\'ambiente (studio §10.1)', () => {
+  const needed = new Set<ChoiceName>(['videoOffset']);
+  // Nessuna variabile la preimposta: resta in sospeso finché non la dà l'utente.
+  const pending = resolveChoices(needed, readGivenChoices({}, { DYADRR_VIDEO_OFFSET: 'accept' }));
+  assert.deepEqual(pendingChoices(pending), ['videoOffset']);
+  assert.throws(() => assertNoPendingChoices(pending), (e: unknown) => isCode('CHOICE_REQUIRED')(e) && /--video-offset accept/.test((e as Error).message));
+  const accepted = resolveChoices(needed, readGivenChoices({ videoOffset: 'accept' }, {}));
+  assert.doesNotThrow(() => assertNoPendingChoices(accepted));
+  assert.throws(() => readGivenChoices({ videoOffset: 'refuse' }, {}), isCode('BAD_ARGUMENTS'));
 });

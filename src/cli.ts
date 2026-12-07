@@ -50,6 +50,7 @@ import {
   type ReportWarning,
 } from './report.js';
 import { DEFAULT_TOOLS, checkTools, type ToolPaths, type ToolVersions } from './tools.js';
+import { VIDEO_CHECK, type VideoCheckMode } from './video.js';
 import { VerifyFailedError, verifyBuild, type Verification } from './verify.js';
 
 // Riga di comando (studio §10–11): `dyadrr analyze` e `dyadrr merge`. Su
@@ -74,6 +75,8 @@ Options:
   --reference-italian-subs keep|drop
                                    Italian PGS already in the reference
   --edge-mismatch drop|keep        Italian audio over a different intro or ending
+  --video-offset accept            merge at the offset of the video (when the analysis says so)
+  --video-check off|diagnose|merge read the video when the checkpoints contradict (default off)
   --inputs keep|delete             the two inputs after a verified merge (merge; default: ask, else keep)
   --help, --version
 
@@ -104,7 +107,7 @@ export interface CliEnvironment {
 
 // ---------------------------------------------------------------- argomenti
 
-const STRING_OPTIONS = ['output', 'report', 'original-language', 'temp-dir', 'expect', 'progress', 'inputs'] as const;
+const STRING_OPTIONS = ['output', 'report', 'original-language', 'temp-dir', 'expect', 'progress', 'inputs', 'video-check'] as const;
 /** Il nome di ogni scelta senza i due trattini (`edge-mismatch`). */
 const choiceOption = (name: ChoiceName) => CHOICES[name].option.slice(2);
 const MERGE_ONLY = ['output', 'temp-dir', 'expect', 'inputs'] as const;
@@ -132,6 +135,7 @@ interface Arguments {
   progress: 'json' | null;
   choices: RawChoices;
   inputs: string | null;
+  videoCheck: string | null;
 }
 
 const badArguments = (message: string) => new DyadrrError('BAD_ARGUMENTS', `${message} (see dyadrr --help)`);
@@ -183,7 +187,29 @@ function parseArguments(argv: readonly string[]): Arguments {
       return v === undefined ? [] : [[n, v]];
     })),
     inputs: values.inputs ?? null,
+    videoCheck: values['video-check'] ?? null,
   };
+}
+
+/**
+ * `--video-check` o `DYADRR_VIDEO_CHECK` (§4.10), con le regole delle scelte
+ * (§10.1): l'opzione vince, un valore non valido è `BAD_ARGUMENTS`, una
+ * variabile vuota vale come non impostata. Senza nessuna delle due, `off`.
+ */
+function readVideoCheck(
+  option: string | null,
+  env: Readonly<Record<string, string | undefined>>,
+): ReportArguments['videoCheck'] {
+  const valid = (value: string, source: string): VideoCheckMode => {
+    if (!(VIDEO_CHECK.values as readonly string[]).includes(value)) {
+      throw new DyadrrError('BAD_ARGUMENTS', `${source}: "${value}" is not valid (expected ${VIDEO_CHECK.values.join(', ')})`);
+    }
+    return value as VideoCheckMode;
+  };
+  const fromEnv = env[VIDEO_CHECK.env]?.trim();
+  const envValue = fromEnv ? valid(fromEnv, VIDEO_CHECK.env) : null;
+  if (option !== null) return { value: valid(option, VIDEO_CHECK.option), origin: 'option' };
+  return envValue === null ? { value: 'off', origin: 'default' } : { value: envValue, origin: 'env' };
 }
 
 /** `--inputs` o `DYADRR_INPUTS`, con le regole delle scelte (§10.1): l'opzione vince, un valore non valido è `BAD_ARGUMENTS`. */
@@ -222,13 +248,14 @@ function salvage(argv: readonly string[]): { mode: Mode | null; files: string[];
 // ---------------------------------------------------------------- scelte
 
 /** Ordine in cui si chiedono (§10): `--edge-mismatch` può rendere `--tail` non necessaria. */
-const PROMPT_ORDER: readonly ChoiceName[] = ['edgeMismatch', 'tail', 'italian', 'referenceItalianSubs'];
+const PROMPT_ORDER: readonly ChoiceName[] = ['videoOffset', 'edgeMismatch', 'tail', 'italian', 'referenceItalianSubs'];
 
 const CHOICE_TITLES: Readonly<Record<ChoiceName, string>> = {
   tail: 'Italian audio beyond the end of the reference video',
   italian: 'Italian audio tracks to take',
   referenceItalianSubs: 'Italian PGS subtitles already in the reference',
   edgeMismatch: 'Italian audio over a different intro or ending',
+  videoOffset: 'merge at the offset of the video: the measure tracks disagree with each other',
 };
 
 /** "1:02:03.456" */
@@ -270,6 +297,7 @@ interface State {
   sizeBytes: number | null;
   inputs: ReportInputs | null;
   inputWarnings: Warning[];
+  videoCheck: ReportArguments['videoCheck'];
 }
 
 const emptyState = (): State => ({
@@ -286,6 +314,7 @@ const emptyState = (): State => ({
   sizeBytes: null,
   inputs: null,
   inputWarnings: [],
+  videoCheck: { value: 'off', origin: 'default' },
 });
 
 const inputChanged = (differences: string[]) =>
@@ -374,6 +403,7 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
     const cal = state.calibration;
     const originalLanguage = a.originalLanguage === null ? null : parseOriginalLanguage(a.originalLanguage);
     state.choices = readGivenChoices(a.choices, io.env);
+    state.videoCheck = readVideoCheck(a.videoCheck, io.env);
     const inputsChoice = a.mode === 'merge' ? readInputsChoice(a.inputs, io.env) : null;
     const tools = io.tools ?? DEFAULT_TOOLS;
     state.tools = await checkTools(tools);
@@ -419,7 +449,13 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
     const inputs = state.files as [InputFile, InputFile];
     if (expected) differ(compareFingerprints(expected, inputs));
 
-    const analysis = await analyzePair(inputs, originalLanguage, cal, { tools, choices: state.choices, signal, onProgress: onMeasure });
+    const analysis = await analyzePair(inputs, originalLanguage, cal, {
+      tools,
+      choices: state.choices,
+      signal,
+      onProgress: onMeasure,
+      videoCheck: state.videoCheck.value,
+    });
     state.analysis = analysis;
     state.plan = analysis.plan;
     const d = analysis.report;
@@ -446,18 +482,20 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
         const question = [
           `A choice is needed: ${CHOICES[name].option} (${CHOICE_TITLES[name]})`,
           ...choice.effects.map((e) => `  ${e.value}: ${describeEffect(e)}`),
-          `Choose ${values.join(' or ')}: `,
+          // Una conferma (`--video-offset`): "no" la nega, e il merge si ferma con CHOICE_REQUIRED.
+          values.length === 1 ? `Choose ${values[0]} or no: ` : `Choose ${values.join(' or ')}: `,
         ].join('\n');
         let answer: string | null;
         do {
           answer = await ask(question);
           signal?.throwIfAborted();
           answer = answer?.trim() ?? null;
+          if (values.length === 1 && answer === 'no') answer = null;
         } while (answer !== null && !values.includes(answer));
         if (answer === null) break;
         (given as Record<string, unknown>)[name] = { value: answer, origin: 'prompt' };
         const common = { ...analysis.measurement!.boundaries!, continuesElsewhere: analysis.report.commonMaterial?.continuesElsewhere };
-        plan = await planPair(reference, donor, offsetMs, common, given, cal, { tools, signal });
+        plan = await planPair(reference, donor, offsetMs, common, given, cal, { tools, signal, offsetFromVideo: d.offset!.source === 'video' });
         state.plan = plan;
       }
       assertNoPendingChoices(plan.choices);
@@ -619,6 +657,7 @@ function assemble(x: {
     expect: args?.expect == null ? null : x.at(args.expect),
     progress: args?.progress ?? null,
     choices: state.choices,
+    videoCheck: state.videoCheck,
   };
   const sections = state.analysis ? analysisSections(state.analysis) : { roles: null, measurement: null, checks: [] };
   const warnings: ReportWarning[] = [

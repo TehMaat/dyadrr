@@ -77,6 +77,23 @@ export const CALIBRATION_LIMITS = {
   integrityToleranceMs: { min: 50, max: 5000 },
   /** Un ingresso modificato da meno di così è ancora in scrittura (`INPUT_BUSY`, §10), in ms. */
   inputBusyMs: { min: 5000, max: 600_000 },
+  /** Soglia del punteggio di scena di ffmpeg oltre cui un fotogramma è un taglio (§4.10). */
+  videoSceneThreshold: { min: 0.02, max: 0.5 },
+  /** Lunghezza delle finestre del video nel riferimento, in ms (§4.10). */
+  videoWindowMs: { min: 10_000, max: 300_000 },
+  /** Finestre del video, al centro di intervalli uguali del materiale in comune (§4.10). */
+  videoWindowCount: { min: 3, max: 60, integer: true },
+  /** Tagli accoppiati minimi perché una finestra del video sia valida (§4.10). */
+  videoMinCuts: { min: 2, max: 20, integer: true },
+  /** Finestre valide minime perché il video sia costante (§4.10). */
+  videoMinWindows: { min: 2, max: 60, integer: true },
+  /** Tratto massimo del materiale in comune senza una finestra valida del video, in ms (§4.10). */
+  videoMaxGapMs: { min: 300_000, max: 3_600_000 },
+  /**
+   * Scarto massimo dei punti con un picco sicuro dallo spostamento del video
+   * perché il merge lo segua (`--video-check merge`, §9.6), in ms.
+   */
+  videoAudioBandMs: { min: 50, max: 1000 },
 } as const satisfies Record<string, Limit>;
 
 export type CalibrationName = keyof typeof CALIBRATION_LIMITS;
@@ -130,6 +147,10 @@ export function parseCalibration(raw: unknown): Calibration {
     throw bad(
       `minConsistentCheckpoints = ${parsed.minConsistentCheckpoints} is above maxCheckpointCount = ${parsed.maxCheckpointCount}: no pair could pass`,
     );
+  }
+
+  if (parsed.videoMinWindows > parsed.videoWindowCount) {
+    throw bad(`videoMinWindows = ${parsed.videoMinWindows} is above videoWindowCount = ${parsed.videoWindowCount}: the video could never be constant`);
   }
 
   if (!Array.isArray(provisional)) throw bad('provisional must be a list of parameters');

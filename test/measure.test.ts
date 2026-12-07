@@ -172,8 +172,12 @@ const donorTracks = (variant?: Variant): TrackSpec[] => [
 
 before(async () => {
   dir = tempDir();
+  // Un colore pieno per scena, con tagli a intervalli irregolari (da 1,8 a 3,2 s
+  // circa): il controllo del video (§4.10) li accoppia.
+  const scene = 'floor(T/2.5+0.4*sin(T/7))';
   const video = (name: string, size: string) => runAsync('ffmpeg', [
     '-v', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=${size}:rate=24000/1001`, '-t', String(SECONDS),
+    '-vf', `geq=r='mod(${scene}*70,256)':g='mod(${scene}*130+40,256)':b='mod(${scene}*190+90,256)'`,
     '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '24', p(name),
   ]);
   await Promise.all([video('ref-video.mkv', '320x180'), video('donor-video.mkv', '160x90')]);
@@ -446,6 +450,40 @@ test('CHECKPOINT_CONTRADICTION: un taglio a metà film, di 4 s o di pochi fotogr
   // Con un punto contraddittorio la misura si ferma: niente confini né trasferimento.
   assert.equal(jump.measurement!.edgeProbes, null);
   assert.equal(jump.measurement!.transfer, null);
+});
+
+test('VIDEO_OFFSET: l\'audio salta di 100 ms, il video no; diagnose lascia il rifiuto, merge segue il video con la conferma', async () => {
+  // Come Lanterna Grigia (§4.10): il video dei due file è lo stesso, è la
+  // traccia di misura del donatore a saltare di circa 100 ms a 60 s.
+  const video = calibration({
+    maxOffsetMs: 5000, searchMarginMs: 2000, anchorWindowMs: 10_000, checkpointWindowMs: 3000, checkpointCount: 20,
+    maxCheckpointCount: 30, minConsistentCheckpoints: 10, maxCheckpointGapMs: 60_000, minCoverage: 0.75,
+    videoWindowMs: 10_000, videoWindowCount: 6, videoMinWindows: 4, videoMaxGapMs: 300_000,
+  });
+  const files = [await read('reference'), await read('donor-jump')] as const;
+  const phases: string[] = [];
+  const diagnose = await analyzePair(files, null, video, { videoCheck: 'diagnose', onProgress: (m) => phases.push(m.phase) });
+  assert.deepEqual(reasons(diagnose), ['CHECKPOINT_CONTRADICTION']);
+  assert.match(diagnose.report.reasons[0]!.message, /; the video is at a constant 0 ms \(0 frames\) in 6 windows: the measure tracks are between/);
+  const v = diagnose.measurement!.video!;
+  assert.equal(v.result, 'constant');
+  assert.ok(v.windows.every((w) => w.matched >= 3 && w.offsetMs !== null && Math.abs(w.offsetMs) <= 1), JSON.stringify(v.windows));
+  assert.ok(phases.includes('video'));
+  assert.equal(diagnose.measurement!.transfer, null);
+
+  const merge = await analyzePair(files, null, video, { videoCheck: 'merge' });
+  assert.equal(merge.report.decision, 'eligible', JSON.stringify(merge.report.reasons));
+  assert.deepEqual(merge.report.offset && [merge.report.offset.source, merge.report.offset.offsetMs], ['video', 0]);
+  assert.ok(warnings(merge).includes('VIDEO_OFFSET'), JSON.stringify(warnings(merge)));
+  assert.notEqual(merge.measurement!.transfer, null);
+  // Il merge allo spostamento del video aspetta la conferma.
+  assert.deepEqual(merge.plan!.pending, ['videoOffset']);
+  const accepted = await analyzePair(files, null, video, { videoCheck: 'merge', choices: { videoOffset: { value: 'accept', origin: 'option' } } });
+  assert.deepEqual(accepted.plan!.pending, []);
+
+  // Spento: come prima, e il video non si legge.
+  const off = await analyze('reference', 'donor-jump');
+  assert.equal(off.measurement!.video, null);
 });
 
 test('CHECKPOINT_UNMATCHED: un tratto sostituito a metà film non trova corrispondenza', async () => {

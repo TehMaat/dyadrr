@@ -167,6 +167,7 @@ report di prima:
 | 0.22.0 | Un punto di conferma muto si sposta sul contenuto almeno 10 dB sopra E_min, se c'è | un punto si è spostato su un tratto sotto E_min + 10 dB |
 | 0.24.0 | Un punto senza corrispondenza si riprova sulle altre coppie di tracce, ognuna al suo spostamento sull'ancora | ha un punto senza corrispondenza |
 | 0.27.0 | Una prova dei confini con un picco a S somigliante ma poco netto si riprova poco più in là, invece di spostare il confine | ha ricerche oltre i confini (`edgeProbes`): un confine non è all'estremo |
+| 0.28.0 | Spostamento del video dai tagli di scena con `--video-check` (spento se non indicato): una diagnosi, o lo spostamento del merge dopo una conferma | mai: senza `--video-check` l'analisi non cambia |
 
 Lo stesso vale per la taratura (`CALIBRATION_CHANGES` in `src/pairs.ts`, dalla
 0.21.0): una versione che cambia solo avvisi non rende superati i report della
@@ -176,6 +177,7 @@ prima della 4, li rende superati.
 | Taratura | Cosa cambia | Report di prima superato se |
 |---|---|---|
 | 5 | `ABRUPT_START` a −25 dBFS invece di −40; tolleranza del trasferimento tra formati diversi 40 ms | mai: cambiano solo avvisi |
+| 6 | Valori del controllo del video (`video…`, [Taratura](calibration.md)) | mai: contano solo con `--video-check` |
 
 Un report importato più vecchio ma valido entra con le sue differenze da oggi
 (`imported.differences`). Se le versioni delle coppie non sono tutte uguali,

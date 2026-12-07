@@ -23,6 +23,7 @@ flowchart TD
   subgraph B["Foundations, used by the phases"]
     direction LR
     audio["audio.ts"]
+    video["video.ts<br/>scene cuts"]
     correlation["correlation.ts"]
     matroska["matroska.ts"]
     tools["tools.ts<br/>ffmpeg · mkvmerge"]
@@ -39,5 +40,5 @@ flowchart TD
   cli --> F
   inputs --> measure --> decision --> plan --> build --> verify --> report
   F --> B
-  audio ~~~ correlation ~~~ matroska ~~~ tools
+  audio ~~~ video ~~~ correlation ~~~ matroska ~~~ tools
   languages ~~~ choices ~~~ calibration ~~~ codes

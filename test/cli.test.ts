@@ -159,6 +159,9 @@ test('analyze: report con la forma del formato 1, ruoli, S, scelte in sospeso; s
   assert.match(report.tools!.mkvmerge, /^\d+\.\d+\.\d+$/);
   assert.equal(report.calibration!.values.checkpointCount, 10);
   assert.deepEqual(report.arguments.files, ['donor.mkv', 'reference.mkv']);
+  // `--video-check` spento: niente video, e il report dice da dove viene il valore.
+  assert.deepEqual(report.arguments.videoCheck, { value: 'off', origin: 'default' });
+  assert.equal(report.measurement!.video, null);
 
   // I file passati senza ruoli: il donatore è il primo.
   assert.equal(report.inputs[0]!.path, p('donor.mkv'));
@@ -404,6 +407,11 @@ test('BAD_ARGUMENTS: argomenti sbagliati, con il report comunque scritto; --help
   await bad(['analyze', 'reference.mkv', 'donor.mkv', '--progress', 'text'], /--progress "text"/);
   await bad(['analyze', 'reference.mkv', 'donor.mkv', '--tail', 'cut'], /--tail: "cut" is not valid/);
   await bad(['analyze', 'reference.mkv', 'donor.mkv', '--original-language', '123'], /--original-language/);
+  await bad(['analyze', 'reference.mkv', 'donor.mkv', '--video-check', 'on'], /--video-check: "on" is not valid \(expected off, diagnose, merge\)/);
+  await bad(['analyze', 'reference.mkv', 'donor.mkv', '--video-offset', 'yes'], /--video-offset: "yes" is not valid \(expected accept\)/);
+  const videoEnv = await cli(['analyze', 'reference.mkv', 'donor.mkv', '--report', 'bad.json'], { env: { DYADRR_VIDEO_CHECK: 'always' } });
+  assert.deepEqual(reasons(videoEnv), ['BAD_ARGUMENTS']);
+  assert.match(videoEnv.report!.reasons[0]!.message, /DYADRR_VIDEO_CHECK/);
 
   const env = await cli(['analyze', 'reference.mkv', 'donor.mkv', '--report', 'bad.json'], { env: { DYADRR_TAIL: 'cut' } });
   assert.deepEqual(reasons(env), ['BAD_ARGUMENTS']);

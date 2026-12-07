@@ -25,6 +25,10 @@ questo **non esiste un'opzione né una variabile d'ambiente per cambiarle**.
   da −40 a −25 dBFS e la tolleranza nuova del trasferimento tra formati
   diversi, 40 ms. Cambiano solo avvisi: per `dyadrr-pairs` un report della
   taratura 4 resta valido, con la differenza ([Coppie](pairs.md#report-importati)).
+- **Versione 6 (Dyadrr 0.28.0, #59):** i valori del controllo del video
+  (`video…`, studio §4.10), tutti provvisori. Contano solo con
+  `--video-check` ([CLI](cli.md#controllo-del-video)): per `dyadrr-pairs` un
+  report della taratura 5 resta valido.
 
 ## Parametri
 
@@ -57,17 +61,26 @@ taratura e ai limiti del codice.
 | Margine di bitrate per `VIDEO_QUALITY_UNCERTAIN` | `bitrateMargin` | `0.2` | `0.05` – `1` | no | §3.2 |
 | Differenza relativa massima tra i framerate | `fpsRelativeTolerance` | `0.0001` | `0.000001` – `0.0005` | no | §9.2 |
 | Tolleranza del controllo di integrità (ms) | `integrityToleranceMs` | `1000` | `50` – `5000` | sì | §4.8 |
+| Soglia di scena del controllo del video | `videoSceneThreshold` | `0.12` | `0.02` – `0.5` | sì | §4.10 |
+| Lunghezza delle finestre del video (ms) | `videoWindowMs` | `60000` | `10000` – `300000` | sì | §4.10 |
+| Finestre del video | `videoWindowCount` | `12` | `3` – `60` | sì | §4.10 |
+| Tagli accoppiati minimi in una finestra valida | `videoMinCuts` | `3` | `2` – `20` | sì | §4.10 |
+| Finestre valide minime per un video costante | `videoMinWindows` | `6` | `2` – `60` | sì | §4.10 |
+| Buco massimo senza una finestra valida (ms) | `videoMaxGapMs` | `1800000` | `300000` – `3600000` | sì | §4.10 |
+| Fascia delle tracce di misura intorno allo spostamento del video (ms) | `videoAudioBandMs` | `200` | `50` – `1000` | sì | §4.10, §9.6 |
 | Finestra di `INPUT_BUSY` (ms) | `inputBusyMs` | `30000` | `5000` – `600000` | no | §10 |
 
-`minConsistentCheckpoints`, `checkpointCount` e `maxCheckpointCount` devono
-essere interi. Il massimo di `fpsRelativeTolerance` resta sotto 0,001, la
+`minConsistentCheckpoints`, `checkpointCount`, `maxCheckpointCount`,
+`videoWindowCount`, `videoMinCuts` e `videoMinWindows` devono essere interi. Il massimo di `fpsRelativeTolerance` resta sotto 0,001, la
 differenza tra 24 e 23,976.
 
 Due limiti legano due parametri, e un file che non li rispetta è
 `BAD_ARGUMENTS`:
 - `maxCheckpointCount` non sotto `checkpointCount`;
 - `minConsistentCheckpoints` non sopra `maxCheckpointCount`: nessuna coppia
-  potrebbe passare.
+  potrebbe passare;
+- `videoMinWindows` non sopra `videoWindowCount`: nessun video potrebbe essere
+  costante.
 
 Il massimo di `forcedSubsFraction` resta sotto la metà: una traccia con metà
 dei blocchi della più grande non è "solo forzati". `longGapWithoutItalianMs`
@@ -84,6 +97,11 @@ costanti del metodo (studio §4.3).
 
 Lo stesso vale per le costanti della correlazione, in `src/measure.ts` (studio
 §4.4–4.7, §9.2): dicono dove e come cercare, non quando una coppia è idonea.
+Lo stesso per quelle del controllo del video, in `src/video.ts` (studio
+§4.10): il quadro si riduce a 320 px prima del punteggio di scena, la
+finestra del donatore è più larga di 1 s per lato dello spostamento
+dell'ancora, la sua lettura parte 2 s prima (il seek cade su un fotogramma
+chiave), e due tagli si accoppiano entro mezzo fotogramma.
 
 | Costante | Valore |
 |---|---|

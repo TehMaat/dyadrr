@@ -23,7 +23,10 @@ In the examples the rips are in `/media/film` and the film names are invented.
 A version too old or missing is an error with its code (`TOOL_TOO_OLD`,
 `TOOL_MISSING`, exit 30), before reading the files. The audio reading method is
 tried on ffmpeg 6.1 (study §13, §14.2): the Docker image uses 6.1.2. No
-graphics card: the video is never decoded.
+graphics card: the video is never encoded, and decoded only with
+`--video-check` on, in the windows of the [video check](cli.md#video-check).
+There the CPU counts: on 2 vCPU without hardware decoding, the analysis of a
+4K pair that the video check reads can take tens of minutes more.
 
 ## Docker
 
@@ -157,7 +160,8 @@ dyadrr --version && mkvmerge --version && ffmpeg -version | head -n 1
 
 ## Command-line variables
 
-They preset the merge choices and what to do with the rips afterwards; an
+They preset the merge choices, what to do with the rips afterwards and the
+video check; an
 option on the command line always wins. They are the same with Docker (`-e`)
 and from source (`export`).
 
@@ -168,9 +172,12 @@ and from source (`export`).
 | `DYADRR_REFERENCE_ITALIAN_SUBS` | `--reference-italian-subs` | `keep`, `drop` |
 | `DYADRR_EDGE_MISMATCH` | `--edge-mismatch` | `drop`, `keep` |
 | `DYADRR_INPUTS` | `--inputs` | `keep`, `delete` |
+| `DYADRR_VIDEO_CHECK` | `--video-check` | `off`, `diagnose`, `merge` |
 
-The meaning of each value is in [CLI](cli.md#choices) and
-[CLI](cli.md#inputs-after-the-merge).
+The meaning of each value is in [CLI](cli.md#choices),
+[CLI](cli.md#inputs-after-the-merge) and [CLI](cli.md#video-check).
+`--video-offset` has no variable: the merge at the offset of the video is
+always confirmed by you.
 
 ## Updating
 

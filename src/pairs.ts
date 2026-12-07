@@ -139,6 +139,11 @@ export const ANALYSIS_CHANGES: readonly AnalysisChange[] = [
     // un confine non è all'estremo, cioè con delle ricerche oltre i confini.
     stale: (r) => (r.measurement?.edgeProbes?.length ?? 0) > 0,
   },
+  {
+    version: '0.28.0',
+    what: 'video offset from scene cuts with --video-check (off by default): a diagnosis, or the offset of the merge after a confirmation',
+    stale: () => false,
+  },
 ];
 
 /**
@@ -176,6 +181,11 @@ export const CALIBRATION_CHANGES: readonly CalibrationChange[] = [
   {
     version: 5,
     what: 'ABRUPT_START above -25 dBFS (was -40); transfer tolerance 40 ms between different formats (transferCrossFormatToleranceMs)',
+    stale: () => false,
+  },
+  {
+    version: 6,
+    what: 'values of the video check (videoSceneThreshold, videoWindowMs, videoWindowCount, videoMinCuts, videoMinWindows, videoMaxGapMs, videoAudioBandMs)',
     stale: () => false,
   },
 ];
@@ -475,6 +485,8 @@ export interface PairSummary {
   checkpoints: { total: number; added: number; consistent: number; shifted: number; inconclusive: number; contradictory: number; unmatched: number } | null;
   drift: { msPerHour: number; totalMs: number; spanMs: number } | null;
   contradiction: ContradictionShape | null;
+  /** Controllo del video (studio §4.10, dalla 0.28.0): esito e spostamento; `null` se non letto. */
+  video: { result: string; offsetMs: number | null } | null;
   coverage: number | null;
   transfer: { offsetMs: number | null; confident: number; probes: number } | null;
   warnings: string[];
@@ -633,6 +645,7 @@ export function summarizePair(
     },
     drift: m?.drift ?? null,
     contradiction: m?.contradiction ?? null,
+    video: m?.video ? { result: m.video.result, offsetMs: m.video.offsetMs } : null,
     coverage: m?.commonMaterial?.coverage ?? null,
     transfer: m?.transfer ? { offsetMs: m.transfer.offsetMs, confident: m.transfer.confident, probes: m.transfer.probes.length } : null,
     warnings: (report?.warnings ?? []).map((w) => w.code),
@@ -687,9 +700,13 @@ function extreme(pairs: readonly PairSummary[], get: (p: PairSummary) => number 
   return best;
 }
 
-/** Salti tutti di al più 2 fotogrammi, arrotondati (§15, criterio di uscita). */
+/**
+ * Salti tutti di al più 2 fotogrammi, arrotondati (§15, criterio di uscita).
+ * Non con il video costante (§4.10): lì il video non salta, sono le tracce di
+ * misura a non andare a tempo tra loro.
+ */
 const smallJumps = (p: PairSummary) =>
-  p.code === 'CHECKPOINT_CONTRADICTION' && p.contradiction !== null && p.contradiction.kind !== 'noise'
+  p.code === 'CHECKPOINT_CONTRADICTION' && p.video?.result !== 'constant' && p.contradiction !== null && p.contradiction.kind !== 'noise'
   && p.contradiction.jumps.length > 0
   && p.contradiction.jumps.every((j) => Math.round(Math.abs(j.frames)) <= PHASE1.smallJumpFrames);
 

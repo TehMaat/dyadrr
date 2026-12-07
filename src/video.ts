@@ -1,0 +1,214 @@
+import { assertUnchanged } from './audio.js';
+import type { Calibration } from './calibration.js';
+import { DyadrrError } from './codes.js';
+import type { InputFile } from './inputs.js';
+import { DEFAULT_TOOLS, runTool, type ToolPaths } from './tools.js';
+
+// Spostamento del video dai tagli di scena (studio §4.10, dalla 0.36). Quando
+// i punti di conferma si contraddicono, il video dice se il film è lo stesso a
+// uno spostamento costante (e sono le tracce di misura a non andare a tempo
+// tra loro) o se cambia davvero. Si decodifica solo il video, ridotto, e si
+// tengono i timestamp dei tagli: una lettura, mai una ricodifica (P1).
+
+/** `--video-check`: se e come si legge il video (§4.10). Non è una scelta di §10.1. */
+export const VIDEO_CHECK = {
+  option: '--video-check',
+  env: 'DYADRR_VIDEO_CHECK',
+  values: ['off', 'diagnose', 'merge'],
+} as const;
+export type VideoCheckMode = (typeof VIDEO_CHECK)['values'][number];
+
+// Costanti del metodo, non parametri di taratura (§4.10, §9.2).
+
+/** Larghezza del quadro ridotto su cui ffmpeg calcola il punteggio di scena. */
+export const SCENE_WIDTH = 320;
+
+/** Ricerca intorno allo spostamento dell'ancora: la finestra del donatore è più larga di tanto per lato. */
+export const VIDEO_SEARCH_MS = 1000;
+
+/** Un taglio della finestra del donatore si legge da così prima (il seek cade su un fotogramma chiave). */
+export const VIDEO_PREROLL_MS = 2000;
+
+/** Una finestra del video, per il report (§11.3). */
+export interface VideoWindow {
+  /** Inizio e durata della finestra nel riferimento. */
+  positionMs: number;
+  durationMs: number;
+  /** Tagli trovati nella finestra di ogni file. */
+  referenceCuts: number;
+  donorCuts: number;
+  /** Tagli del riferimento accoppiati a un taglio del donatore allo spostamento della finestra. */
+  matched: number;
+  /** Mediana delle differenze dei tagli accoppiati; `null` se la finestra non è valida. */
+  offsetMs: number | null;
+}
+
+export type VideoResult = 'constant' | 'changes' | 'insufficient';
+
+/** Il controllo del video, per la decisione e il report (`measurement.video`). */
+export interface VideoMeasure {
+  mode: Exclude<VideoCheckMode, 'off'>;
+  result: VideoResult;
+  /** Spostamento del video, intero; `null` se non è costante. */
+  offsetMs: number | null;
+  /** Lo stesso in fotogrammi del riferimento; `null` se non è costante. */
+  frames: number | null;
+  /** Mediana delle finestre valide, al decimo di ms; `null` senza finestre valide. */
+  medianMs: number | null;
+  windows: VideoWindow[];
+}
+
+const round1 = (x: number) => Math.round(x * 10) / 10;
+
+function median(values: readonly number[]): number {
+  const s = [...values].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 === 1 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+}
+
+const seconds = (ms: number) => (ms / 1000).toFixed(6);
+
+/**
+ * I timestamp dei fotogrammi scelti da `select` nell'uscita di `showinfo`, in
+ * ms, con la base dei tempi che il filtro dichiara (`config in time_base`):
+ * `pts_time` ha poche cifre significative, e a un'ora di film perderebbe i ms.
+ */
+export function parseSceneCuts(stderr: string): number[] {
+  const base = /\[Parsed_showinfo_\d+ @ [^\]]*\] config in time_base: (\d+)\/(\d+)/.exec(stderr);
+  const cuts = [...stderr.matchAll(/^\[Parsed_showinfo_\d+ @ [^\]]*\] n:\s*\d+ pts:\s*(-?\d+) /gm)];
+  if (cuts.length === 0) return [];
+  if (!base || Number(base[2]) === 0) throw new DyadrrError('INTERNAL', 'ffmpeg showinfo: no time base');
+  const [num, den] = [Number(base[1]), Number(base[2])];
+  return cuts.map((m) => Math.round(((Number(m[1]) * num) / den) * 1000 * 1000) / 1000);
+}
+
+export interface ReadCutsOptions {
+  tools?: ToolPaths;
+  signal?: AbortSignal;
+}
+
+/**
+ * I tagli di scena del video di `file` tra `startMs` e `startMs + durationMs`,
+ * in ms sulla linea del tempo delle tracce (§4.1), con i byte letti.
+ *
+ * Errori: `INPUT_UNREADABLE` se ffmpeg fallisce; `INPUT_BUSY` se il file è
+ * cambiato da quando è stato letto; `INTERNAL` se il video non ha un flusso.
+ */
+export async function readSceneCuts(
+  file: InputFile,
+  request: { startMs: number; durationMs: number },
+  threshold: number,
+  options: ReadCutsOptions = {},
+): Promise<{ cuts: number[]; bytesRead: number | null }> {
+  const track = file.tracks.find((t) => t.id === file.video.trackId);
+  if (track?.streamIndex == null) throw new DyadrrError('INTERNAL', `${file.path}: the video track has no ffmpeg stream`);
+  await assertUnchanged(file);
+  const endMs = request.startMs + request.durationMs;
+  const seekMs = Math.max(0, request.startMs - VIDEO_PREROLL_MS);
+  const filter = `trim=start=${seconds(request.startMs)}:end=${seconds(endMs)},scale=${SCENE_WIDTH}:-2,` +
+    `select='gt(scene,${threshold})',showinfo`;
+  const args = [
+    '-hide_banner', '-nostdin', '-nostats', '-v', 'verbose',
+    // Come per l'audio (§4.3): timestamp non ribasati, taglio sui timestamp decodificati.
+    '-copyts', '-seek_timestamp', '1', '-noaccurate_seek',
+    ...(seekMs > 0 ? ['-ss', seconds(seekMs)] : []),
+    '-i', file.path,
+    '-map', `0:${track.streamIndex}`, '-an', '-sn', '-dn',
+    '-vf', filter,
+    '-f', 'null', '-',
+  ];
+  const result = await runTool(options.tools ?? DEFAULT_TOOLS, 'ffmpeg', args, { signal: options.signal });
+  if (result.exitCode !== 0) {
+    const last = result.stderr.trim().split('\n').slice(-3).join(' / ');
+    throw new DyadrrError(
+      'INPUT_UNREADABLE',
+      `${file.path}: ffmpeg could not decode the video ${request.startMs}–${endMs} ms (exit code ${result.exitCode}): ${last}`,
+    );
+  }
+  const bytes = [...result.stderr.matchAll(/Statistics: (\d+) bytes read/g)].map((m) => Number(m[1]));
+  return { cuts: parseSceneCuts(result.stderr), bytesRead: bytes.length > 0 ? bytes.reduce((a, b) => a + b, 0) : null };
+}
+
+/**
+ * Accoppia i tagli di una finestra (§4.10). Ogni differenza tra un taglio del
+ * riferimento e uno del donatore entro `searchMs` da `expectedMs` è uno
+ * spostamento candidato; vale quello con più tagli del riferimento che hanno
+ * un taglio del donatore entro mezzo fotogramma (a parità, il più vicino a
+ * `expectedMs`). Lo spostamento è la mediana delle differenze accoppiate.
+ */
+export function matchCuts(
+  reference: readonly number[],
+  donor: readonly number[],
+  expectedMs: number,
+  frameMs: number,
+  searchMs = VIDEO_SEARCH_MS,
+): { offsetMs: number | null; matched: number } {
+  const half = frameMs / 2;
+  const candidates: number[] = [];
+  for (const r of reference) for (const d of donor) if (Math.abs(r - d - expectedMs) <= searchMs) candidates.push(r - d);
+  let best: { matched: number[]; candidate: number } | null = null;
+  for (const c of candidates) {
+    const matched: number[] = [];
+    for (const r of reference) {
+      // Il taglio del donatore più vicino a r − c.
+      let diff: number | null = null;
+      for (const d of donor) if (diff === null || Math.abs(r - d - c) < Math.abs(diff - c)) diff = r - d;
+      if (diff !== null && Math.abs(diff - c) < half) matched.push(diff);
+    }
+    if (
+      best === null || matched.length > best.matched.length ||
+      (matched.length === best.matched.length && Math.abs(c - expectedMs) < Math.abs(best.candidate - expectedMs))
+    ) best = { matched, candidate: c };
+  }
+  if (best === null || best.matched.length === 0) return { offsetMs: null, matched: 0 };
+  return { offsetMs: round1(median(best.matched)), matched: best.matched.length };
+}
+
+/** Inizio delle finestre del video: al centro di intervalli uguali del materiale in comune (§4.10). */
+export function videoWindowPositions(startMs: number, endMs: number, cal: Calibration): number[] {
+  const { videoWindowCount: n, videoWindowMs: len } = cal.values;
+  const slot = (endMs - startMs) / n;
+  return Array.from({ length: n }, (_, i) =>
+    Math.round(Math.max(startMs, Math.min(endMs - len, startMs + (i + 0.5) * slot - len / 2))));
+}
+
+/**
+ * L'esito del controllo del video (§4.10) dalle finestre misurate. Valida è
+ * una finestra con almeno `videoMinCuts` tagli accoppiati. `changes` se una
+ * finestra valida è a mezzo fotogramma o più dalla mediana delle valide;
+ * `constant` se le valide sono almeno `videoMinWindows` e nessun tratto del
+ * materiale in comune senza una finestra valida supera `videoMaxGapMs`;
+ * altrimenti `insufficient`.
+ */
+export function videoResult(
+  mode: VideoMeasure['mode'],
+  windows: readonly VideoWindow[],
+  common: { startMs: number; endMs: number },
+  fps: number,
+  cal: Calibration,
+): VideoMeasure {
+  const v = cal.values;
+  const frameMs = 1000 / fps;
+  const list = windows.map((w) => ({ ...w, offsetMs: w.matched >= v.videoMinCuts ? w.offsetMs : null }));
+  const valid = list.filter((w) => w.offsetMs !== null).sort((a, b) => a.positionMs - b.positionMs);
+  const medianMs = valid.length > 0 ? round1(median(valid.map((w) => w.offsetMs!))) : null;
+  const base = { mode, windows: list, medianMs, offsetMs: null, frames: null };
+  if (valid.length >= 2 && valid.some((w) => Math.abs(w.offsetMs! - medianMs!) >= frameMs / 2)) {
+    return { ...base, result: 'changes' };
+  }
+  const marks = [common.startMs, ...valid.flatMap((w) => [w.positionMs, w.positionMs + w.durationMs]), common.endMs];
+  let gap = 0;
+  // Tra la fine di una finestra valida e l'inizio della successiva (e i confini).
+  for (let i = 0; i + 1 < marks.length; i += 2) gap = Math.max(gap, marks[i + 1]! - marks[i]!);
+  if (valid.length < v.videoMinWindows || gap > v.videoMaxGapMs) return { ...base, result: 'insufficient' };
+  const offsetMs = Math.round(medianMs!);
+  return { ...base, result: 'constant', offsetMs, frames: Math.round((offsetMs * fps) / 1000) };
+}
+
+/** Le finestre che cambiano spostamento, per il messaggio: la prima valida e la prima che se ne scosta. */
+export function videoChange(video: VideoMeasure, fps: number): { fromMs: number; toMs: number; atMs: number } | null {
+  const valid = video.windows.filter((w) => w.offsetMs !== null).sort((a, b) => a.positionMs - b.positionMs);
+  const first = valid[0];
+  const other = valid.find((w) => Math.abs(w.offsetMs! - first!.offsetMs!) >= 500 / fps);
+  return first && other ? { fromMs: first.offsetMs!, toMs: other.offsetMs!, atMs: other.positionMs } : null;
+}

@@ -184,6 +184,24 @@ const seconds = (ms: number) => (ms / 1000).toFixed(6);
 const unreadable = (path: string, why: string) => new DyadrrError('INPUT_UNREADABLE', `${path}: ${why}`);
 
 /**
+ * Il file non deve essere cambiato da quando è stato letto (§10): `INPUT_BUSY`
+ * se dimensione o data di modifica non sono più quelle dell'impronta,
+ * `INPUT_UNREADABLE` se non si legge. Prima di ogni lettura con ffmpeg.
+ */
+export async function assertUnchanged(input: Pick<InputFile, 'path' | 'fingerprint'>): Promise<void> {
+  const { path } = input;
+  let st;
+  try {
+    st = await stat(path);
+  } catch (e) {
+    throw unreadable(path, `cannot be read (${(e as NodeJS.ErrnoException).code ?? String(e)})`);
+  }
+  if (st.size !== input.fingerprint.size || st.mtime.toISOString() !== input.fingerprint.modifiedAt) {
+    throw new DyadrrError('INPUT_BUSY', `${path}: changed since it was read: it may still be being written`);
+  }
+}
+
+/**
  * Tratto in cui la traccia dichiara di avere audio, in ms: dal suo primo
  * timestamp alla fine secondo i tag statistici, altrimenti alla fine dichiarata
  * del file (§4.3). Mai dalla fine letta in coda: è quella che la finestra deve
@@ -261,16 +279,7 @@ export async function readAudioWindow(
     return { signal, track, expectedSamples: Math.round((expectedMs * ANALYSIS_RATE) / 1000), filter: panFilter(track, signal.mix) };
   });
 
-  // Il file non deve essere cambiato da quando è stato letto (§10).
-  let st;
-  try {
-    st = await stat(path);
-  } catch (e) {
-    throw unreadable(path, `cannot be read (${(e as NodeJS.ErrnoException).code ?? String(e)})`);
-  }
-  if (st.size !== input.fingerprint.size || st.mtime.toISOString() !== input.fingerprint.modifiedAt) {
-    throw new DyadrrError('INPUT_BUSY', `${path}: changed since it was read: it may still be being written`);
-  }
+  await assertUnchanged(input);
 
   const seekMs = Math.max(0, request.startMs - PREROLL_MS);
   const gap = GAP_COMPENSATION_MS / 1000;

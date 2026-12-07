@@ -507,7 +507,7 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
     differences: ANALYSIS_CHANGES.filter((c) => !c.stale(old)).map((c) => `${c.version}: ${c.what}`),
     stale: null,
   });
-  assert.equal(checkImport(old, moved, current).differences.length, 13);
+  assert.equal(checkImport(old, moved, current).differences.length, 14);
   // Dalla 0.21.2 un ingresso che finisce dopo la durata dichiarata non è troncato
   const overshoot = variant((r) => {
     r.dyadrr = '0.21.1';

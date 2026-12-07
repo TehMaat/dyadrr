@@ -14,6 +14,7 @@ import {
   type MeasureLanguageChoice,
   type TrackLanguageFields,
 } from './languages.js';
+import { videoChange, type VideoMeasure } from './video.js';
 
 // Decisione (studio §9, test 1e): una funzione pura dalle misure e dalla
 // taratura al giudizio sulla coppia. Non legge file e non lancia programmi:
@@ -126,6 +127,8 @@ export interface DecisionInput {
    * un'altra; `null` o assente se è la stessa.
    */
   mainPair?: { referenceTrackId: number; donorTrackId: number; match: Match | null } | null;
+  /** Controllo del video (§4.10), se letto: cambia i messaggi o, in `merge`, lo S. */
+  video?: VideoMeasure | null;
 }
 
 // ---------------------------------------------------------------- report
@@ -225,13 +228,15 @@ export interface DecisionReport {
   measureLanguage: (MeasureLanguageChoice & { originalLanguage: string | null }) | null;
   anchors: (AnchorMeasure & { outcome: AnchorOutcome })[];
   offset: {
+    /** Da dove viene S definitivo: i punti coerenti, o il video (§4.10, §9.6). */
+    source: 'audio' | 'video';
     /** S dell'ancora accettata. */
     anchorMs: number;
-    /** Mediana dei punti coerenti, al decimo di ms. */
+    /** Mediana dei punti coerenti (con il video, delle finestre valide), al decimo di ms. */
     medianMs: number;
     /** S definitivo, intero, per mkvmerge `--sync`. */
     offsetMs: number;
-    /** Deviazione assoluta mediana dei punti coerenti. */
+    /** Deviazione assoluta mediana dei punti coerenti (con il video, dei punti con un picco dallo S del video). */
     dispersionMs: number;
   } | null;
   drift: { msPerHour: number; totalMs: number; spanMs: number } | null;
@@ -660,6 +665,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   if (consistent.length > 0) {
     const med = median(consistent.map((p) => p.offsetMs!));
     report.offset = {
+      source: 'audio',
       anchorMs: round1(anchorS),
       medianMs: round1(med),
       offsetMs: Math.round(med),
@@ -700,8 +706,37 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   }
 
   const contradictory = points.filter((p) => p.outcome === 'contradictory');
+  const unmatched = points.filter((p) => p.outcome === 'unmatched');
+
+  // Spostamento del video (§4.10, §9.6): letto solo dove i punti bloccano. In
+  // `merge`, con il video costante e i punti entro la fascia, S viene dal video.
+  const video = contradictory.length + unmatched.length > 0 ? input.video ?? null : null;
+  const deviations = video?.offsetMs != null ? matched.map((p) => p.y - video.offsetMs!) : [];
+  const band = v.videoAudioBandMs;
+  const videoS = video?.mode === 'merge' && video.result === 'constant' && deviations.every((d) => Math.abs(d) <= band)
+    ? video.offsetMs
+    : null;
+  const signed = (x: number) => `${x > 0 ? '+' : ''}${round1(x)}`;
+  const spread = deviations.length === 0 ? ''
+    : `: the measure tracks are between ${signed(Math.min(...deviations))} and ${signed(Math.max(...deviations))} ms from it`;
+  const videoNote = (() => {
+    if (!video) return '';
+    const valid = video.windows.filter((w) => w.offsetMs !== null).length;
+    if (video.result === 'constant') {
+      const beyond = video.mode === 'merge' && videoS === null ? `, beyond the ±${band} ms band` : '';
+      return `; the video is at a constant ${video.offsetMs} ms (${video.frames} frames) in ${valid} windows${spread}${beyond}`;
+    }
+    if (video.result === 'changes') {
+      const c = videoChange(video, rv.fps);
+      return c ? `; the video changes too (${round1(c.fromMs)} ms, then ${round1(c.toMs)} ms from ${round1(c.atMs / 60_000)} min)` : '; the video changes too';
+    }
+    return `; too few scene cuts to measure the video (${valid} valid windows of ${video.windows.length})`;
+  })();
+
   if (contradictory.length > 0) {
     report.contradiction = contradictionShape(matched, tol, rv.fps);
+  }
+  if (contradictory.length > 0 && videoS === null) {
     const shape = report.contradiction;
     const first = shape?.jumps[0];
     const what =
@@ -712,45 +747,70 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
     return fail(
       'contradiction',
       'CHECKPOINT_CONTRADICTION',
-      `${contradictory.length} checkpoint(s) match at another offset, a frame or more away: ${what}`,
+      `${contradictory.length} checkpoint(s) match at another offset, a frame or more away: ${what}${videoNote}`,
       { measured: contradictory.length, threshold: 0 },
     );
   }
   const shiftedPoints = points.filter((p) => p.outcome === 'shifted');
-  if (shiftedPoints.length > 0) report.contradiction = contradictionShape(matched, tol, rv.fps);
+  if (shiftedPoints.length > 0 && contradictory.length === 0) report.contradiction = contradictionShape(matched, tol, rv.fps);
+  const fromVideo = videoS === null ? '' : `; the offset comes from the video (${videoS} ms)`;
   pass('contradiction', {
-    measured: 0,
+    measured: contradictory.length,
     threshold: 0,
-    ...(shiftedPoints.length > 0 ? { detail: `${shiftedPoints.length} checkpoint(s) shifted by less than a frame` } : {}),
+    ...(contradictory.length > 0 ? { detail: `${contradictory.length} checkpoint(s) at another offset${fromVideo}` }
+      : shiftedPoints.length > 0 ? { detail: `${shiftedPoints.length} checkpoint(s) shifted by less than a frame` } : {}),
   });
 
-  const unmatched = points.filter((p) => p.outcome === 'unmatched');
-  if (unmatched.length > 0) {
+  if (unmatched.length > 0 && videoS === null) {
     return fail(
       'unmatched',
       'CHECKPOINT_UNMATCHED',
-      `${unmatched.length} checkpoint(s) with content match nowhere, first at ${unmatched[0]!.positionMs} ms`,
+      `${unmatched.length} checkpoint(s) with content match nowhere, first at ${unmatched[0]!.positionMs} ms${videoNote}`,
       { measured: unmatched.length, threshold: 0 },
     );
   }
-  pass('unmatched', { measured: 0, threshold: 0 });
+  pass('unmatched', {
+    measured: unmatched.length,
+    threshold: 0,
+    ...(unmatched.length > 0 ? { detail: `${unmatched.length} checkpoint(s) match nowhere${fromVideo}` } : {}),
+  });
+
+  if (videoS !== null) {
+    const largest = deviations.length === 0 ? 0 : deviations.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
+    report.offset = {
+      source: 'video',
+      anchorMs: round1(anchorS),
+      medianMs: video!.medianMs!,
+      offsetMs: videoS,
+      dispersionMs: deviations.length === 0 ? 0 : round1(median(deviations.map(Math.abs))),
+    };
+    warn(
+      'VIDEO_OFFSET',
+      `the offset comes from the video, ${videoS} ms (${video!.frames} frames)${spread}` +
+        `${unmatched.length > 0 ? `; ${unmatched.length} checkpoint(s) match nowhere` : ''}: the Italian audio keeps the sync it has on the donor`,
+      round1(largest),
+    );
+  }
 
   // Confini del materiale in comune (§4.6): oltre i confini il film non deve
   // continuare a un altro spostamento.
   if (!input.commonMaterial) throw missing('common material');
   const { startMs, endMs, probes } = input.commonMaterial;
+  const validWindows = video?.windows.filter((w) => w.offsetMs !== null) ?? [];
   const length = endMs - startMs;
   report.commonMaterial = {
     startMs,
     endMs,
     continuesElsewhere: { start: false, end: false },
-    verifiedStartMs: confirming[0]?.positionMs ?? null,
-    verifiedEndMs: confirming[confirming.length - 1]?.positionMs ?? null,
+    verifiedStartMs: videoS !== null ? Math.min(...validWindows.map((w) => w.positionMs)) : confirming[0]?.positionMs ?? null,
+    verifiedEndMs: videoS !== null ? Math.max(...validWindows.map((w) => w.positionMs + w.durationMs)) : confirming[confirming.length - 1]?.positionMs ?? null,
     coverage: round4(length / rv.durationMs),
   };
-  const S = report.offset?.medianMs ?? anchorS;
+  const S = videoS ?? report.offset?.medianMs ?? anchorS;
   const confidentProbes = probes.filter((p) => isConfident(p.match, cal));
-  const beyond = confidentProbes.filter((p) => gap(p.match!.offsetMs - S, frameMs) === 'beyond');
+  // Con S dal video le tracce di misura se ne scostano: un altro spostamento è oltre la fascia (§9.6).
+  const elsewhere = (offsetMs: number) => (videoS !== null ? Math.abs(offsetMs - S) > band : gap(offsetMs - S, frameMs) === 'beyond');
+  const beyond = confidentProbes.filter((p) => elsewhere(p.match!.offsetMs));
   // Quanto film del riferimento resta oltre il confine, per lato. Vicino al
   // bordo (titoli di coda, outro, loghi) un altro spostamento non rifiuta: lì
   // l'italiano si taglia al confine (dalla 0.20, decisione 10).
@@ -788,7 +848,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   // i confini a più della tolleranza ma a meno di un fotogramma da S. Il video
   // non salta di meno di un fotogramma: sono le tracce audio dei dischi.
   const finalS = report.offset?.offsetMs ?? anchorS;
-  const shifts = [
+  const shifts = videoS !== null ? [] : [
     ...report.anchors.filter((a) => a.outcome === 'shifted').map((a) => a.offsetMs),
     ...shiftedPoints.map((p) => p.offsetMs!),
     ...confidentProbes.filter((p) => gap(p.match!.offsetMs - S, frameMs) === 'subframe').map((p) => p.match!.offsetMs),
@@ -806,7 +866,13 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   // Contano anche i punti spostati sotto il fotogramma: confermano lo stesso
   // film nella stessa versione (dalla 0.18).
   const problems: string[] = [];
-  if (confirming.length < v.minConsistentCheckpoints) {
+  if (videoS !== null) {
+    pass('checkpoint-distribution', {
+      measured: validWindows.length,
+      threshold: v.videoMinWindows,
+      detail: `replaced by the video: ${validWindows.length} valid windows`,
+    });
+  } else if (confirming.length < v.minConsistentCheckpoints) {
     problems.push(`${confirming.length} consistent checkpoints (minimum ${v.minConsistentCheckpoints})`);
   }
   let maxGap = 0;
@@ -824,13 +890,13 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   if (!confirming.some((p) => p.positionMs >= endMs - edge)) {
     problems.push(`no consistent checkpoint in the last ${pct}% of the common material`);
   }
-  if (problems.length > 0) {
+  if (videoS === null && problems.length > 0) {
     return fail('checkpoint-distribution', 'TOO_FEW_CHECKPOINTS', problems.join('; '), {
       measured: confirming.length,
       threshold: v.minConsistentCheckpoints,
     });
   }
-  pass('checkpoint-distribution', { measured: confirming.length, threshold: v.minConsistentCheckpoints });
+  if (videoS === null) pass('checkpoint-distribution', { measured: confirming.length, threshold: v.minConsistentCheckpoints });
 
   const coverage = report.commonMaterial.coverage;
   if (coverage < v.minCoverage) {

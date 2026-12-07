@@ -47,6 +47,7 @@ The merge, from start to delivery (the sections below explain each step):
 | `--expect <report>` | merge | Report of a confirmed analysis: if inputs, roles, offset or plan have changed, `INPUT_CHANGED` (below) | implemented |
 | `--progress json` | both | Progress on stderr, one JSON line per event ([Report](report.md#progress)) | implemented |
 | `--inputs keep\|delete` | merge | What to do with the two inputs after a successful merge ([below](#inputs-after-the-merge)) | implemented |
+| `--video-check off\|diagnose\|merge` | both | Read the offset of the video when the checkpoints contradict each other ([below](#video-check)) | implemented |
 
 The options of the choices are in the [Choices](#choices) section. Options are
 written `--name value` or `--name=value`. These are `BAD_ARGUMENTS`: an unknown
@@ -107,6 +108,7 @@ made in one of these ways, in order of precedence:
 | Italian audio tracks | `--italian` | `DYADRR_ITALIAN` | `all` (all of them), `main` (only the main one) | the donor has more than one Italian audio track |
 | Italian PGS already in the reference | `--reference-italian-subs` | `DYADRR_REFERENCE_ITALIAN_SUBS` | `keep` (keep, never default), `drop` (discard) | the reference has Italian PGS |
 | Italian audio on different intros or endings | `--edge-mismatch` | `DYADRR_EDGE_MISMATCH` | `drop` (discard), `keep` (keep, with a warning) | different intros or endings |
+| Merge at the offset of the video | `--video-offset` | — | `accept` (confirm) | the offset comes from the video ([below](#video-check)) |
 
 **Rules**
 
@@ -123,8 +125,8 @@ made in one of these ways, in order of precedence:
   count: no choice. It is the precision the edges are found with.
 - `merge` with a needed choice pending:
   - if stdin and stderr are a terminal and there is no `--progress json`, it
-    asks on stderr, with the effect of each value: first `--edge-mismatch`,
-    then `--tail`, `--italian` and `--reference-italian-subs`, recomputing the
+    asks on stderr, with the effect of each value: first `--video-offset`, then
+    `--edge-mismatch`, `--tail`, `--italian` and `--reference-italian-subs`, recomputing the
     plan after each answer. An invalid answer is asked again; the end of input
     (Ctrl-D) is `CHOICE_REQUIRED`;
   - otherwise it stops before writing with `CHOICE_REQUIRED`.
@@ -132,6 +134,9 @@ made in one of these ways, in order of precedence:
 - An invalid value is `BAD_ARGUMENTS`, even if it comes from an environment
   variable overridden by a valid option.
 - An empty environment variable counts as not set.
+- `--video-offset` has no environment variable and a single value: it is a
+  confirmation, never a preset. In a terminal you answer `accept` or `no`;
+  `no` is `CHOICE_REQUIRED`.
 
 **Status:** implemented.
 
@@ -177,6 +182,38 @@ them, and always passes `--inputs keep`.
   at the start; if it changed or can't be deleted it stays where it is, with
   the `INPUT_NOT_DELETED` warning. The decision stays `eligible`.
 - The report says so in `output.inputs` ([Report](report.md#fields)).
+
+## Video check
+
+When the checkpoints contradict each other, the audio alone can't tell
+whether the video jumps (a different master) or the two measure tracks are out
+of sync with each other while the video is identical. With the video check
+Dyadrr reads the scene cuts of the two files and measures it (study §4.10).
+
+| Option | Environment variable | Values |
+|---|---|---|
+| `--video-check` | `DYADRR_VIDEO_CHECK` | `off` (default: the video isn't read), `diagnose` (the refusal stays and says what the video does), `merge` (with a constant video the pair passes at the offset of the video, with your confirmation) |
+
+- It works for `analyze` and for `merge`. The option wins over the variable;
+  an invalid value is `BAD_ARGUMENTS`, an empty variable counts as not set.
+  The report records it in `arguments.videoCheck`.
+- The video is read **only** when a checkpoint is contradictory or unmatched,
+  in 12 windows of 60 s spread over the material in common. Decoding 4K video
+  is costly: on a slow machine the analysis can take tens of minutes more
+  ([Installation](installation.md#command-line-variables)).
+- **Result** (`measurement.video.result`): `constant` (the windows agree
+  within half a frame, and there are enough of them, well spread), `changes`
+  (the video changes: the contradiction is real), `insufficient` (too few
+  cuts). With `changes` or `insufficient` the refusal stays in every mode.
+- **`diagnose`:** the code stays `CHECKPOINT_CONTRADICTION` or
+  `CHECKPOINT_UNMATCHED`, and the message adds the video, for example
+  `…: noise; the video is at a constant 3253 ms (78 frames) in 10 windows: the measure tracks are between -16 and +121 ms from it`.
+- **`merge`:** with a constant video and every checkpoint with a peak within
+  ±200 ms of it (`videoAudioBandMs`), the pair is eligible at the offset of
+  the video (`measurement.offset.source` `video`), with the warning
+  `VIDEO_OFFSET`. The merge always asks for the confirmation
+  `--video-offset accept` ([Choices](#choices)): the Italian keeps, against
+  the pictures, the sync it has on the donor's disc.
 
 ## Confirmed analysis (`--expect`)
 
