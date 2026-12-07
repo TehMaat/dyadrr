@@ -4,8 +4,16 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-07
+
 ### New
 - **Documentation in English and Italian**: `README.md` and `docs/en/` in English, `README.it.md` and `docs/it/` in Italian, with banner, badges and diagrams in both languages (#47).
+
+### Fixed
+- **Common material cut short by music**: a good pair could be refused with `LOW_COVERAGE` when the search for the end (or start) of the common material landed on continuous music or a steady background, where the film matches at the offset but the peak is not unique. That test now counts as neither a match nor a mismatch: Dyadrr tries again up to 60 s away, first towards the edge of the film, and the first clear answer moves the boundary; only if every try is still ambiguous does the boundary move as before (#60).
+
+### Upgrade notes
+- `dyadrr-pairs`: imported reports from before 0.27.0 whose common material does not reach an edge of the film (with searches beyond a boundary) are `stale` and must be measured again (#60).
 
 ## [0.26.1] - 2026-11-30
 

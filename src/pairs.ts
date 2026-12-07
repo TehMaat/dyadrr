@@ -132,6 +132,13 @@ export const ANALYSIS_CHANGES: readonly AnalysisChange[] = [
     what: 'a checkpoint without a match is tried again on the other track pairs, each at its own offset on the anchor',
     stale: (r) => r.measurement?.checkpoints?.some((c) => c.outcome === 'unmatched') ?? false,
   },
+  {
+    version: '0.27.0',
+    what: 'a boundary test with a similar but not unique peak at the offset is tried again nearby, instead of moving the boundary',
+    // I test dei confini non sono nel report: può cambiare ogni report in cui
+    // un confine non è all'estremo, cioè con delle ricerche oltre i confini.
+    stale: (r) => (r.measurement?.edgeProbes?.length ?? 0) > 0,
+  },
 ];
 
 /**

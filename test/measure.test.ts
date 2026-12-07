@@ -105,6 +105,26 @@ const replaced: Variant = (i, o) => [
 const speed = (rate: number): Variant => (i, o) => [`[${i}]asetrate=${rate},aresample=${RATE}[${o}]`];
 /** Un motivo di 1,5 s ripetuto per tutto il film. */
 const loop: Variant = (i, o) => [`[${i}]atrim=0:1.5,aloop=loop=-1:size=${1.5 * RATE},atrim=0:${SECONDS}[${o}]`];
+/**
+ * Musica continua: da 72 a 92 s e dagli ultimi 12 s un motivo di 0,25 s che si
+ * ripete, con il film sotto a −16 dB. A S il picco è il più alto ma poco netto:
+ * il motivo somiglia a sé stesso ogni 0,25 s, dentro la ricerca vicina.
+ */
+const music: Variant = (i, o) => {
+  const motif = (from: number, seconds: number, n: string) => [
+    `[${o}${n}m]atrim=${from}:${from + 0.25},asetpts=PTS-STARTPTS,aloop=loop=-1:size=${0.25 * RATE},atrim=0:${seconds},asetpts=PTS-STARTPTS[${o}${n}l]`,
+    `[${o}${n}f]atrim=${from}:${from + seconds},asetpts=PTS-STARTPTS,volume=0.16[${o}${n}q]`,
+    `[${o}${n}l][${o}${n}q]amix=inputs=2:normalize=0[${o}${n}]`,
+  ];
+  return [
+    `[${i}]asplit=6[${o}1][${o}2m][${o}2f][${o}3][${o}4m][${o}4f]`,
+    `[${o}1]atrim=0:72,asetpts=PTS-STARTPTS[${o}a]`,
+    ...motif(72, 20, '2'),
+    `[${o}3]atrim=92:108,asetpts=PTS-STARTPTS[${o}c]`,
+    ...motif(108, 12, '4'),
+    `[${o}a][${o}2][${o}c][${o}4]concat=n=4:v=0:a=1[${o}]`,
+  ];
+};
 /** Downmix stereo di un 5.1, come lo farebbe un disco. */
 const stereo: Variant = (i, o) => [`[${i}]pan=stereo|FL=FL+0.707*FC+0.707*BL|FR=FR+0.707*FC+0.707*BR[${o}]`];
 /** Downmix stereo del 5.1 con il tratto sostituito. */
@@ -172,6 +192,8 @@ before(async () => {
     film('ref-loop', 'ref-video.mkv', [{ seeds: ENGLISH, variant: loop, language: 'eng' }]),
     film('donor-loop', 'donor-video.mkv', donorTracks(loop)),
     film('ref-remix', 'ref-video.mkv', [{ seeds: REMIX, language: 'eng' }]),
+    film('ref-music', 'ref-video.mkv', [{ seeds: ENGLISH, variant: music, language: 'eng' }]),
+    film('donor-music', 'donor-video.mkv', donorTracks(music)),
     film('donor-stereo', 'donor-video.mkv', [
       { seeds: ITALIAN, variant: stereo, language: 'ita' },
       { seeds: ENGLISH, variant: stereo, language: 'eng' },
@@ -375,6 +397,25 @@ test('silenzio all\'inizio e alla fine: i confini si fermano vicino al contenuto
   assert.ok(endMs >= 111_900 && endMs <= 116_000, String(endMs));
   // Prima e dopo i confini c'è solo silenzio: nessuna corrispondenza altrove.
   assert.ok(a.measurement!.edgeProbes!.every((x) => x.match === null || x.match.ncc < 0.5));
+});
+
+test('musica continua dove cade la ricerca del confine: un picco a S poco netto non taglia il materiale in comune (#60)', async () => {
+  // Le ancore coerenti finiscono a 40 s; il confine finale si cerca fino a 120.
+  // La prova all'estremo cade nella musica finale, quella di metà (80 s) nella
+  // musica a metà film: tutte e due somigliano a S senza un picco netto. Prima
+  // della 0.27.0 contavano come un tratto diverso, e il confine cadeva a 73 s.
+  const a = await analyze('ref-music', 'donor-music');
+  assert.equal(a.report.decision, 'eligible', JSON.stringify(a.report.reasons));
+  assert.ok(Math.abs(a.report.offset!.medianMs) < 0.5, String(a.report.offset!.medianMs));
+  const { startMs, endMs } = a.measurement!.boundaries!;
+  assert.ok(startMs <= 1000, String(startMs));
+  // Oltre la musica a metà film, fino all'inizio della musica finale (108 s):
+  // lì le prove sono tutte somiglianti, e il confine si ferma come prima.
+  assert.ok(endMs >= 104_000 && endMs <= 111_000, String(endMs));
+  assert.deepEqual(warnings(a), ['MANY_INCONCLUSIVE']);
+  // Nella musica i punti di conferma sono non conclusivi, mai senza corrispondenza.
+  const music = a.report.checkpoints.filter((c) => c.positionMs > 73_000 && c.positionMs < 89_000);
+  assert.ok(music.length >= 2 && music.every((c) => c.outcome === 'inconclusive'), JSON.stringify(music.map((c) => [c.positionMs, c.outcome])));
 });
 
 test('CHECKPOINT_CONTRADICTION: un taglio a metà film, di 4 s o di pochi fotogrammi; EDGE_CONTINUES_ELSEWHERE vicino al bordo', async () => {

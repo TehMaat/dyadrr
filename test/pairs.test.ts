@@ -507,7 +507,7 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
     differences: ANALYSIS_CHANGES.filter((c) => !c.stale(old)).map((c) => `${c.version}: ${c.what}`),
     stale: null,
   });
-  assert.equal(checkImport(old, moved, current).differences.length, 12);
+  assert.equal(checkImport(old, moved, current).differences.length, 13);
   // Dalla 0.21.2 un ingresso che finisce dopo la durata dichiarata non è troncato
   const overshoot = variant((r) => {
     r.dyadrr = '0.21.1';
@@ -538,6 +538,17 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
     r.dyadrr = '0.23.0';
   });
   assert.match(checkImport(recentUnmatched, moved, current).stale!, /^Dyadrr 0\.23\.0, changed in 0\.24\.0: a checkpoint without a match is tried again/);
+  // Dalla 0.27.0 un picco a S poco netto non sposta un confine (#60): un report
+  // con ricerche oltre i confini va rimisurato; uno con i confini agli estremi no.
+  const beyond = variant((r) => {
+    r.dyadrr = '0.26.1';
+    r.measurement!.edgeProbes = [{ side: 'end', positionMs: 5_897_730, match: { offsetMs: -986.493, ncc: 0.9555, ratio: 1.0568 } }];
+  });
+  assert.match(checkImport(beyond, moved, current).stale!, /^Dyadrr 0\.26\.1, changed in 0\.27\.0: a boundary test with a similar/);
+  assert.equal(checkImport(variant((r) => {
+    r.dyadrr = '0.26.1';
+    r.measurement!.edgeProbes = [];
+  }), moved, current).stale, null);
   // Dalla 0.22.0 un punto muto si sposta sul contenuto con il margine sopra
   // E_min: un report con un punto spostato su un tratto quasi muto va
   // rimisurato (Mercante di Varno); uno spostato su un tratto forte no.

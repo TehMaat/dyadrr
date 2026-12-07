@@ -163,6 +163,7 @@ makes an earlier report outdated:
 | 0.21.2 | Integrity: a file whose last clusters end after the declared duration isn't truncated | an input turned out truncated with the end read beyond the declared duration |
 | 0.22.0 | A silent checkpoint is moved onto content at least 10 dB above E_min, if there is any | a point moved onto a stretch below E_min + 10 dB |
 | 0.24.0 | A point without a match is tried again on the other track pairs, each at its offset on the anchor | it has an unmatched point |
+| 0.27.0 | A boundary test with a similar but not unique peak at S is tried again nearby, instead of moving the boundary | it has searches beyond the boundaries (`edgeProbes`): a boundary is not at the edge |
 
 The same goes for the calibration (`CALIBRATION_CHANGES` in `src/pairs.ts`,
 since 0.21.0): a version that changes only warnings doesn't make the reports of
