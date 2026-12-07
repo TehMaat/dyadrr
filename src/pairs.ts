@@ -134,6 +134,13 @@ export const ANALYSIS_CHANGES: readonly AnalysisChange[] = [
   },
   {
     version: '0.27.0',
+    what: 'a boundary test with a similar but not unique peak at the offset is tried again nearby, instead of moving the boundary',
+    // I test dei confini non sono nel report: può cambiare ogni report in cui
+    // un confine non è all'estremo, cioè con delle ricerche oltre i confini.
+    stale: (r) => (r.measurement?.edgeProbes?.length ?? 0) > 0,
+  },
+  {
+    version: '0.28.0',
     what: 'video offset from scene cuts with --video-check (off by default): a diagnosis, or the offset of the merge after a confirmation',
     stale: () => false,
   },
@@ -478,7 +485,7 @@ export interface PairSummary {
   checkpoints: { total: number; added: number; consistent: number; shifted: number; inconclusive: number; contradictory: number; unmatched: number } | null;
   drift: { msPerHour: number; totalMs: number; spanMs: number } | null;
   contradiction: ContradictionShape | null;
-  /** Controllo del video (studio §4.10, dalla 0.27.0): esito e spostamento; `null` se non letto. */
+  /** Controllo del video (studio §4.10, dalla 0.28.0): esito e spostamento; `null` se non letto. */
   video: { result: string; offsetMs: number | null } | null;
   coverage: number | null;
   transfer: { offsetMs: number | null; confident: number; probes: number } | null;

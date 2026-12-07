@@ -25,7 +25,7 @@ questo **non esiste un'opzione né una variabile d'ambiente per cambiarle**.
   da −40 a −25 dBFS e la tolleranza nuova del trasferimento tra formati
   diversi, 40 ms. Cambiano solo avvisi: per `dyadrr-pairs` un report della
   taratura 4 resta valido, con la differenza ([Coppie](pairs.md#report-importati)).
-- **Versione 6 (Dyadrr 0.27.0, #59):** i valori del controllo del video
+- **Versione 6 (Dyadrr 0.28.0, #59):** i valori del controllo del video
   (`video…`, studio §4.10), tutti provvisori. Contano solo con
   `--video-check` ([CLI](cli.md#controllo-del-video)): per `dyadrr-pairs` un
   report della taratura 5 resta valido.

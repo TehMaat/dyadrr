@@ -4,7 +4,7 @@ import { DyadrrError } from './codes.js';
 import type { InputFile } from './inputs.js';
 import { DEFAULT_TOOLS, runTool, type ToolPaths } from './tools.js';
 
-// Spostamento del video dai tagli di scena (studio §4.10, dalla 0.35). Quando
+// Spostamento del video dai tagli di scena (studio §4.10, dalla 0.36). Quando
 // i punti di conferma si contraddicono, il video dice se il film è lo stesso a
 // uno spostamento costante (e sono le tracce di misura a non andare a tempo
 // tra loro) o se cambia davvero. Si decodifica solo il video, ridotto, e si

@@ -79,7 +79,7 @@ export interface ReportArguments {
   progress: 'json' | null;
   /** Scelte da opzione e da variabile d'ambiente; quelle chieste in un terminale stanno in `choices`. */
   choices: GivenChoices;
-  /** `--video-check` (§4.10, dalla 0.35), con la sua origine; `default` se non indicato. */
+  /** `--video-check` (§4.10, dalla 0.36), con la sua origine; `default` se non indicato. */
   videoCheck: { value: VideoCheckMode; origin: 'option' | 'env' | 'default' };
 }
 
@@ -131,7 +131,7 @@ export interface ReportMeasurement {
     probes: MeasuredTransferProbe[];
     candidates: TransferCandidate[];
   } | null;
-  /** Controllo del video (§4.10, dalla 0.35); `null` se non letto. */
+  /** Controllo del video (§4.10, dalla 0.36); `null` se non letto. */
   video: Measurement['video'];
   bytesRead: Measurement['bytesRead'];
 }

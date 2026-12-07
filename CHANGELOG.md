@@ -4,10 +4,9 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
-## [0.27.0] - 2026-12-07
+## [0.28.0] - 2026-12-07
 
 ### New
-- **Documentation in English and Italian**: `README.md` and `docs/en/` in English, `README.it.md` and `docs/it/` in Italian, with banner, badges and diagrams in both languages (#47).
 - **Video check** (#59): with `--video-check diagnose` (or `DYADRR_VIDEO_CHECK`), when the checkpoints contradict each other or have no match, Dyadrr reads the scene cuts of the two videos in 12 windows of one minute and says in the refusal whether the video is at a constant offset, changes, or has too few cuts. Off by default: it decodes the video, slow on machines with few CPUs.
 - **Offset from the video** (#59): with `--video-check merge`, a constant video and every matched checkpoint within ±200 ms of it, the pair is eligible with the offset of the video and the `VIDEO_OFFSET` warning; the merge needs the new choice `--video-offset accept`, which has no environment variable.
 - **Report**: `arguments.videoCheck`, `measurement.video`, `measurement.offset.source` (`audio` or `video`) and the `video` progress phase (#59).
@@ -15,6 +14,17 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 ### Upgrade notes
 - Calibration 6 adds the provisional values of the video check (`video…`); reports of calibration 5 stay valid for `dyadrr-pairs` (#59).
 - Without `--video-check` (the default) the analysis is unchanged (#59).
+
+## [0.27.0] - 2026-12-07
+
+### New
+- **Documentation in English and Italian**: `README.md` and `docs/en/` in English, `README.it.md` and `docs/it/` in Italian, with banner, badges and diagrams in both languages (#47).
+
+### Fixed
+- **Common material cut short by music**: a good pair could be refused with `LOW_COVERAGE` when the search for the end (or start) of the common material landed on continuous music or a steady background, where the film matches at the offset but the peak is not unique. That test now counts as neither a match nor a mismatch: Dyadrr tries again up to 60 s away, first towards the edge of the film, and the first clear answer moves the boundary; only if every try is still ambiguous does the boundary move as before (#60).
+
+### Upgrade notes
+- `dyadrr-pairs`: imported reports from before 0.27.0 whose common material does not reach an edge of the film (with searches beyond a boundary) are `stale` and must be measured again (#60).
 
 ## [0.26.1] - 2026-11-30
 

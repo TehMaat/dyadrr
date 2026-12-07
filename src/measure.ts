@@ -18,6 +18,7 @@ import {
   checkpointPeak,
   decide,
   isConfident,
+  similarAtS,
   transferResult,
   type AlternateMeasure,
   type AnchorMeasure,
@@ -127,6 +128,17 @@ export const EDGE_PRECISION_MS = 1000;
  * dozzina; il tetto garantisce che la ricerca finisca.
  */
 export const EDGE_MAX_TESTS = 50;
+
+/**
+ * Una prova dei confini con un picco a S somigliante ma poco netto non sposta
+ * il confine (§4.6, dalla 0.27.0, TehMaat/dyadrr#60): si riprova a questi passi
+ * dalla prova, prima verso il bordo del film e poi verso le ancore, fino a
+ * `EDGE_SIMILAR_STEPS` passi per parte, entro i 60 s delle finestre mute.
+ */
+export const EDGE_SIMILAR_STEP_MS = 20_000;
+
+/** Passi per parte delle prove ripetute dei confini (§4.6). */
+export const EDGE_SIMILAR_STEPS = 3;
 
 /** Ricerche al massimo prima del confine iniziale e oltre quello finale, per lato (§4.6). */
 export const EDGE_PROBES = 3;
@@ -634,9 +646,9 @@ export async function measurePair(
   // quello finale. Una finestra muta si sposta sul contenuto più vicino, ma
   // strettamente dentro l'intervallo, così ogni prova lo restringe; se intorno
   // è tutto muto, il tratto muto resta fuori dal materiale in comune.
-  type Verdict = { kind: 'match' | 'mismatch' | 'silent'; at: number };
+  type Verdict = { kind: 'match' | 'mismatch' | 'similar' | 'silent'; at: number };
   let edgeTests = 0;
-  const boundaryTest = async (side: 'start' | 'end', m: number, len: number, lo: number, hi: number): Promise<Verdict> => {
+  const testOnce = async (side: 'start' | 'end', m: number, len: number, lo: number, hi: number): Promise<Verdict> => {
     progress('edges', edgeTests++, null);
     const startOf = (at: number) => (side === 'start' ? at : at - len);
     let r = await localCheck(startOf(m), len);
@@ -650,7 +662,29 @@ export async function measurePair(
       r = await localCheck(q + S, len);
       at = side === 'start' ? r.needle.startMs : r.needle.startMs + len;
     }
-    return { kind: isConfident(r.local, cal) ? 'match' : 'mismatch', at };
+    const kind = isConfident(r.local, cal) ? 'match' : similarAtS(r.local, S, frameMs, cal) ? 'similar' : 'mismatch';
+    return { kind, at };
+  };
+  // Un picco a S somigliante ma poco netto (musica continua, un sottofondo) non
+  // dice dove finisce il film (dalla 0.27.0, TehMaat/dyadrr#60): con la metà per
+  // volta, contarlo come diverso a intervallo largo taglia via metà film. Si
+  // riprova poco più in là, prima verso il bordo; decide la prima prova con un
+  // picco sicuro o senza picco a S. Se sono tutte somiglianti, o mute, il
+  // confine si sposta come per un tratto diverso: la scelta prudente.
+  const boundaryTest = async (side: 'start' | 'end', m: number, len: number, lo: number, hi: number): Promise<Verdict> => {
+    const first = await testOnce(side, m, len, lo, hi);
+    if (first.kind !== 'similar') return first;
+    const outward = side === 'end' ? 1 : -1;
+    const margin = EDGE_PRECISION_MS / 2;
+    for (let k = 1; k <= EDGE_SIMILAR_STEPS; k++) {
+      for (const d of [outward * k * EDGE_SIMILAR_STEP_MS, -outward * k * EDGE_SIMILAR_STEP_MS]) {
+        const x = m + d;
+        if (x <= lo + margin || x >= hi - margin) continue;
+        const r = await testOnce(side, x, len, lo, hi);
+        if (r.kind === 'match' || r.kind === 'mismatch') return r;
+      }
+    }
+    return { kind: 'mismatch', at: first.at };
   };
 
   const lo0 = Math.max(refSpan.start, donorSpan.start + S);

@@ -3,7 +3,7 @@ import { DyadrrError } from './codes.js';
 // Scelte dell'utente (studio §10.1). Ogni scelta si fa con un'opzione da riga
 // di comando, che vince, o con una variabile d'ambiente che la preimposta;
 // altrimenti resta in sospeso e la fa l'utente al momento del merge.
-// `--video-offset` (§4.10, dalla 0.35) non ha variabile: è una conferma
+// `--video-offset` (§4.10, dalla 0.36) non ha variabile: è una conferma
 // dell'utente, mai una preimpostazione.
 
 export const CHOICES = {

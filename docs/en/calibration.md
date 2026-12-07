@@ -25,7 +25,7 @@ why **there is no option and no environment variable to change them**.
   from −40 to −25 dBFS and the new transfer tolerance between different
   formats, 40 ms. Only warnings change: for `dyadrr-pairs` a report of
   calibration 4 stays valid, with the difference ([Pairs](pairs.md#imported-reports)).
-- **Version 6 (Dyadrr 0.27.0, #59):** the values of the video check
+- **Version 6 (Dyadrr 0.28.0, #59):** the values of the video check
   (`video…`, study §4.10), all provisional. They count only with
   `--video-check` ([CLI](cli.md#video-check)): for `dyadrr-pairs` a report of
   calibration 5 stays valid.

@@ -33,7 +33,7 @@ mkvpropedit.
 | `NO_MATCH` | No anchor finds a similar enough match |
 | `AMBIGUOUS_MATCH` | Similar but not unique matches |
 | `OFFSET_TOO_LARGE` | Safe offset but beyond the maximum |
-| `CHECKPOINT_CONTRADICTION` | The offset changes mid-film by one frame or more, or the film continues at another offset beyond an edge far from the border. The report shows its shape. With `--video-check` (since 0.27.0) the message also says what the video does; with `merge` and a constant video the pair can pass ([CLI](cli.md#video-check)) |
+| `CHECKPOINT_CONTRADICTION` | The offset changes mid-film by one frame or more, or the film continues at another offset beyond an edge far from the border. The report shows its shape. With `--video-check` (since 0.28.0) the message also says what the video does; with `merge` and a constant video the pair can pass ([CLI](cli.md#video-check)) |
 | `CHECKPOINT_UNMATCHED` | A stretch with content finds no match anywhere. Since 0.19.0 a stretch with a similar but not sharp peak at S doesn't count: it is inconclusive. With `--video-check` the same holds as for `CHECKPOINT_CONTRADICTION` |
 | `DRIFT` | The offset grows over time |
 | `TOO_FEW_CHECKPOINTS` | Too few or badly spread consistent checkpoints |
@@ -94,7 +94,7 @@ They don't change the decision: they go into the report.
 | `MANY_INCONCLUSIVE` | More than 10% of inconclusive checkpoints: silence, or since 0.19.0 a similar but not sharp peak at S |
 | `SUBFRAME_JUMPS` | Anchors, checkpoints or probes beyond the edges more than the tolerance away from S but less than one frame of the reference: jumps of the audio tracks, which the video can't give. The value is the largest deviation from the final S: in those stretches the Italian is shifted by that much (since 0.18.0) |
 | `EDGE_CONTINUES_ELSEWHERE` | Beyond an edge of the material in common near the border of the film (at most 10 min of reference, [`longGapWithoutItalianMs`](calibration.md)) the film continues at another offset: different end credits, outros or logos. On that side the Italian is cut at the edge, without `--edge-mismatch`; the value is the stretch of the reference beyond the edge (since 0.20.0) |
-| `VIDEO_OFFSET` | The offset of the merge comes from the video (`--video-check merge`, [CLI](cli.md#video-check)): the measure tracks are out of sync with each other, and unmatched checkpoints were tolerated. The value is the largest deviation of the measure tracks from the video; the Italian keeps the sync it has on the donor's disc (since 0.27.0) |
+| `VIDEO_OFFSET` | The offset of the merge comes from the video (`--video-check merge`, [CLI](cli.md#video-check)): the measure tracks are out of sync with each other, and unmatched checkpoints were tolerated. The value is the largest deviation of the measure tracks from the video; the Italian keeps the sync it has on the donor's disc (since 0.28.0) |
 | `MKVMERGE_WARNING` | mkvmerge warnings (code 1), one per warning, of every pass |
 | `OUTPUT_TRANSFER_OFFSET` | In the final file the Italian is out of step with the measurement language of the reference beyond the per-point tolerance (between different formats beyond `transferCrossFormatToleranceMs`, since 0.21.0): S wrong by that much, or Italian already out of step in the donor. Check after the merge, with the value |
 | `INPUT_NOT_DELETED` | With `--inputs delete`, an input changed since it was read or that couldn't be deleted: it stays where it is. The final file is delivered ([CLI](cli.md#inputs-after-the-merge)) |
