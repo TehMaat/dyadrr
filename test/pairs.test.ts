@@ -507,7 +507,7 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
     differences: ANALYSIS_CHANGES.filter((c) => !c.stale(old)).map((c) => `${c.version}: ${c.what}`),
     stale: null,
   });
-  assert.equal(checkImport(old, moved, current).differences.length, 15);
+  assert.equal(checkImport(old, moved, current).differences.length, 16);
   // Dalla 0.29.0 un picco netto ma poco somigliante a S non lascia il punto senza corrispondenza (#32).
   const weak = ANALYSIS_CHANGES.find((c) => c.version === '0.29.0')!;
   assert.equal(weak.stale(old), false);

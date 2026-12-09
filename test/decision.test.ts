@@ -395,6 +395,24 @@ test('CHECKPOINT_CONTRADICTION: il film continua a un altro spostamento oltre il
   assert.equal(different.decision, 'eligible');
 });
 
+test('confini spostati dalle prove a S: il report li segna, la distribuzione resta sul materiale della ricerca (#27)', () => {
+  // La ricerca si è fermata 20 min dopo l'inizio; le prove a S hanno portato il confine a START.
+  const searched = { startMs: START + 1_200_000, endMs: END };
+  const pts = series(() => S, positions(30, searched.startMs, END));
+  const commonMaterial = { startMs: START, endMs: END, probes: [], searched, silentBeyond: { start: true, end: false } };
+  const r = decide(base({ checkpoints: pts, commonMaterial }), cal);
+  assert.equal(r.decision, 'eligible', JSON.stringify(r.reasons));
+  assert.deepEqual(r.commonMaterial?.extended, { start: true, end: false });
+  assert.deepEqual(r.commonMaterial?.silentBeyond, { start: true, end: false });
+  assert.equal(r.commonMaterial?.coverage, Math.round(((END - START) / DURATION) * 1e4) / 1e4);
+  // Sul materiale spostato, nel primo 10% non ci sarebbe un punto coerente.
+  const { searched: _, ...unsearched } = commonMaterial;
+  assert.deepEqual(reasons(decide(base({ checkpoints: pts, commonMaterial: unsearched }), cal)), ['TOO_FEW_CHECKPOINTS']);
+  // Un report senza i campi nuovi: niente spostato, niente muto.
+  const plain = decide(base(), cal);
+  assert.deepEqual([plain.commonMaterial?.extended, plain.commonMaterial?.silentBeyond], [{ start: false, end: false }, { start: false, end: false }]);
+});
+
 test('EDGE_CONTINUES_ELSEWHERE: un altro spostamento oltre il confine vicino al bordo, solo un avviso', () => {
   // Come Casa Volante: gli outro Disney e Pixar 30 s più avanti nel BD italiano, che ha
   // i crediti italiani prima degli outro, a 10 s dalla fine del film.

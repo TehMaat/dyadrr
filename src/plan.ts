@@ -56,6 +56,8 @@ export interface CommonMaterial {
   startMs: number;
   endMs: number;
   continuesElsewhere?: { start: boolean; end: boolean };
+  /** Lati con il riferimento muto oltre il confine (dalla 0.30.0): l'italiano si taglia al confine. */
+  silentBeyond?: { start: boolean; end: boolean };
 }
 
 export interface PlanInput {
@@ -295,7 +297,12 @@ function timeline(input: Omit<PlanInput, 'choices' | 'cutLevels'>): Timeline {
     S,
     film: { startMs: filmStart, endMs: round3(filmStart + reference.video.durationMs) },
     common: { startMs: input.commonMaterial.startMs, endMs: input.commonMaterial.endMs },
-    forced: input.commonMaterial.continuesElsewhere ?? { start: false, end: false },
+    // Dove il film continua altrove (decisione 10) o il riferimento è muto
+    // oltre il confine (dalla 0.30.0), l'italiano si taglia al confine.
+    forced: {
+      start: !!input.commonMaterial.continuesElsewhere?.start || !!input.commonMaterial.silentBeyond?.start,
+      end: !!input.commonMaterial.continuesElsewhere?.end || !!input.commonMaterial.silentBeyond?.end,
+    },
     italianAudio,
     main,
     extents,

@@ -144,6 +144,15 @@ export const EDGE_SIMILAR_STEPS = 3;
 /** Ricerche al massimo prima del confine iniziale e oltre quello finale, per lato (§4.6). */
 export const EDGE_PROBES = 3;
 
+/**
+ * Oltre un confine il riferimento è muto se ogni finestra di `EDGE_WINDOW_MS`,
+ * sul centrale e su L+R, sta sotto questo livello (§4.6, §5, dalla 0.30.0,
+ * TehMaat/dyadrr#27): lì l'originale non si sente, e l'italiano si taglia al
+ * confine senza chiedere. Molto sotto E_min: un tratto appena udibile resta
+ * una scelta dell'utente.
+ */
+export const SILENT_BEYOND_DBFS = -70;
+
 /** Punti del controllo di trasferimento (§4.7). */
 export const TRANSFER_PROBES = 5;
 
@@ -188,6 +197,23 @@ export interface MeasuredTransferProbe extends TransferProbe {
   mix: Mix;
 }
 
+/** Confini del materiale in comune (§4.6), sulla linea del tempo del riferimento. */
+export interface Boundaries {
+  startMs: number;
+  endMs: number;
+  /**
+   * Dove li ha messi la ricerca, prima delle prove oltre i confini, che li
+   * spostano fin dove il film è ancora a S (dalla 0.30.0). Assente se le prove
+   * non sono state fatte.
+   */
+  searched?: { startMs: number; endMs: number };
+  /**
+   * Lati in cui oltre il confine il riferimento è muto (sotto
+   * `SILENT_BEYOND_DBFS`, dalla 0.30.0): lì l'italiano si taglia al confine.
+   */
+  silentBeyond?: { start: boolean; end: boolean };
+}
+
 export interface Measurement {
   measureLanguage: string;
   /** Tutte le coppie provate, con la loro confidenza, finché una ha dato un picco sicuro. */
@@ -201,7 +227,7 @@ export interface Measurement {
   /** S dell'ancora accettata, intorno a cui si cercano confini e punti; `null` senza ancora sicura. */
   anchorOffsetMs: number | null;
   /** Confini del materiale in comune (§4.6), sulla linea del tempo del riferimento. */
-  boundaries: { startMs: number; endMs: number } | null;
+  boundaries: Boundaries | null;
   checkpoints: MeasuredCheckpoint[] | null;
   edgeProbes: EdgeProbe[] | null;
   /** Le tracce principali sull'ancora accettata (§4.2), se la coppia scelta è un'altra. */
@@ -576,10 +602,18 @@ export async function measurePair(
    * Il tratto [x, x + len] del riferimento cercato nel donatore vicino allo
    * spostamento `offset` (±1 s), con l'energia della finestra corrispondente
    * del donatore, sulle tracce date. Su una finestra muta non si correla: il
-   * non conclusivo si decide dall'energia. `null` se il tratto è fuori dalla
-   * traccia del riferimento.
+   * non conclusivo si decide dall'energia. Con `always` si correla comunque
+   * (i confini, dalla 0.30.0). `null` se il tratto è fuori dalla traccia del
+   * riferimento.
    */
-  const localCheckOn = async (refSig: TrackSignal, donorSig: TrackSignal, offset: number, x: number, len: number): Promise<Local | null> => {
+  const localCheckOn = async (
+    refSig: TrackSignal,
+    donorSig: TrackSignal,
+    offset: number,
+    x: number,
+    len: number,
+    always = false,
+  ): Promise<Local | null> => {
     const [refWindows, donorWindows] = await Promise.all([
       ref.read([refSig], x, x + len),
       donor.read([donorSig], x - offset - LOCAL_SEARCH_MS, x + len - offset + LOCAL_SEARCH_MS),
@@ -588,12 +622,12 @@ export async function measurePair(
     const needle = refWindows[0]!;
     const hay = donorWindows?.[0] ?? null;
     const e = energy(hay && slice(hay, needle.startMs - offset, needle.startMs - offset + durationOf(needle)));
-    return { needle, energyDbfs: e, local: e >= v.silenceDbfs ? search([needle], hay, cal)[0]! : null };
+    return { needle, energyDbfs: e, local: e >= v.silenceDbfs || always ? search([needle], hay, cal)[0]! : null };
   };
 
   /** `localCheckOn` sulla coppia di misura, vicino a S. */
-  const localCheck = async (x: number, len: number): Promise<Local> => {
-    const r = await localCheckOn(refSignal, signal, S, x, len);
+  const localCheck = async (x: number, len: number, always = false): Promise<Local> => {
+    const r = await localCheckOn(refSignal, signal, S, x, len, always);
     if (!r) throw new DyadrrError('INTERNAL', `window at ${x} ms is outside reference track ${pair.reference.id}`);
     return r;
   };
@@ -652,8 +686,12 @@ export async function measurePair(
   const testOnce = async (side: 'start' | 'end', m: number, len: number, lo: number, hi: number): Promise<Verdict> => {
     progress('edges', edgeTests++, null);
     const startOf = (at: number) => (side === 'start' ? at : at - len);
-    let r = await localCheck(startOf(m), len);
+    // Anche una finestra sotto E_min si misura: un picco sicuro a S dice che
+    // lì c'è lo stesso film, solo molto basso (una dissolvenza, dalla 0.30.0,
+    // TehMaat/dyadrr#27). Senza picco si va sul contenuto più vicino, come prima.
+    let r = await localCheck(startOf(m), len, true);
     let at = m;
+    if (r.energyDbfs < v.silenceDbfs && isConfident(r.local, cal)) return { kind: 'match', at };
     if (r.energyDbfs < v.silenceDbfs) {
       const margin = EDGE_PRECISION_MS / 2;
       const from = Math.max(lo + margin, m - CONTENT_SHIFT_MS);
@@ -712,7 +750,7 @@ export async function measurePair(
     endStep(await boundaryTest('end', (lo + hi) / 2, hi - lo > Lc ? Lc : EDGE_WINDOW_MS, lo, hi));
   }
   const endMs = Math.round(lo);
-  const boundaries = { startMs, endMs };
+  let boundaries: Boundaries = { startMs, endMs };
 
   // 3. Punti di conferma (§4.5), al centro di intervalli uguali del materiale
   // in comune. Una finestra muta si sposta sul contenuto, ma resta nel suo
@@ -839,6 +877,7 @@ export async function measurePair(
   // 4. Oltre i confini (§4.6): il riferimento prima del confine iniziale e dopo
   // quello finale, cercato nel donatore a qualsiasi spostamento.
   const edgeProbes: EdgeProbe[] = [];
+  const probeEnds: number[] = [];
   progress('edge-probes', 0, null);
   for (const side of ['start', 'end'] as const) {
     const outside = side === 'start' ? startMs - refSpan.start : refSpan.end - endMs;
@@ -851,16 +890,52 @@ export async function measurePair(
       const x = side === 'start' ? startMs - len - j * spacing : endMs + j * spacing;
       const windows = await ref.read([refSignal], x, x + len);
       if (!windows) continue;
-      edgeProbes.push({ side, positionMs: round3(windows[0]!.startMs), match: await wideSearch(windows[0]!) });
+      const w = windows[0]!;
+      edgeProbes.push({ side, positionMs: round3(w.startMs), match: await wideSearch(w) });
+      probeEnds.push(w.startMs + durationOf(w));
       progress('edge-probes', edgeProbes.length, null);
     }
   }
+
+  const { startMs: finalStart, endMs: finalEnd } = extendToProbes(
+    { startMs, endMs },
+    edgeProbes.map((probe, i) => ({ ...probe, endMs: probeEnds[i]! })),
+    S,
+    cal,
+  );
+
+  // Il riferimento muto oltre il confine (§5, dalla 0.30.0): ogni finestra
+  // breve sotto SILENT_BEYOND_DBFS, sul centrale e su L+R.
+  const silentSignals: TrackSignal[] = [
+    ...(hasCenter(pair.reference) ? [{ track: pair.reference, mix: 'center' as const }] : []),
+    { track: pair.reference, mix: 'leftRight' as const },
+  ];
+  const silentBetween = async (fromMs: number, toMs: number): Promise<boolean> => {
+    if (toMs - fromMs < 1) return false;
+    const windows = await ref.read(silentSignals, fromMs, toMs);
+    if (!windows) return false;
+    return windows.every((w) => {
+      for (let t = w.startMs; t < w.startMs + durationOf(w); t += EDGE_WINDOW_MS) {
+        if (energy(slice(w, t, t + EDGE_WINDOW_MS)) >= SILENT_BEYOND_DBFS) return false;
+      }
+      return true;
+    });
+  };
+  boundaries = {
+    startMs: finalStart,
+    endMs: finalEnd,
+    searched: { startMs, endMs },
+    silentBeyond: {
+      start: await silentBetween(refSpan.start, finalStart),
+      end: await silentBetween(finalEnd, refSpan.end),
+    },
+  };
 
   // 5. Controllo di trasferimento (§4.7): nel donatore, italiano contro lingua
   // di misura, al centro di intervalli uguali del materiale in comune.
   const italian = mainItalianTrack(donor.file.audio);
   if (italian === null) throw new DyadrrError('INTERNAL', 'the donor has no Italian audio track');
-  const transferAt = transferPositions(startMs, endMs, Lc).map((x) => x - S);
+  const transferAt = transferPositions(boundaries.startMs, boundaries.endMs, Lc).map((x) => x - S);
   progress('transfer', 0, transferAt.length);
   const candidates = transferCandidates(measureTracks(donor.file.audio, measureLanguage), italian, pair.donor.id);
   const perTrack = (await transferProbesIn(donor, candidates, italian, transferAt, cal))
@@ -995,6 +1070,30 @@ export async function measureTransfer(
   };
   const probes = await transferProbesIn(side, measureTrackIds.map(track), track(italianTrackId), positions, cal);
   return { probes, bytesRead: side.bytes };
+}
+
+/**
+ * Il film ancora a S oltre il confine (§4.6, dalla 0.30.0, TehMaat/dyadrr#27):
+ * le prove con un picco sicuro entro la tolleranza da S, una dopo l'altra a
+ * partire da quella accanto al confine (l'ordine in cui si fanno), spostano il
+ * confine fino alla fine della loro finestra. La prima prova che non lo è
+ * ferma lo spostamento: oltre, il film non è verificato.
+ */
+export function extendToProbes(
+  boundaries: { startMs: number; endMs: number },
+  probes: readonly (EdgeProbe & { endMs: number })[],
+  S: number,
+  cal: Calibration,
+): { startMs: number; endMs: number } {
+  let { startMs, endMs } = boundaries;
+  for (const side of ['start', 'end'] as const) {
+    for (const p of probes.filter((x) => x.side === side)) {
+      if (!isConfident(p.match, cal) || Math.abs(p.match!.offsetMs - S) > cal.values.toleranceMs) break;
+      if (side === 'start') startMs = Math.min(startMs, Math.round(p.positionMs));
+      else endMs = Math.max(endMs, Math.round(p.endMs));
+    }
+  }
+  return { startMs, endMs };
 }
 
 /** Le misure nella forma che la decisione si aspetta; quelle non fatte restano assenti. */

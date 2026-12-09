@@ -120,6 +120,10 @@ fa in uno di questi modi, in ordine di precedenza:
   cade già sul confine del materiale in comune, prima della fine del video.
 - Un'intro o una coda diversa, o un eccesso in coda, più corti di 1 s non
   contano: nessuna scelta. È la precisione con cui si trovano i confini.
+- `--edge-mismatch` non si chiede per un lato in cui il film oltre il confine
+  continua a un altro spostamento, né, dalla 0.30.0, per un lato in cui il
+  riferimento oltre il confine è muto (sotto −70 dBFS): lì l'italiano si
+  taglia sempre al confine.
 - `merge` con una scelta necessaria in sospeso:
   - se stdin e stderr sono un terminale e non c'è `--progress json`, la
     chiede su stderr, con l'effetto di ogni valore: prima `--video-offset`, poi
