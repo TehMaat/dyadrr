@@ -114,7 +114,15 @@ export interface DecisionInput {
   /** Rapporto di velocità trovato dalla diagnosi (§4.4, punto 5), se c'è. */
   speedRatio?: number | null;
   checkpoints?: readonly CheckpointMeasure[];
-  commonMaterial?: { startMs: number; endMs: number; probes: readonly EdgeProbe[] };
+  commonMaterial?: {
+    startMs: number;
+    endMs: number;
+    probes: readonly EdgeProbe[];
+    /** I confini della ricerca, prima che le prove a S li spostassero (dalla 0.30.0); assenti vale come uguali. */
+    searched?: { startMs: number; endMs: number };
+    /** Lati con il riferimento muto oltre il confine (dalla 0.30.0). */
+    silentBeyond?: { start: boolean; end: boolean };
+  };
   transfer?: readonly TransferProbe[];
   /**
    * La traccia del trasferimento ha lo stesso formato dell'italiano; tra
@@ -251,6 +259,16 @@ export interface DecisionReport {
      * si taglia sempre al confine.
      */
     continuesElsewhere: { start: boolean; end: boolean };
+    /**
+     * Lati in cui le prove oltre il confine lo hanno spostato fin dove il film
+     * è ancora a S (dalla 0.30.0, TehMaat/dyadrr#27).
+     */
+    extended: { start: boolean; end: boolean };
+    /**
+     * Lati in cui oltre il confine il riferimento è muto (dalla 0.30.0): lì
+     * l'italiano si taglia al confine, senza la scelta `--edge-mismatch`.
+     */
+    silentBeyond: { start: boolean; end: boolean };
     /** Tratto verificato: dal primo all'ultimo punto coerente. */
     verifiedStartMs: number | null;
     verifiedEndMs: number | null;
@@ -820,12 +838,15 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   // continuare a un altro spostamento.
   if (!input.commonMaterial) throw missing('common material');
   const { startMs, endMs, probes } = input.commonMaterial;
+  const searched = input.commonMaterial.searched ?? { startMs, endMs };
   const validWindows = video?.windows.filter((w) => w.offsetMs !== null) ?? [];
   const length = endMs - startMs;
   report.commonMaterial = {
     startMs,
     endMs,
     continuesElsewhere: { start: false, end: false },
+    extended: { start: startMs < searched.startMs, end: endMs > searched.endMs },
+    silentBeyond: input.commonMaterial.silentBeyond ?? { start: false, end: false },
     verifiedStartMs: videoS !== null ? Math.min(...validWindows.map((w) => w.positionMs)) : confirming[0]?.positionMs ?? null,
     verifiedEndMs: videoS !== null ? Math.max(...validWindows.map((w) => w.positionMs + w.durationMs)) : confirming[confirming.length - 1]?.positionMs ?? null,
     coverage: round4(length / rv.durationMs),
@@ -906,12 +927,14 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   if (maxGap > v.maxCheckpointGapMs) {
     problems.push(`a gap of ${round1(maxGap / 60_000)} min between consistent checkpoints (maximum ${round1(v.maxCheckpointGapMs / 60_000)})`);
   }
-  const edge = length * v.edgeFraction;
+  // Sul materiale della ricerca: i punti si distribuiscono lì, prima che le
+  // prove oltre i confini lo allarghino (dalla 0.30.0).
+  const edge = (searched.endMs - searched.startMs) * v.edgeFraction;
   const pct = Math.round(v.edgeFraction * 100);
-  if (!confirming.some((p) => p.positionMs <= startMs + edge)) {
+  if (!confirming.some((p) => p.positionMs <= searched.startMs + edge)) {
     problems.push(`no consistent checkpoint in the first ${pct}% of the common material`);
   }
-  if (!confirming.some((p) => p.positionMs >= endMs - edge)) {
+  if (!confirming.some((p) => p.positionMs >= searched.endMs - edge)) {
     problems.push(`no consistent checkpoint in the last ${pct}% of the common material`);
   }
   if (videoS === null && problems.length > 0) {

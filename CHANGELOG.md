@@ -4,6 +4,18 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-09
+
+### Fixed
+- **A quiet intro taken for a different one**: the search for the common material skipped every window below the silence threshold (−50 dBFS), so a slow fade-in that is the same film moved the start boundary where the sound gets louder, and `--edge-mismatch` was asked for an intro that isn't different. A quiet window with a confident peak at the offset now counts as common material (#27).
+- **Common material stopped short of the end credits**: when the searches beyond a boundary find the film still at the offset, one after the other from the boundary, the boundary moves up to them (#27).
+
+### New
+- **No choice where the reference is silent**: if beyond a boundary the reference is below −70 dBFS (center and L+R), the Italian is cut at the boundary without asking `--edge-mismatch`, as with `drop`: nothing audible is lost. The report marks it in `commonMaterial.silentBeyond`, and the moved boundaries in `commonMaterial.extended` (#27).
+
+### Upgrade notes
+- `dyadrr-pairs`: imported reports from before 0.30.0 whose common material does not reach an edge of the film are `stale` and must be measured again (#27).
+
 ## [0.29.0] - 2026-12-09
 
 ### Fixed

@@ -149,6 +149,12 @@ export const ANALYSIS_CHANGES: readonly AnalysisChange[] = [
     what: 'a unique peak at the offset, below nccMin but at least weakPeakNccMin, makes a checkpoint inconclusive, not unmatched',
     stale: (r) => r.measurement?.checkpoints?.some((c) => c.outcome === 'unmatched') ?? false,
   },
+  {
+    version: '0.30.0',
+    what: 'boundaries as far as the film is at the offset: a quiet window with a confident peak is common material, probes at the offset move the boundary; Italian cut without a choice where the reference is silent beyond it',
+    // Come per la 0.27.0: cambia ogni report con un confine non all'estremo.
+    stale: (r) => (r.measurement?.edgeProbes?.length ?? 0) > 0,
+  },
 ];
 
 /**

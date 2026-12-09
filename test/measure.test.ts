@@ -12,7 +12,9 @@ import {
   CONTENT_STEP_MS,
   candidatePairs,
   decisionMeasures,
+  extendToProbes,
   isLossless,
+  SILENT_BEYOND_DBFS,
   mainTrack,
   pickContent,
   sameFormat,
@@ -87,6 +89,12 @@ const plain: Variant = (i, o) => [`[${i}]anull[${o}]`];
 const silence: Variant = (i, o) => [`[${i}]volume=enable='between(t,60,90)':volume=0[${o}]`];
 /** 8 s di silenzio all'inizio e alla fine. */
 const quietEdges: Variant = (i, o) => [`[${i}]volume=enable='lt(t,8)+gt(t,${SECONDS - 8})':volume=0[${o}]`];
+/**
+ * Come Cometa di Latta (#27): 4 s di silenzio digitale, poi fino a 30 s lo
+ * stesso film a −60 dB, sotto E_min e sotto `SILENT_BEYOND_DBFS`, fino a 14 s.
+ * Non oltre: nel primo 10% del materiale in comune serve un punto coerente (§9.3).
+ */
+const fade: Variant = (i, o) => [`[${i}]volume=enable='lt(t,4)':volume=0,volume=enable='gte(t,4)*lt(t,14)':volume=0.001[${o}]`];
 /** Un'intro diversa di 8 s al posto dei primi 5 s del film: S = −3 s, materiale in comune da 5 s. */
 const intro: Variant = (i, o) => [
   ...surround(OTHER, `${o}logo`, 8),
@@ -189,6 +197,8 @@ before(async () => {
     film('donor-silence', 'donor-video.mkv', donorTracks(silence)),
     film('donor-intro', 'donor-video.mkv', donorTracks(intro)),
     film('ref-quiet', 'ref-video.mkv', [{ seeds: ENGLISH, variant: quietEdges, language: 'eng' }]),
+    film('ref-fade', 'ref-video.mkv', [{ seeds: ENGLISH, variant: fade, language: 'eng' }]),
+    film('donor-fade', 'donor-video.mkv', donorTracks(fade)),
     film('donor-quiet', 'donor-video.mkv', donorTracks(quietEdges)),
     film('donor-replaced', 'donor-video.mkv', donorTracks(replaced)),
     film('donor-drift', 'donor-video.mkv', donorTracks(speed(32010))),
@@ -401,6 +411,40 @@ test('silenzio all\'inizio e alla fine: i confini si fermano vicino al contenuto
   assert.ok(endMs >= 111_900 && endMs <= 116_000, String(endMs));
   // Prima e dopo i confini c'è solo silenzio: nessuna corrispondenza altrove.
   assert.ok(a.measurement!.edgeProbes!.every((x) => x.match === null || x.match.ncc < 0.5));
+});
+
+test('dissolvenza sotto E_min all\'inizio: il confine scende fin dove il film corrisponde, e oltre il riferimento è muto (#27)', async () => {
+  // Prima della 0.30.0 il confine cadeva a 14 s, dove l'audio supera E_min, e
+  // si chiedeva --edge-mismatch per un'intro uguale.
+  const a = await analyze('ref-fade', 'donor-fade');
+  assert.equal(a.report.decision, 'eligible', JSON.stringify(a.report.reasons));
+  const { startMs, silentBeyond } = a.measurement!.boundaries!;
+  // Il film comincia a 4 s; una finestra breve a cavallo (2 s) può anticiparlo.
+  assert.ok(startMs >= 2000 - 500 && startMs <= 6000, String(startMs));
+  assert.deepEqual(silentBeyond, { start: true, end: false });
+  assert.deepEqual(a.report.commonMaterial!.silentBeyond, { start: true, end: false });
+  // Oltre il confine il riferimento è muto: l'italiano parte dal confine, senza chiedere.
+  const plan = a.plan!;
+  assert.deepEqual(plan.pending, []);
+  assert.equal(plan.italian.startMs, startMs);
+  assert.ok(!plan.warnings.some((w) => w.code === 'INTRO_MISMATCH'));
+});
+
+test('prove oltre i confini a S: spostano il confine una dopo l\'altra, fino alla prima che non è a S (#27)', () => {
+  const S = -975;
+  const probe = (side: 'start' | 'end', positionMs: number, endMs: number, offsetMs: number | null, ncc = 0.9, ratio = 10) =>
+    ({ side, positionMs, endMs, match: offsetMs === null ? null : { offsetMs, ncc, ratio } });
+  const b = { startMs: 48_750, endMs: 8_696_564 };
+  // Come Cometa di Latta: le due prove prima del confine iniziale sono a S, l'ultima è muta.
+  assert.deepEqual(extendToProbes(b, [probe('start', 38_750, 48_750, -973.2), probe('start', 19_375, 29_375, -973.7), probe('start', 0, 10_000, null)], S, cal),
+    { startMs: 19_375, endMs: 8_696_564 });
+  // La fine: fino alla fine della finestra.
+  assert.deepEqual(extendToProbes(b, [probe('end', 8_696_564, 8_706_564, -980)], S, cal), { startMs: 48_750, endMs: 8_706_564 });
+  // Una prova senza picco sicuro, a un altro spostamento o oltre la tolleranza ferma lo spostamento.
+  for (const stop of [probe('start', 38_750, 48_750, -975, 0.4), probe('start', 38_750, 48_750, -975 + 4000), probe('start', 38_750, 48_750, -975 + 11)]) {
+    assert.deepEqual(extendToProbes(b, [stop, probe('start', 19_375, 29_375, -975)], S, cal), b);
+  }
+  assert.ok(SILENT_BEYOND_DBFS < cal.values.silenceDbfs);
 });
 
 test('musica continua dove cade la ricerca del confine: un picco a S poco netto non taglia il materiale in comune (#60)', async () => {
