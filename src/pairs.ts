@@ -144,6 +144,11 @@ export const ANALYSIS_CHANGES: readonly AnalysisChange[] = [
     what: 'video offset from scene cuts with --video-check (off by default): a diagnosis, or the offset of the merge after a confirmation',
     stale: () => false,
   },
+  {
+    version: '0.29.0',
+    what: 'a unique peak at the offset, below nccMin but at least weakPeakNccMin, makes a checkpoint inconclusive, not unmatched',
+    stale: (r) => r.measurement?.checkpoints?.some((c) => c.outcome === 'unmatched') ?? false,
+  },
 ];
 
 /**
@@ -187,6 +192,11 @@ export const CALIBRATION_CHANGES: readonly CalibrationChange[] = [
     version: 6,
     what: 'values of the video check (videoSceneThreshold, videoWindowMs, videoWindowCount, videoMinCuts, videoMinWindows, videoMaxGapMs, videoAudioBandMs)',
     stale: () => false,
+  },
+  {
+    version: 7,
+    what: 'weakPeakNccMin 0.2: minimum similarity of a unique peak at the offset that makes a checkpoint inconclusive',
+    stale: (r) => r.measurement?.checkpoints?.some((c) => c.outcome === 'unmatched') ?? false,
   },
 ];
 

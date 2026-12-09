@@ -4,6 +4,15 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-09
+
+### Fixed
+- **Same film refused for a different mix**: a good pair could be refused with `CHECKPOINT_UNMATCHED` when, in a stretch, the two discs mix the measure language differently: the peak is unique and right at the offset, but with little similarity. Such a checkpoint is now inconclusive, as long as the peak is within the tolerance of the offset, sharp (ratio at least `peakRatioMin`) and its similarity at least the new `weakPeakNccMin` (0.2, provisional); it doesn't confirm the offset and counts for `MANY_INCONCLUSIVE`. It applies after the second try on the other track pairs (#32).
+
+### Upgrade notes
+- Calibration 7 adds `weakPeakNccMin` (#32).
+- `dyadrr-pairs`: imported reports with an unmatched checkpoint are `stale` and must be measured again (#32).
+
 ## [0.28.0] - 2026-12-07
 
 ### New

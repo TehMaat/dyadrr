@@ -1,11 +1,12 @@
 {
-  "version": 6,
+  "version": 7,
   "values": {
     "toleranceMs": 10,
     "maxOffsetMs": 180000,
     "searchMarginMs": 60000,
     "nccMin": 0.5,
     "peakRatioMin": 1.5,
+    "weakPeakNccMin": 0.2,
     "exclusionZoneMs": 25,
     "measureMixDiffersBand": 0.1,
     "anchorWindowMs": 30000,
@@ -34,5 +35,5 @@
     "videoMaxGapMs": 1800000,
     "videoAudioBandMs": 200
   },
-  "provisional": ["nccMin", "peakRatioMin", "measureMixDiffersBand", "checkpointWindowMs", "silenceDbfs", "integrityToleranceMs", "longGapWithoutItalianMs", "transferCrossFormatToleranceMs", "abruptStartDbfs", "forcedSubsFraction", "videoSceneThreshold", "videoWindowMs", "videoWindowCount", "videoMinCuts", "videoMinWindows", "videoMaxGapMs", "videoAudioBandMs"]
+  "provisional": ["nccMin", "peakRatioMin", "weakPeakNccMin", "measureMixDiffersBand", "checkpointWindowMs", "silenceDbfs", "integrityToleranceMs", "longGapWithoutItalianMs", "transferCrossFormatToleranceMs", "abruptStartDbfs", "forcedSubsFraction", "videoSceneThreshold", "videoWindowMs", "videoWindowCount", "videoMinCuts", "videoMinWindows", "videoMaxGapMs", "videoAudioBandMs"]
 }

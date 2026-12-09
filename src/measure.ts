@@ -18,6 +18,7 @@ import {
   checkpointPeak,
   decide,
   isConfident,
+  needsSecondTry,
   similarAtS,
   transferResult,
   type AlternateMeasure,
@@ -738,7 +739,7 @@ export async function measurePair(
     };
     // Senza corrispondenza sulla coppia di misura: lo stesso tratto sulle altre
     // coppie, ognuna al suo spostamento sull'ancora, fino alla prima con un picco sicuro.
-    if (checkpointPeak(point, S, frameMs, cal) === 'unmatched') {
+    if (needsSecondTry(point, S, frameMs, cal)) {
       for (const { p, a } of alternatePairs) {
         const s = await localCheckOn({ track: p.reference, mix: p.mix }, { track: p.donor, mix: p.mix }, a.offsetMs, r.needle.startMs, Lc);
         point.alternates.push({ ...pairIds(p), anchorOffsetMs: a.offsetMs, match: s?.local ?? null });

@@ -507,7 +507,11 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
     differences: ANALYSIS_CHANGES.filter((c) => !c.stale(old)).map((c) => `${c.version}: ${c.what}`),
     stale: null,
   });
-  assert.equal(checkImport(old, moved, current).differences.length, 14);
+  assert.equal(checkImport(old, moved, current).differences.length, 15);
+  // Dalla 0.29.0 un picco netto ma poco somigliante a S non lascia il punto senza corrispondenza (#32).
+  const weak = ANALYSIS_CHANGES.find((c) => c.version === '0.29.0')!;
+  assert.equal(weak.stale(old), false);
+  assert.equal(weak.stale(variant((r) => (r.measurement!.checkpoints![3]!.outcome = 'unmatched'))), true);
   // Dalla 0.21.2 un ingresso che finisce dopo la durata dichiarata non è troncato
   const overshoot = variant((r) => {
     r.dyadrr = '0.21.1';

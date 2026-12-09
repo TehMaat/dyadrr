@@ -34,7 +34,7 @@ mkvpropedit.
 | `AMBIGUOUS_MATCH` | Similar but not unique matches |
 | `OFFSET_TOO_LARGE` | Safe offset but beyond the maximum |
 | `CHECKPOINT_CONTRADICTION` | The offset changes mid-film by one frame or more, or the film continues at another offset beyond an edge far from the border. The report shows its shape. With `--video-check` (since 0.28.0) the message also says what the video does; with `merge` and a constant video the pair can pass ([CLI](cli.md#video-check)) |
-| `CHECKPOINT_UNMATCHED` | A stretch with content finds no match anywhere. Since 0.19.0 a stretch with a similar but not sharp peak at S doesn't count: it is inconclusive. With `--video-check` the same holds as for `CHECKPOINT_CONTRADICTION` |
+| `CHECKPOINT_UNMATCHED` | A stretch with content finds no match anywhere. Since 0.19.0 a stretch with a similar but not sharp peak at S doesn't count: it is inconclusive. Since 0.29.0 neither does one with a sharp peak within the tolerance of S but little similarity, at least `weakPeakNccMin` (a different mix of the same film). With `--video-check` the same holds as for `CHECKPOINT_CONTRADICTION` |
 | `DRIFT` | The offset grows over time |
 | `TOO_FEW_CHECKPOINTS` | Too few or badly spread consistent checkpoints |
 | `LOW_COVERAGE` | The material in common covers too little of the film |
@@ -91,7 +91,7 @@ They don't change the decision: they go into the report.
 | `LONG_GAP_WITHOUT_ITALIAN` | At the start or the end of the film the Italian is missing for more than 10 minutes ([`longGapWithoutItalianMs`](calibration.md)) |
 | `TAIL_EXCESS_KEPT` | Italian beyond the end of the reference video left (`--tail keep`) |
 | `ABRUPT_START` | Initial cut with the Italian above −25 dBFS (−40 up to calibration 4) in the 250 ms after the cut ([`abruptStartDbfs`](calibration.md)) |
-| `MANY_INCONCLUSIVE` | More than 10% of inconclusive checkpoints: silence, or since 0.19.0 a similar but not sharp peak at S |
+| `MANY_INCONCLUSIVE` | More than 10% of inconclusive checkpoints: silence, or since 0.19.0 a similar but not sharp peak at S, or since 0.29.0 a sharp but not similar one |
 | `SUBFRAME_JUMPS` | Anchors, checkpoints or probes beyond the edges more than the tolerance away from S but less than one frame of the reference: jumps of the audio tracks, which the video can't give. The value is the largest deviation from the final S: in those stretches the Italian is shifted by that much (since 0.18.0) |
 | `EDGE_CONTINUES_ELSEWHERE` | Beyond an edge of the material in common near the border of the film (at most 10 min of reference, [`longGapWithoutItalianMs`](calibration.md)) the film continues at another offset: different end credits, outros or logos. On that side the Italian is cut at the edge, without `--edge-mismatch`; the value is the stretch of the reference beyond the edge (since 0.20.0) |
 | `VIDEO_OFFSET` | The offset of the merge comes from the video (`--video-check merge`, [CLI](cli.md#video-check)): the measure tracks are out of sync with each other, and unmatched checkpoints were tolerated. The value is the largest deviation of the measure tracks from the video; the Italian keeps the sync it has on the donor's disc (since 0.28.0) |

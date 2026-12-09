@@ -290,13 +290,37 @@ export function similarAtS(local: Match | null | undefined, S: number, frameMs: 
 }
 
 /**
+ * Un picco della ricerca vicina netto ma poco somigliante proprio a S (dalla
+ * 0.29.0, TehMaat/dyadrr#32): rapporto almeno θ_rapporto, NCC sotto θ_ncc ma
+ * almeno θ_debole, entro la tolleranza da S. Il picco unico a S dice che lì
+ * c'è lo stesso film, con il mix della lingua di misura fatto diversamente:
+ * il punto non conferma S e non lo smentisce, è non conclusivo.
+ */
+export function weakAtS(local: Match | null | undefined, S: number, cal: Calibration): boolean {
+  const v = cal.values;
+  return !!local && local.ncc < v.nccMin && local.ncc >= v.weakPeakNccMin && local.ratio >= v.peakRatioMin
+    && Math.abs(local.offsetMs - S) <= v.toleranceMs;
+}
+
+/**
+ * Un punto con contenuto senza picco sicuro, né vicino né ampio, e senza un
+ * picco poco netto a S: si riprova sulle altre coppie (§4.5, punto 3). Prima
+ * della regola del picco poco somigliante, che vale solo dopo la seconda prova.
+ */
+export function needsSecondTry(c: CheckpointMeasure, S: number, frameMs: number, cal: Calibration): boolean {
+  return c.energyDbfs >= cal.values.silenceDbfs && !isConfident(c.local, cal) && !isConfident(c.wide, cal)
+    && !similarAtS(c.local, S, frameMs, cal);
+}
+
+/**
  * Il picco che decide un punto di conferma (§4.5, punto 3; §9.6), o perché
  * non ce n'è uno: muto o picco poco netto a S (`inconclusive`), nessun picco
  * sicuro neanche sulle altre coppie (`unmatched`). Prima la coppia di misura
  * (ricerca vicina, poi ampia); poi la prima coppia della seconda prova con un
  * picco sicuro, riportato sulla scala della coppia di misura:
- * S + (picco − spostamento della coppia sull'ancora). La usano la decisione e
- * la misura, che ne ha bisogno per sapere quando fermarsi.
+ * S + (picco − spostamento della coppia sull'ancora). Senza neanche quello,
+ * un picco netto ma poco somigliante a S lascia il punto non conclusivo. La
+ * usano la decisione e la misura, che ne ha bisogno per sapere quando fermarsi.
  */
 export function checkpointPeak(
   c: CheckpointMeasure,
@@ -311,7 +335,7 @@ export function checkpointPeak(
   // Nessun picco sicuro: con un picco somigliante proprio a S il punto è non conclusivo.
   if (similarAtS(c.local, S, frameMs, cal)) return 'inconclusive';
   const alternate = c.alternates?.find((a) => isConfident(a.match, cal));
-  if (!alternate) return 'unmatched';
+  if (!alternate) return weakAtS(c.local, S, cal) ? 'inconclusive' : 'unmatched';
   const { offsetMs, ncc, ratio } = alternate.match!;
   return { match: { offsetMs: S + (offsetMs - alternate.anchorOffsetMs), ncc, ratio }, alternate };
 }
