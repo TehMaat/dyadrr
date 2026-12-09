@@ -29,6 +29,10 @@ questo **non esiste un'opzione né una variabile d'ambiente per cambiarle**.
   (`video…`, studio §4.10), tutti provvisori. Contano solo con
   `--video-check` ([CLI](cli.md#controllo-del-video)): per `dyadrr-pairs` un
   report della taratura 5 resta valido.
+- **Versione 7 (Dyadrr 0.29.0, #32):** `weakPeakNccMin`, la somiglianza minima
+  di un picco netto proprio a S che rende il punto non conclusivo invece che
+  senza corrispondenza (studio §4.5), provvisorio a 0,2. Per `dyadrr-pairs` un
+  report della taratura 6 con un punto senza corrispondenza è superato.
 
 ## Parametri
 
@@ -42,6 +46,7 @@ taratura e ai limiti del codice.
 | Margine dell'intervallo di ricerca, ±(S_max + margine) (ms) | `searchMarginMs` | `60000` | `1000` – `120000` | no | §4.4 |
 | θ_ncc: somiglianza minima del picco | `nccMin` | `0.5` | `0.2` – `0.99` | sì | §4.4 |
 | θ_rapporto: unicità minima del picco | `peakRatioMin` | `1.5` | `1.05` – `10` | sì | §4.4 |
+| θ_debole: somiglianza minima di un picco netto a S per un punto non conclusivo, mai sopra θ_ncc | `weakPeakNccMin` | `0.2` | `0.05` – `0.5` | sì | §4.5, §9.6 |
 | Zona di esclusione intorno al picco, per lato (ms) | `exclusionZoneMs` | `25` | `5` – `250` | no | §4.4 |
 | Fascia di `MEASURE_MIX_DIFFERS` sopra θ_ncc | `measureMixDiffersBand` | `0.1` | `0` – `0.5` | sì | §4.4 |
 | Lunghezza delle ancore (ms) | `anchorWindowMs` | `30000` | `10000` – `120000` | no | §4.4 |

@@ -165,6 +165,7 @@ makes an earlier report outdated:
 | 0.24.0 | A point without a match is tried again on the other track pairs, each at its offset on the anchor | it has an unmatched point |
 | 0.27.0 | A boundary test with a similar but not unique peak at S is tried again nearby, instead of moving the boundary | it has searches beyond the boundaries (`edgeProbes`): a boundary is not at the edge |
 | 0.28.0 | Video offset from scene cuts with `--video-check` (off unless given): a diagnosis, or the offset of the merge after a confirmation | never: without `--video-check` the analysis doesn't change |
+| 0.29.0 | A unique peak right at S, with the similarity below θ_ncc but at least `weakPeakNccMin`, makes the point inconclusive, not unmatched | it has an unmatched point |
 
 The same goes for the calibration (`CALIBRATION_CHANGES` in `src/pairs.ts`,
 since 0.21.0): a version that changes only warnings doesn't make the reports of
@@ -175,6 +176,7 @@ listed, or before 4, makes them outdated.
 |---|---|---|
 | 5 | `ABRUPT_START` at −25 dBFS instead of −40; transfer tolerance between different formats 40 ms | never: only warnings change |
 | 6 | Values of the video check (`video…`, [Calibration](calibration.md)) | never: they count only with `--video-check` |
+| 7 | `weakPeakNccMin` 0.2: minimum similarity of a unique peak at S for an inconclusive point | it has an unmatched point |
 
 An older but valid imported report enters with its differences from today
 (`imported.differences`). If the versions of the pairs aren't all the same, the

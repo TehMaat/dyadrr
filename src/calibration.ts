@@ -26,6 +26,12 @@ export const CALIBRATION_LIMITS = {
   nccMin: { min: 0.2, max: 0.99 },
   /** θ_rapporto: unicità minima del picco (§4.4). */
   peakRatioMin: { min: 1.05, max: 10 },
+  /**
+   * θ_debole: somiglianza minima di un picco netto proprio a S perché un
+   * punto senza picco sicuro sia non conclusivo (§4.5, punto 3, dalla 0.29.0).
+   * Mai sopra θ_ncc.
+   */
+  weakPeakNccMin: { min: 0.05, max: 0.5 },
   /** Zona di esclusione intorno al picco per l'unicità, in ms per lato (§4.4). */
   exclusionZoneMs: { min: 5, max: 250 },
   /** Ampiezza della fascia sopra θ_ncc in cui scatta `MEASURE_MIX_DIFFERS`. */
@@ -147,6 +153,10 @@ export function parseCalibration(raw: unknown): Calibration {
     throw bad(
       `minConsistentCheckpoints = ${parsed.minConsistentCheckpoints} is above maxCheckpointCount = ${parsed.maxCheckpointCount}: no pair could pass`,
     );
+  }
+
+  if (parsed.weakPeakNccMin > parsed.nccMin) {
+    throw bad(`weakPeakNccMin = ${parsed.weakPeakNccMin} is above nccMin = ${parsed.nccMin}`);
   }
 
   if (parsed.videoMinWindows > parsed.videoWindowCount) {

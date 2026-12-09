@@ -34,7 +34,7 @@ mkvpropedit.
 | `AMBIGUOUS_MATCH` | Corrispondenze somiglianti ma non uniche |
 | `OFFSET_TOO_LARGE` | Spostamento sicuro ma oltre il massimo |
 | `CHECKPOINT_CONTRADICTION` | Lo spostamento cambia a metà film di un fotogramma o più, o il film continua a un altro spostamento oltre un confine lontano dal bordo. Il report ne mostra la forma. Con `--video-check` (dalla 0.28.0) il messaggio dice anche che cosa fa il video; con `merge` e il video costante la coppia può passare ([CLI](cli.md#controllo-del-video)) |
-| `CHECKPOINT_UNMATCHED` | Un tratto con contenuto non trova corrispondenza da nessuna parte. Dalla 0.19.0 non conta un tratto con un picco a S somigliante ma poco netto: è non conclusivo. Con `--video-check` vale lo stesso di `CHECKPOINT_CONTRADICTION` |
+| `CHECKPOINT_UNMATCHED` | Un tratto con contenuto non trova corrispondenza da nessuna parte. Dalla 0.19.0 non conta un tratto con un picco a S somigliante ma poco netto: è non conclusivo. Dalla 0.29.0 nemmeno uno con un picco netto entro la tolleranza da S ma poco somigliante, almeno `weakPeakNccMin` (un mix diverso dello stesso film). Con `--video-check` vale lo stesso di `CHECKPOINT_CONTRADICTION` |
 | `DRIFT` | Lo spostamento cresce nel tempo |
 | `TOO_FEW_CHECKPOINTS` | Punti coerenti troppo pochi o mal distribuiti |
 | `LOW_COVERAGE` | Il materiale in comune copre troppo poco del film |
@@ -91,7 +91,7 @@ Non cambiano la decisione: finiscono nel report.
 | `LONG_GAP_WITHOUT_ITALIAN` | All'inizio o alla fine del film manca l'italiano per più di 10 minuti ([`longGapWithoutItalianMs`](calibration.md)) |
 | `TAIL_EXCESS_KEPT` | Italiano oltre la fine del video di riferimento lasciato (`--tail keep`) |
 | `ABRUPT_START` | Taglio iniziale con l'italiano sopra −25 dBFS (−40 fino alla taratura 4) nei 250 ms dopo il taglio ([`abruptStartDbfs`](calibration.md)) |
-| `MANY_INCONCLUSIVE` | Più del 10% di punti non conclusivi: silenzio, o dalla 0.19.0 un picco a S somigliante ma poco netto |
+| `MANY_INCONCLUSIVE` | Più del 10% di punti non conclusivi: silenzio, o dalla 0.19.0 un picco a S somigliante ma poco netto, o dalla 0.29.0 netto ma poco somigliante |
 | `SUBFRAME_JUMPS` | Ancore, punti di conferma o prove oltre i confini a più della tolleranza da S ma a meno di un fotogramma del riferimento: salti delle tracce audio, che il video non può dare. Il valore è lo scarto più grande dallo S definitivo: in quei tratti l'italiano è spostato di tanto (dalla 0.18.0) |
 | `EDGE_CONTINUES_ELSEWHERE` | Oltre un confine del materiale in comune vicino al bordo del film (al più 10 min di riferimento, [`longGapWithoutItalianMs`](calibration.md)) il film continua a un altro spostamento: titoli di coda, outro o loghi diversi. Su quel lato l'italiano si taglia sul confine, senza `--edge-mismatch`; il valore è il tratto del riferimento oltre il confine (dalla 0.20.0) |
 | `VIDEO_OFFSET` | Lo spostamento del merge viene dal video (`--video-check merge`, [CLI](cli.md#controllo-del-video)): le tracce di misura non vanno a tempo tra loro, e i punti senza corrispondenza si sono tollerati. Il valore è lo scarto più grande delle tracce di misura dal video; l'italiano mantiene il sincrono che ha sul disco del donatore (dalla 0.28.0) |

@@ -6,6 +6,7 @@ import {
   checkStructure,
   checkpointPeak,
   decide,
+  needsSecondTry,
   type AlternateMeasure,
   type AnchorMeasure,
   type CheckpointMeasure,
@@ -443,9 +444,9 @@ test('punti: un picco a S somigliante ma non unico è non conclusivo, non senza 
     series(() => S).map((p, j) => (j === i ? { ...p, local, wide } : p));
   const up = decide(base({ checkpoints: at(10, match(S + 11, 1, 1.3)) }), cal);
   assert.equal(up.checkpoints[10]!.outcome, 'inconclusive');
-  // Lontano da S, o poco somigliante (Acchiappaspettri, NCC 0,42), resta senza corrispondenza.
+  // Lontano da S, o poco somigliante e poco netto (Acchiappaspettri, NCC 0,42 e rapporto 0,92), resta senza corrispondenza.
   assert.deepEqual(reasons(decide(base({ checkpoints: at(10, match(S + 50, 1, 1.3)) }), cal)), ['CHECKPOINT_UNMATCHED']);
-  assert.deepEqual(reasons(decide(base({ checkpoints: at(10, match(S, 0.42, 3)) }), cal)), ['CHECKPOINT_UNMATCHED']);
+  assert.deepEqual(reasons(decide(base({ checkpoints: at(10, match(S - 2, 0.42, 0.92)) }), cal)), ['CHECKPOINT_UNMATCHED']);
   // Un picco sicuro altrove nella ricerca ampia resta una contraddizione.
   assert.deepEqual(reasons(decide(base({ checkpoints: at(10, match(S, 1, 1.2), match(S + 9000)) }), cal)), ['CHECKPOINT_CONTRADICTION']);
   // Non confermano S: se sono troppi, manca la distribuzione dei punti.
@@ -485,6 +486,44 @@ test('punti: la seconda prova su un\'altra coppia di tracce conferma, contraddic
   quiet[10] = { ...quiet[10]!, energyDbfs: -70 };
   assert.equal(decide(base({ checkpoints: quiet }), cal).checkpoints[10]!.outcome, 'inconclusive');
   assert.equal(checkpointPeak({ ...at([])[10]!, local: match(S, 1, 1.2) }, S, 1000 / 24, cal), 'inconclusive');
+});
+
+test('punti: un picco netto proprio a S ma poco somigliante è non conclusivo, dopo la seconda prova (#32)', () => {
+  // Come Cometa di Latta: picchi a 0,4 e 0,9 ms da S, rapporto 5,3 e 8,1, NCC
+  // 0,30; in quei tratti il mix inglese dei due dischi è fatto diversamente.
+  const pts = series(() => S).map((p, j) =>
+    j === 8 ? { ...p, local: match(S + 0.4, 0.3038, 5.28), wide: match(S + 0.1, 0.3039, 4.65) }
+    : j === 16 ? { ...p, local: match(S + 0.9, 0.2969, 8.12), wide: match(S + 0.9, 0.2969, 4.81) }
+    : p);
+  const r = decide(base({ checkpoints: pts }), cal);
+  assert.equal(r.decision, 'eligible', JSON.stringify(r.reasons));
+  assert.deepEqual([r.checkpoints[8]!.outcome, r.checkpoints[16]!.outcome], ['inconclusive', 'inconclusive']);
+  assert.equal(result(r, 'unmatched'), 'pass');
+
+  const at = (local: Match, wide: Match | null = null, alternates: AlternateMeasure[] = []) =>
+    series(() => S).map((p, j) => (j === 10 ? { ...p, local, wide, alternates } : p));
+  const outcome = (pts: CheckpointMeasure[]) => decide(base({ checkpoints: pts }), cal).checkpoints[10]!.outcome;
+  // Esattamente sul minimo, sul rapporto e sulla tolleranza: non conclusivo.
+  assert.equal(outcome(at(match(S + 10, cal.values.weakPeakNccMin, cal.values.peakRatioMin))), 'inconclusive');
+  // Sotto il minimo, oltre la tolleranza (anche se sotto il fotogramma) o poco netto: senza corrispondenza.
+  assert.equal(outcome(at(match(S, 0.19, 5))), 'unmatched');
+  assert.equal(outcome(at(match(S + 11, 0.3, 5))), 'unmatched');
+  assert.equal(outcome(at(match(S, 0.3, 1.4))), 'unmatched');
+  // Un picco sicuro altrove nella ricerca ampia resta una contraddizione.
+  assert.deepEqual(reasons(decide(base({ checkpoints: at(match(S, 0.3, 5), match(S + 9000)) }), cal)), ['CHECKPOINT_CONTRADICTION']);
+
+  // La seconda prova viene prima: il punto si riprova sulle altre coppie, e un picco sicuro lì decide.
+  const weak = at(match(S, 0.3, 5))[10]!;
+  assert.equal(needsSecondTry(weak, S, 1000 / FPS, cal), true);
+  const stereo = { referenceTrackId: 3, donorTrackId: 4, mix: 'leftRight' as const, anchorOffsetMs: S + 29 };
+  const confirmed = decide(base({ checkpoints: at(match(S, 0.3, 5), null, [{ ...stereo, match: match(S + 29 + 3, 1, 30) }]) }), cal);
+  assert.deepEqual([confirmed.checkpoints[10]!.outcome, confirmed.checkpoints[10]!.alternatePair?.mix], ['consistent', 'leftRight']);
+  // Senza un picco sicuro neanche lì, decide il picco della coppia di misura.
+  assert.equal(outcome(at(match(S, 0.3, 5), null, [{ ...stereo, match: match(S + 29, 0.2, 1.1) }])), 'inconclusive');
+  // Muto, sicuro o poco netto a S: la seconda prova non serve.
+  assert.equal(needsSecondTry({ ...weak, energyDbfs: -70 }, S, 1000 / FPS, cal), false);
+  assert.equal(needsSecondTry({ ...weak, local: match(S) }, S, 1000 / FPS, cal), false);
+  assert.equal(needsSecondTry({ ...weak, local: match(S, 1, 1.2) }, S, 1000 / FPS, cal), false);
 });
 
 test('punti: il non conclusivo si decide dall\'energia; la ricerca ampia può dare contraddizione', () => {

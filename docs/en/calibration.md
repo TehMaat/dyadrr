@@ -29,6 +29,10 @@ why **there is no option and no environment variable to change them**.
   (`video…`, study §4.10), all provisional. They count only with
   `--video-check` ([CLI](cli.md#video-check)): for `dyadrr-pairs` a report of
   calibration 5 stays valid.
+- **Version 7 (Dyadrr 0.29.0, #32):** `weakPeakNccMin`, the minimum similarity
+  of a unique peak right at S that makes the point inconclusive instead of
+  unmatched (study §4.5), provisional at 0.2. For `dyadrr-pairs` a report of
+  calibration 6 with an unmatched point is outdated.
 
 ## Parameters
 
@@ -42,6 +46,7 @@ file and the limits in the code.
 | Search range margin, ±(S_max + margin) (ms) | `searchMarginMs` | `60000` | `1000` – `120000` | no | §4.4 |
 | θ_ncc: minimum similarity of the peak | `nccMin` | `0.5` | `0.2` – `0.99` | yes | §4.4 |
 | θ_ratio: minimum uniqueness of the peak | `peakRatioMin` | `1.5` | `1.05` – `10` | yes | §4.4 |
+| θ_weak: minimum similarity of a unique peak at S for an inconclusive point, never above θ_ncc | `weakPeakNccMin` | `0.2` | `0.05` – `0.5` | yes | §4.5, §9.6 |
 | Exclusion zone around the peak, per side (ms) | `exclusionZoneMs` | `25` | `5` – `250` | no | §4.4 |
 | `MEASURE_MIX_DIFFERS` band above θ_ncc | `measureMixDiffersBand` | `0.1` | `0` – `0.5` | yes | §4.4 |
 | Length of the anchors (ms) | `anchorWindowMs` | `30000` | `10000` – `120000` | no | §4.4 |
