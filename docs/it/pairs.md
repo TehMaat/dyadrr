@@ -169,6 +169,7 @@ report di prima:
 | 0.27.0 | Una prova dei confini con un picco a S somigliante ma poco netto si riprova poco più in là, invece di spostare il confine | ha ricerche oltre i confini (`edgeProbes`): un confine non è all'estremo |
 | 0.28.0 | Spostamento del video dai tagli di scena con `--video-check` (spento se non indicato): una diagnosi, o lo spostamento del merge dopo una conferma | mai: senza `--video-check` l'analisi non cambia |
 | 0.29.0 | Un picco netto proprio a S, con la somiglianza sotto θ_ncc ma almeno `weakPeakNccMin`, rende il punto non conclusivo, non senza corrispondenza | ha un punto senza corrispondenza |
+| 0.30.0 | Confini fin dove il film è a S: una finestra sotto E_min con un picco sicuro è in comune, le ricerche a S oltre il confine lo spostano; oltre un confine con il riferimento muto l'italiano si taglia senza chiedere | ha ricerche oltre i confini (`edgeProbes`): un confine non è all'estremo |
 
 Lo stesso vale per la taratura (`CALIBRATION_CHANGES` in `src/pairs.ts`, dalla
 0.21.0): una versione che cambia solo avvisi non rende superati i report della

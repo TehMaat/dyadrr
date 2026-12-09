@@ -274,6 +274,29 @@ test('decisione 10: dove il film continua altrove oltre il confine, l\'italiano 
   assert.equal(start.italian.startMs, 20_000);
 });
 
+test('riferimento muto oltre il confine: l\'italiano si taglia al confine senza chiedere (#27)', () => {
+  // Come Cometa di Latta: i primi 15 s del riferimento non si sentono.
+  const silent = planMerge(input({
+    donor: donor([italian(2, 0, FILM)]),
+    offsetMs: 0,
+    commonMaterial: { startMs: 15_000, endMs: FILM, silentBeyond: { start: true, end: false } },
+    cutLevels: levels(15_000, -80),
+  }), cal);
+  assert.deepEqual(silent.pending, []);
+  assert.equal(silent.start.cutMs, 15_000);
+  assert.equal(silent.italian.startMs, 15_000);
+  assert.deepEqual(warnings(silent), []);
+
+  // Senza: un'intro diversa, la scelta si chiede come prima.
+  const asked = planMerge(input({
+    donor: donor([italian(2, 0, FILM)]),
+    offsetMs: 0,
+    commonMaterial: { startMs: 15_000, endMs: FILM, silentBeyond: { start: false, end: false } },
+    cutLevels: levels(15_000, -80),
+  }), cal);
+  assert.deepEqual(asked.pending, ['edgeMismatch']);
+});
+
 test('TAIL_EXCESS_KEPT: il donatore ha più coda, l\'eccesso si lascia o si toglie con --tail', () => {
   const base = input({ donor: donor([italian(2, 0, FILM + 60_000)]), offsetMs: 0 });
   const pending = planMerge(base, cal);

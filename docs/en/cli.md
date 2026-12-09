@@ -123,6 +123,10 @@ made in one of these ways, in order of precedence:
   the video.
 - A different intro or ending, or an excess at the end, shorter than 1 s don't
   count: no choice. It is the precision the edges are found with.
+- `--edge-mismatch` isn't asked for a side where the film continues at another
+  offset beyond the boundary, nor, since 0.30.0, for a side where the reference
+  is silent beyond the boundary (below −70 dBFS): there the Italian is always
+  cut at the boundary.
 - `merge` with a needed choice pending:
   - if stdin and stderr are a terminal and there is no `--progress json`, it
     asks on stderr, with the effect of each value: first `--video-offset`, then
