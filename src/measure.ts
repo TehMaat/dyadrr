@@ -37,6 +37,7 @@ import { planPair, type Plan } from './plan.js';
 import { DEFAULT_TOOLS, type ToolPaths } from './tools.js';
 import {
   VIDEO_SEARCH_MS,
+  extendWithVideo,
   matchCuts,
   readSceneCuts,
   videoResult,
@@ -844,6 +845,25 @@ export async function measurePair(
   }
   checkpoints.sort((a, b) => a.positionMs - b.positionMs);
 
+  /**
+   * Una finestra del video lunga `videoWindowMs` dall'istante `x` del
+   * riferimento, con i tagli del donatore cercati vicino allo spostamento
+   * `expected` (±1 s, §4.10).
+   */
+  const readVideoWindow = async (x: number, expected: number): Promise<VideoWindow> => {
+    const len = v.videoWindowMs;
+    const read = { tools, signal: options.signal };
+    const from = Math.max(0, x - expected - VIDEO_SEARCH_MS);
+    const [r, d] = await Promise.all([
+      readSceneCuts(ref.file, { startMs: x, durationMs: len }, v.videoSceneThreshold, read),
+      readSceneCuts(donor.file, { startMs: from, durationMs: x + len - expected + VIDEO_SEARCH_MS - from }, v.videoSceneThreshold, read),
+    ]);
+    ref.bytes += r.bytesRead ?? 0;
+    donor.bytes += d.bytesRead ?? 0;
+    const m = matchCuts(r.cuts, d.cuts, expected, frameMs);
+    return { positionMs: x, durationMs: len, referenceCuts: r.cuts.length, donorCuts: d.cuts.length, ...m };
+  };
+
   const blocked = checkpoints.some((c) => outcome(c) === 'contradictory' || outcome(c) === 'unmatched');
   const videoCheck = options.videoCheck ?? 'off';
   if (blocked && videoCheck === 'off') return result({ anchorOffsetMs: S, boundaries, checkpoints });
@@ -852,20 +872,10 @@ export async function measurePair(
   let video: VideoMeasure | null = null;
   if (blocked && videoCheck !== 'off') {
     const positions = videoWindowPositions(startMs, endMs, cal);
-    const read = { tools, signal: options.signal };
     const windows: VideoWindow[] = [];
     progress('video', 0, positions.length);
     for (const x of positions) {
-      const len = v.videoWindowMs;
-      const from = Math.max(0, x - S - VIDEO_SEARCH_MS);
-      const [r, d] = await Promise.all([
-        readSceneCuts(ref.file, { startMs: x, durationMs: len }, v.videoSceneThreshold, read),
-        readSceneCuts(donor.file, { startMs: from, durationMs: x + len - S + VIDEO_SEARCH_MS - from }, v.videoSceneThreshold, read),
-      ]);
-      ref.bytes += r.bytesRead ?? 0;
-      donor.bytes += d.bytesRead ?? 0;
-      const m = matchCuts(r.cuts, d.cuts, S, frameMs);
-      windows.push({ positionMs: x, durationMs: len, referenceCuts: r.cuts.length, donorCuts: d.cuts.length, ...m });
+      windows.push(await readVideoWindow(x, S));
       progress('video', windows.length, positions.length);
     }
     video = videoResult(videoCheck, windows, boundaries, ref.file.video.fps, cal);
@@ -897,12 +907,47 @@ export async function measurePair(
     }
   }
 
-  const { startMs: finalStart, endMs: finalEnd } = extendToProbes(
+  // Con `merge` e il video costante (qui `video` c'è solo così), le prove
+  // dell'audio si confrontano con lo spostamento del video e la sua fascia
+  // (§9.6), e dove l'audio non basta il confine si cerca con il video (§4.6,
+  // dalla 0.39, TehMaat/dyadrr#67).
+  const videoS = video?.result === 'constant' ? video.offsetMs : null;
+  const extended = extendToProbes(
     { startMs, endMs },
     edgeProbes.map((probe, i) => ({ ...probe, endMs: probeEnds[i]! })),
-    S,
+    videoS ?? S,
     cal,
+    videoS === null ? v.toleranceMs : v.videoAudioBandMs,
   );
+  let { startMs: finalStart, endMs: finalEnd } = extended;
+  if (video && videoS !== null) {
+    // Fin dove ci sono i due video e le tracce della coppia, come per la
+    // ricerca dei confini con l'audio.
+    const limits = {
+      start: Math.max(lo0, 0, videoS),
+      end: Math.min(hi0, ref.file.video.durationMs, donor.file.video.durationMs + videoS),
+    };
+    const len = v.videoWindowMs;
+    for (const side of ['start', 'end'] as const) {
+      const r = await extendWithVideo(
+        side,
+        side === 'start' ? finalStart : finalEnd,
+        limits[side],
+        len,
+        async (x) => {
+          const w = await readVideoWindow(x, videoS);
+          progress('edge-probes', edgeProbes.length + video.edges.length + 1, null);
+          return w;
+        },
+        videoS,
+        frameMs,
+        cal,
+      );
+      video.edges.push(...r.windows);
+      if (side === 'start') finalStart = Math.min(finalStart, r.boundaryMs);
+      else finalEnd = Math.max(finalEnd, r.boundaryMs);
+    }
+  }
 
   // Il riferimento muto oltre il confine (§5, dalla 0.30.0): ogni finestra
   // breve sotto SILENT_BEYOND_DBFS, sul centrale e su L+R.
@@ -1084,11 +1129,12 @@ export function extendToProbes(
   probes: readonly (EdgeProbe & { endMs: number })[],
   S: number,
   cal: Calibration,
+  withinMs = cal.values.toleranceMs,
 ): { startMs: number; endMs: number } {
   let { startMs, endMs } = boundaries;
   for (const side of ['start', 'end'] as const) {
     for (const p of probes.filter((x) => x.side === side)) {
-      if (!isConfident(p.match, cal) || Math.abs(p.match!.offsetMs - S) > cal.values.toleranceMs) break;
+      if (!isConfident(p.match, cal) || Math.abs(p.match!.offsetMs - S) > withinMs) break;
       if (side === 'start') startMs = Math.min(startMs, Math.round(p.positionMs));
       else endMs = Math.max(endMs, Math.round(p.endMs));
     }

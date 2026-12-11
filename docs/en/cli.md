@@ -218,6 +218,16 @@ Dyadrr reads the scene cuts of the two files and measures it (study §4.10).
   `VIDEO_OFFSET`. The merge always asks for the confirmation
   `--video-offset accept` ([Choices](#choices)): the Italian keeps, against
   the pictures, the sync it has on the donor's disc.
+- **Boundaries with `merge`** (since 0.31.0): with a constant video, the
+  searches beyond the boundaries of the material in common move them when they
+  are within ±200 ms of the video offset, and where the audio is not enough
+  (for example a remix that no longer matches in the last part of the film)
+  the boundaries are searched with the video: windows beyond the boundary,
+  halving the stretch each time, are in common when their cuts are at the
+  offset of the video. A window with few cuts (end credits, black) is tried
+  again a little further and then stops the boundary there; a window at
+  another offset counts as the film continuing elsewhere. The windows are in
+  `measurement.video.edges`. It costs a few more video windows per side.
 
 ## Confirmed analysis (`--expect`)
 

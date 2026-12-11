@@ -215,6 +215,16 @@ legge i tagli di scena dei due file e lo misura (studio §4.10).
   merge chiede sempre la conferma `--video-offset accept` ([Scelte](#scelte)):
   l'italiano mantiene rispetto alle immagini il sincrono che ha sul disco
   del donatore.
+- **Confini con `merge`** (dalla 0.31.0): con il video costante, le ricerche
+  oltre i confini del materiale in comune li spostano se sono entro ±200 ms
+  dallo spostamento del video, e dove l'audio non basta (per esempio un remix
+  che nell'ultima parte del film non corrisponde più) i confini si cercano con
+  il video: finestre oltre il confine, a metà per volta, sono in comune se i
+  loro tagli sono allo spostamento del video. Una finestra con pochi tagli
+  (titoli di coda, nero) si riprova poco più in là, poi ferma il confine lì;
+  una finestra a un altro spostamento vale come il film che continua altrove.
+  Le finestre sono in `measurement.video.edges`. Costa qualche finestra di
+  video in più per lato.
 
 ## Analisi confermata (`--expect`)
 

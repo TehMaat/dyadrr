@@ -81,7 +81,10 @@ del video in 12 finestre di un minuto: lenta su una macchina con poche CPU
 ([CLI](cli.md#controllo-del-video)).
 
 **`LOW_COVERAGE`.** Il materiale in comune copre troppo poco del film: per
-esempio una versione estesa contro quella cinematografica.
+esempio una versione estesa contro quella cinematografica. Se invece il film è
+lo stesso e a non corrispondere è l'audio della fine (un remix diverso), con
+`--video-check merge` e il video costante Dyadrr cerca il confine anche con i
+tagli di scena (dalla 0.31.0, [CLI](cli.md#controllo-del-video)).
 
 ## Gli errori
 

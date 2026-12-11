@@ -840,6 +840,9 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   const { startMs, endMs, probes } = input.commonMaterial;
   const searched = input.commonMaterial.searched ?? { startMs, endMs };
   const validWindows = video?.windows.filter((w) => w.offsetMs !== null) ?? [];
+  // Il tratto verificato con il video comprende le finestre in comune oltre i
+  // confini (§4.6, dalla 0.39).
+  const verifiedWindows = [...validWindows, ...(videoS !== null ? video!.edges.filter((w) => w.verdict === 'common') : [])];
   const length = endMs - startMs;
   report.commonMaterial = {
     startMs,
@@ -847,15 +850,22 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
     continuesElsewhere: { start: false, end: false },
     extended: { start: startMs < searched.startMs, end: endMs > searched.endMs },
     silentBeyond: input.commonMaterial.silentBeyond ?? { start: false, end: false },
-    verifiedStartMs: videoS !== null ? Math.min(...validWindows.map((w) => w.positionMs)) : confirming[0]?.positionMs ?? null,
-    verifiedEndMs: videoS !== null ? Math.max(...validWindows.map((w) => w.positionMs + w.durationMs)) : confirming[confirming.length - 1]?.positionMs ?? null,
+    verifiedStartMs: videoS !== null ? Math.min(...verifiedWindows.map((w) => w.positionMs)) : confirming[0]?.positionMs ?? null,
+    verifiedEndMs: videoS !== null ? Math.max(...verifiedWindows.map((w) => w.positionMs + w.durationMs)) : confirming[confirming.length - 1]?.positionMs ?? null,
     coverage: round4(length / rv.durationMs),
   };
   const S = videoS ?? report.offset?.medianMs ?? anchorS;
   const confidentProbes = probes.filter((p) => isConfident(p.match, cal));
   // Con S dal video le tracce di misura se ne scostano: un altro spostamento è oltre la fascia (§9.6).
   const elsewhere = (offsetMs: number) => (videoS !== null ? Math.abs(offsetMs - S) > band : gap(offsetMs - S, frameMs) === 'beyond');
-  const beyond = confidentProbes.filter((p) => elsewhere(p.match!.offsetMs));
+  // Le prove dell'audio a un altro spostamento e, con S dal video, le finestre
+  // del video valide a un altro spostamento oltre i confini (§4.6, dalla 0.39).
+  const beyond: { side: 'start' | 'end'; positionMs: number; offsetMs: number; what: string }[] = [
+    ...confidentProbes.filter((p) => elsewhere(p.match!.offsetMs))
+      .map((p) => ({ side: p.side, positionMs: p.positionMs, offsetMs: p.match!.offsetMs, what: 'the film' })),
+    ...(videoS !== null ? video!.edges : []).filter((w) => w.verdict === 'elsewhere')
+      .map((w) => ({ side: w.side, positionMs: w.positionMs, offsetMs: w.offsetMs!, what: 'the video' })),
+  ];
   // Quanto film del riferimento resta oltre il confine, per lato. Vicino al
   // bordo (titoli di coda, outro, loghi) un altro spostamento non rifiuta: lì
   // l'italiano si taglia al confine (dalla 0.20, decisione 10).
@@ -863,7 +873,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   const near = (side: 'start' | 'end') => outside[side] <= v.longGapWithoutItalianMs;
   const far = beyond.filter((p) => !near(p.side));
   if (beyond.length > 0) {
-    const edgePoints = [...matched, ...beyond.map((p) => ({ x: p.positionMs, y: p.match!.offsetMs }))];
+    const edgePoints = [...matched, ...beyond.map((p) => ({ x: p.positionMs, y: p.offsetMs }))];
     report.contradiction = contradictionShape(edgePoints, tol, rv.fps);
   }
   if (far.length > 0) {
@@ -871,7 +881,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
     return fail(
       'edges',
       'CHECKPOINT_CONTRADICTION',
-      `the film continues at another offset (${round1(p.match!.offsetMs)} ms) ${p.side === 'start' ? 'before the start' : 'after the end'} of the common material, ${round1(outside[p.side] / 60_000)} min from the ${p.side} of the film`,
+      `${p.what} continues at another offset (${round1(p.offsetMs)} ms) ${p.side === 'start' ? 'before the start' : 'after the end'} of the common material, ${round1(outside[p.side] / 60_000)} min from the ${p.side} of the film`,
       { measured: far.length, threshold: 0 },
     );
   }
@@ -881,7 +891,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
     report.commonMaterial.continuesElsewhere[side] = true;
     warn(
       'EDGE_CONTINUES_ELSEWHERE',
-      `the film continues at another offset (${round1(p.match!.offsetMs)} ms) ${side === 'start' ? 'before the start' : 'after the end'} of the common material, in the ${round1(outside[side] / 1000)} s ${side === 'start' ? 'before it' : 'after it'}: the Italian audio is cut at the boundary there`,
+      `${p.what} continues at another offset (${round1(p.offsetMs)} ms) ${side === 'start' ? 'before the start' : 'after the end'} of the common material, in the ${round1(outside[side] / 1000)} s ${side === 'start' ? 'before it' : 'after it'}: the Italian audio is cut at the boundary there`,
       round1(outside[side]),
     );
   }

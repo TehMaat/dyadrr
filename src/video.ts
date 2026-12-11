@@ -29,6 +29,16 @@ export const VIDEO_SEARCH_MS = 1000;
 /** Un taglio della finestra del donatore si legge da così prima (il seek cade su un fotogramma chiave). */
 export const VIDEO_PREROLL_MS = 2000;
 
+/**
+ * Oltre un confine (§4.6, dalla 0.39): una finestra con pochi tagli si riprova
+ * a tanti passi lunghi una finestra, prima verso il bordo del film e poi
+ * verso il confine, fino a `VIDEO_EDGE_STEPS` passi per parte.
+ */
+export const VIDEO_EDGE_STEPS = 2;
+
+/** Finestre al massimo della ricerca del video oltre un confine, per lato (§4.6). */
+export const VIDEO_EDGE_MAX_TESTS = 30;
+
 /** Una finestra del video, per il report (§11.3). */
 export interface VideoWindow {
   /** Inizio e durata della finestra nel riferimento. */
@@ -45,6 +55,16 @@ export interface VideoWindow {
 
 export type VideoResult = 'constant' | 'changes' | 'insufficient';
 
+/**
+ * Una finestra del video oltre un confine del materiale in comune (§4.6,
+ * dalla 0.39): `common` se è valida allo spostamento del video, `elsewhere` se
+ * è valida a un altro spostamento, `insufficient` se ha pochi tagli.
+ */
+export interface VideoEdgeWindow extends VideoWindow {
+  side: 'start' | 'end';
+  verdict: 'common' | 'elsewhere' | 'insufficient';
+}
+
 /** Il controllo del video, per la decisione e il report (`measurement.video`). */
 export interface VideoMeasure {
   mode: Exclude<VideoCheckMode, 'off'>;
@@ -56,6 +76,11 @@ export interface VideoMeasure {
   /** Mediana delle finestre valide, al decimo di ms; `null` senza finestre valide. */
   medianMs: number | null;
   windows: VideoWindow[];
+  /**
+   * Le finestre oltre i confini del materiale in comune, con `merge` e il
+   * video costante (§4.6, dalla 0.39): vuoto se non si sono lette.
+   */
+  edges: VideoEdgeWindow[];
 }
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
@@ -192,7 +217,7 @@ export function videoResult(
   const list = windows.map((w) => ({ ...w, offsetMs: w.matched >= v.videoMinCuts ? w.offsetMs : null }));
   const valid = list.filter((w) => w.offsetMs !== null).sort((a, b) => a.positionMs - b.positionMs);
   const medianMs = valid.length > 0 ? round1(median(valid.map((w) => w.offsetMs!))) : null;
-  const base = { mode, windows: list, medianMs, offsetMs: null, frames: null };
+  const base = { mode, windows: list, medianMs, offsetMs: null, frames: null, edges: [] };
   if (valid.length >= 2 && valid.some((w) => Math.abs(w.offsetMs! - medianMs!) >= frameMs / 2)) {
     return { ...base, result: 'changes' };
   }
@@ -211,4 +236,69 @@ export function videoChange(video: VideoMeasure, fps: number): { fromMs: number;
   const first = valid[0];
   const other = valid.find((w) => Math.abs(w.offsetMs! - first!.offsetMs!) >= 500 / fps);
   return first && other ? { fromMs: first.offsetMs!, toMs: other.offsetMs!, atMs: other.positionMs } : null;
+}
+
+/** L'esito di una finestra oltre un confine (§4.6, dalla 0.39), rispetto allo spostamento del video `S`. */
+export function edgeVerdict(w: VideoWindow, S: number, frameMs: number, cal: Calibration): VideoEdgeWindow['verdict'] {
+  if (w.offsetMs === null || w.matched < cal.values.videoMinCuts) return 'insufficient';
+  return Math.abs(w.offsetMs - S) < frameMs / 2 ? 'common' : 'elsewhere';
+}
+
+/**
+ * Il materiale in comune oltre un confine, dal video (§4.6, dalla 0.39): con
+ * `merge` e il video costante, dove l'audio non basta. Tra il confine
+ * (`boundaryMs`) e il bordo (`limitMs`) si cerca a metà per volta, come con
+ * l'audio, con finestre lunghe `len` lette da `read`: prima quella al bordo.
+ * Una finestra `common` dice che il film è in comune fino alla sua fine (o dal
+ * suo inizio, per il confine iniziale); una `elsewhere` o, dopo le riprove,
+ * una `insufficient` ferma lo spostamento lì: la scelta prudente. Il confine
+ * nuovo è preciso a una finestra.
+ */
+export async function extendWithVideo(
+  side: 'start' | 'end',
+  boundaryMs: number,
+  limitMs: number,
+  len: number,
+  read: (x: number) => Promise<VideoWindow>,
+  S: number,
+  frameMs: number,
+  cal: Calibration,
+): Promise<{ boundaryMs: number; windows: VideoEdgeWindow[] }> {
+  const windows: VideoEdgeWindow[] = [];
+  // Il tratto non ancora deciso è [lo, hi]: dal lato del confine in comune.
+  let lo = side === 'end' ? boundaryMs : limitMs;
+  let hi = side === 'end' ? limitMs : boundaryMs;
+  const outward = side === 'end' ? 1 : -1;
+  const test = async (x: number) => {
+    const w = await read(x);
+    const tested: VideoEdgeWindow = { ...w, side, verdict: edgeVerdict(w, S, frameMs, cal) };
+    windows.push(tested);
+    return tested.verdict;
+  };
+  // Pochi tagli (titoli, nero, un dialogo lungo) non dicono niente: si riprova
+  // poco più in là, prima verso il bordo; decide la prima finestra valida.
+  const decide = async (x: number): Promise<{ verdict: VideoEdgeWindow['verdict']; x: number }> => {
+    const first = await test(x);
+    if (first !== 'insufficient') return { verdict: first, x };
+    for (let k = 1; k <= VIDEO_EDGE_STEPS; k++) {
+      for (const d of [outward * k * len, -outward * k * len]) {
+        const y = x + d;
+        if (y < lo || y > hi - len) continue;
+        const verdict = await test(y);
+        if (verdict !== 'insufficient') return { verdict, x: y };
+      }
+    }
+    return { verdict: 'insufficient', x };
+  };
+  let x = side === 'end' ? hi - len : lo;
+  for (let n = 0; hi - lo >= len && n < VIDEO_EDGE_MAX_TESTS; n++) {
+    const r = await decide(x);
+    if (side === 'end') {
+      if (r.verdict === 'common') lo = r.x + len;
+      else hi = r.x;
+    } else if (r.verdict === 'common') hi = r.x;
+    else lo = r.x + len;
+    x = Math.max(lo, Math.min(hi - len, (lo + hi) / 2 - len / 2));
+  }
+  return { boundaryMs: Math.round(side === 'end' ? lo : hi), windows };
 }

@@ -696,6 +696,33 @@ test('VIDEO_OFFSET: con --video-check merge e il video costante, S viene dal vid
   assert.equal(result(probes, 'edges'), 'pass');
 });
 
+test('confini con il video (#67): le finestre in comune contano per il tratto verificato, una a un altro spostamento è «continua altrove»', () => {
+  const edge = (side: 'start' | 'end', positionMs: number, offsetMs: number, verdict: 'common' | 'elsewhere') =>
+    ({ side, positionMs, durationMs: 60_000, referenceCuts: 18, donorCuts: 18, matched: 18, offsetMs, verdict });
+  const withEdges = (edges: ReturnType<typeof edge>[]) => ({ ...videoOf('merge'), edges });
+  const input = (video: VideoMeasure, endMs = END) => base({
+    anchors: reelAnchors,
+    checkpoints: series(reels),
+    video,
+    commonMaterial: { startMs: START, endMs, probes: [], searched: { startMs: START, endMs: END - 600_000 } },
+  });
+  // Il video ha spostato il confine finale: il tratto verificato arriva alla finestra in comune.
+  const common = decide(input(withEdges([edge('end', END - 60_000, VS, 'common')])), cal);
+  assert.equal(common.decision, 'eligible', JSON.stringify(common.reasons));
+  assert.equal(common.commonMaterial!.verifiedEndMs, END);
+  assert.deepEqual(common.commonMaterial!.extended, { start: false, end: true });
+
+  // Una finestra valida a un altro spostamento lontano dal bordo: il film continua altrove.
+  const far = decide(input(withEdges([edge('end', END - 1_500_000, VS + 2000, 'elsewhere')]), END - 2_000_000), { ...cal, values: { ...cal.values, minCoverage: 0.5 } });
+  assert.deepEqual(reasons(far), ['CHECKPOINT_CONTRADICTION']);
+  assert.match(far.reasons[0]!.message, /^the video continues at another offset/);
+  // Vicino al bordo: solo un avviso, e l'italiano si taglia al confine.
+  const near = decide(input(withEdges([edge('end', END - 60_000, VS + 2000, 'elsewhere')]), END - 120_000), cal);
+  assert.equal(near.decision, 'eligible', JSON.stringify(near.reasons));
+  assert.ok(warnings(near).includes('EDGE_CONTINUES_ELSEWHERE'));
+  assert.deepEqual(near.commonMaterial!.continuesElsewhere, { start: false, end: true });
+});
+
 test('CHECKPOINT_CONTRADICTION: con il video il rifiuto resta in diagnose, se il video cambia o ha pochi tagli, e oltre la fascia', () => {
   const input = (video: VideoMeasure, offsetAt = reels) => base({ anchors: reelAnchors, checkpoints: series(offsetAt), video });
 

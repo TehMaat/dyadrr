@@ -155,6 +155,11 @@ export const ANALYSIS_CHANGES: readonly AnalysisChange[] = [
     // Come per la 0.27.0: cambia ogni report con un confine non all'estremo.
     stale: (r) => (r.measurement?.edgeProbes?.length ?? 0) > 0,
   },
+  {
+    version: '0.31.0',
+    what: 'with --video-check merge and a constant video: probes beyond the boundaries within the band of the video offset, and boundaries searched with the video where the audio is not enough',
+    stale: (r) => r.measurement?.video?.mode === 'merge' && r.measurement.video.result === 'constant',
+  },
 ];
 
 /**

@@ -167,6 +167,7 @@ makes an earlier report outdated:
 | 0.28.0 | Video offset from scene cuts with `--video-check` (off unless given): a diagnosis, or the offset of the merge after a confirmation | never: without `--video-check` the analysis doesn't change |
 | 0.29.0 | A unique peak right at S, with the similarity below θ_ncc but at least `weakPeakNccMin`, makes the point inconclusive, not unmatched | it has an unmatched point |
 | 0.30.0 | Boundaries as far as the film is at S: a window below E_min with a confident peak is common material, the searches at S beyond the boundary move it; beyond a boundary with a silent reference the Italian is cut without asking | it has searches beyond the boundaries (`edgeProbes`): a boundary is not at the edge |
+| 0.31.0 | With `--video-check merge` and a constant video: the searches beyond the boundaries within the band of the video offset, and the boundaries searched with the video where the audio is not enough | it has a constant video in `merge` |
 
 The same goes for the calibration (`CALIBRATION_CHANGES` in `src/pairs.ts`,
 since 0.21.0): a version that changes only warnings doesn't make the reports of

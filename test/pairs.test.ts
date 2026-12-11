@@ -507,7 +507,14 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
     differences: ANALYSIS_CHANGES.filter((c) => !c.stale(old)).map((c) => `${c.version}: ${c.what}`),
     stale: null,
   });
-  assert.equal(checkImport(old, moved, current).differences.length, 16);
+  assert.equal(checkImport(old, moved, current).differences.length, 17);
+  // Dalla 0.31.0 i confini con il video cambiano i report con il video costante in merge (#67).
+  const edges = ANALYSIS_CHANGES.find((c) => c.version === '0.31.0')!;
+  assert.equal(edges.stale(old), false);
+  const constant = (mode: 'merge' | 'diagnose') =>
+    ({ mode, result: 'constant' as const, offsetMs: 0, frames: 0, medianMs: 0, windows: [], edges: [] });
+  assert.equal(edges.stale(variant((r) => (r.measurement!.video = constant('merge')))), true);
+  assert.equal(edges.stale(variant((r) => (r.measurement!.video = constant('diagnose')))), false);
   // Dalla 0.29.0 un picco netto ma poco somigliante a S non lascia il punto senza corrispondenza (#32).
   const weak = ANALYSIS_CHANGES.find((c) => c.version === '0.29.0')!;
   assert.equal(weak.stale(old), false);
