@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="564" viewBox="0 0 880 564" role="img" aria-label="dyadrr --help">
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="604" viewBox="0 0 880 604" role="img" aria-label="dyadrr --help">
   <title>dyadrr --help</title>
   <style>
     text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace; font-size: 14px; white-space: pre; }
     .p { fill: #7ee787; font-weight: bold; } .c { fill: #f0f6fc; } .o { fill: #c9d1d9; } .m { fill: #8b949e; } .t { fill: #8b949e; font-size: 13px; }
   </style>
-  <rect width="880" height="564" rx="10" fill="#0d1117"/>
+  <rect width="880" height="604" rx="10" fill="#0d1117"/>
   <rect width="880" height="32" rx="10" fill="#161b22"/>
   <rect y="22" width="880" height="10" fill="#161b22"/>
   <circle cx="20" cy="16" r="6" fill="#ff5f57"/><circle cx="40" cy="16" r="6" fill="#febc2e"/><circle cx="60" cy="16" r="6" fill="#28c840"/>
@@ -30,8 +30,10 @@
   <text x="20" y="418" class="o">  --video-check off|diagnose|merge read the video when the checkpoints contradict (default off)</text>
   <text x="20" y="438" class="o">  --inputs keep|delete             the two inputs after a verified merge (merge; default: ask, else </text>
   <text x="20" y="458" class="o">keep)</text>
-  <text x="20" y="478" class="o">  --help, --version</text>
-  <text x="20" y="498" class="o"></text>
-  <text x="20" y="518" class="o">stdout: the path of the report. Exit codes: 0 eligible or merged, 20 refused,</text>
-  <text x="20" y="538" class="o">30 input or argument error, 40 internal, merge or verification error, 50 cancelled.</text>
+  <text x="20" y="478" class="o">  --credits-start &lt;h:mm:ss&gt;        where the end credits of the reference video start, instead of th</text>
+  <text x="20" y="498" class="o">e measured start</text>
+  <text x="20" y="518" class="o">  --help, --version</text>
+  <text x="20" y="538" class="o"></text>
+  <text x="20" y="558" class="o">stdout: the path of the report. Exit codes: 0 eligible or merged, 20 refused,</text>
+  <text x="20" y="578" class="o">30 input or argument error, 40 internal, merge or verification error, 50 cancelled.</text>
 </svg>

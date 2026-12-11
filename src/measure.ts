@@ -13,7 +13,7 @@ import {
   type Mix,
 } from './audio.js';
 import { findPeaks, stretch } from './correlation.js';
-import { CREDITS_STEPS, measureCredits, type CreditsMeasure } from './credits.js';
+import { CREDITS_STEPS, checkCreditsStart, measureCredits, type CreditsMeasure } from './credits.js';
 import {
   applyEndingCheck,
   checkStructure,
@@ -280,6 +280,8 @@ export interface MeasureOptions {
   onProgress?: (progress: MeasureProgress) => void;
   /** `--video-check` (§4.10): `off` se assente. */
   videoCheck?: VideoCheckMode;
+  /** `--credits-start` (§4.11, dalla 0.35.0), in ms sulla linea del tempo del riferimento. */
+  creditsStartMs?: number | null;
 }
 
 // ---------------------------------------------------------------- segnali
@@ -1034,6 +1036,7 @@ export async function measurePair(
   const credits = await measureCredits(ref.file, donor.file, S, pair.reference, cal, {
     tools,
     signal: options.signal,
+    startMs: options.creditsStartMs ?? null,
     onStep: () => progress('credits', ++creditSteps, CREDITS_STEPS),
   });
   ref.bytes += credits.bytesRead.reference;
@@ -1204,7 +1207,16 @@ export function decisionMeasures(m: Measurement): Omit<DecisionInput, 'files' | 
     ...(m.transfer ? { transfer: m.transfer.probes, transferSameFormat: m.transfer.sameFormat } : {}),
     mainPair: m.mainPair,
     video: m.video,
-    ...(m.credits ? { credits: { startMs: m.credits.startMs, filmStartMs: m.credits.filmStartMs } } : {}),
+    ...(m.credits
+      ? {
+        credits: {
+          startMs: m.credits.startMs,
+          filmStartMs: m.credits.filmStartMs,
+          origin: m.credits.origin,
+          measuredStartMs: m.credits.measuredStartMs,
+        },
+      }
+      : {}),
   };
 }
 
@@ -1250,6 +1262,8 @@ export async function analyzePair(
   const structure = checkStructure({ files, originalLanguage }, cal);
   if (structure.decision !== 'eligible') return { report: structure, measurement: null, plan: null, ending: null };
   const roles = structure.roles!;
+  // --credits-start dentro il video del riferimento, prima di leggere gigabyte.
+  if (options.creditsStartMs != null) checkCreditsStart(options.creditsStartMs, files[roles.reference]);
   const measurement = await measurePair(files, roles, structure.measureLanguage!.language, cal, options);
   const report = decide({ files, originalLanguage, ...decisionMeasures(measurement) }, cal);
   if (report.decision !== 'eligible') return { report, measurement, plan: null, ending: null };

@@ -63,6 +63,7 @@ export const WARNING_CODES = [
   'OUTPUT_TRANSFER_OFFSET',
   'OUTPUT_TRANSFER_UNVERIFIED',
   'INPUT_NOT_DELETED',
+  'CREDITS_START_DIFFERS',
 ] as const;
 
 export type RefusalCode = (typeof REFUSAL_CODES)[number];

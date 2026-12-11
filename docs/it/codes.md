@@ -99,6 +99,7 @@ Non cambiano la decisione: finiscono nel report.
 | `MKVMERGE_WARNING` | Avvisi di mkvmerge (codice 1), uno per avviso, di ogni passata |
 | `OUTPUT_TRANSFER_OFFSET` | Nel file finale l'italiano è sfasato rispetto alla lingua di misura del riferimento oltre la tolleranza per punto (tra formati diversi oltre `transferCrossFormatToleranceMs`, dalla 0.21.0): S sbagliato di tanto, o italiano già sfasato nel donatore. Verifica dopo il merge, con il valore |
 | `INPUT_NOT_DELETED` | Con `--inputs delete`, un ingresso cambiato da quando è stato letto o che non si è potuto cancellare: resta dov'è. Il file finale è consegnato ([CLI](cli.md#ingressi-dopo-il-merge)) |
+| `CREDITS_START_DIFFERS` | Dalla 0.35.0: l'inizio dei titoli di coda dato con `--credits-start` dista più di [`creditsAgreementMs`](calibration.md) da quello su cui concordano i segnali. Il finale e la copertura usano il valore dato; il valore è la differenza in ms ([CLI](cli.md#inizio-dei-titoli-di-coda)) |
 | `OUTPUT_TRANSFER_UNVERIFIED` | Nel file finale l'italiano non correla con la lingua di misura del riferimento: l'allineamento non si è potuto verificare di nuovo |
 
 ## Codici di uscita
@@ -192,3 +193,4 @@ citato esista e usi quel codice.
 | `OUTPUT_TRANSFER_OFFSET` | `test/verify.test.ts` › OUTPUT_TRANSFER_OFFSET: con uno S sbagliato di 40 ms le verifiche bloccanti passano, il trasferimento lo trova |
 | `OUTPUT_TRANSFER_UNVERIFIED` | `test/build.test.ts` › costruzione con S > 0 e --tail trim: ordine, flag, compressione, capitoli, coda tagliata anche in FLAC |
 | `INPUT_NOT_DELETED` | `test/cli.test.ts` › INPUT_NOT_DELETED: --inputs delete cancella gli ingressi solo dopo un merge consegnato; chiesto in un terminale |
+| `CREDITS_START_DIFFERS` | `test/decision.test.ts` › CREDITS_START_DIFFERS: l'inizio dei titoli dato a mano lontano da quello dei segnali (#83) |

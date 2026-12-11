@@ -130,6 +130,7 @@ inputs=keep
 | `original-language` | a language code | `--original-language` |
 | `tail`, `italian`, `reference-italian-subs`, `edge-mismatch`, `video-offset` | a value of the choice | the [choices](cli.md#choices) |
 | `video-check` | `off`, `diagnose` or `merge` | `--video-check` ([video check](cli.md#video-check)) |
+| `credits-start` | `h:mm:ss` or milliseconds | `--credits-start` ([end credits start](cli.md#end-credits-start)) |
 | `inputs` | `keep` or `delete` | `--inputs` |
 
 The runner launches, in the `/data` folder:

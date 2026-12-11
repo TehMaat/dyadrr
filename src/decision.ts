@@ -142,7 +142,14 @@ export interface DecisionInput {
    * riconosciuti, e l'inizio del film. Con i titoli riconosciuti la copertura
    * si calcola sul film senza i titoli (§9.3). Assente vale come non riconosciuti.
    */
-  credits?: { startMs: number | null; filmStartMs: number } | null;
+  credits?: {
+    startMs: number | null;
+    filmStartMs: number;
+    /** Da dove viene `startMs` (dalla 0.35.0); assente vale come `measured`. */
+    origin?: 'measured' | 'option';
+    /** L'inizio riconosciuto dai segnali, con `--credits-start`. */
+    measuredStartMs?: number | null;
+  } | null;
 }
 
 // ---------------------------------------------------------------- report
@@ -1021,6 +1028,16 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   // Il controllo del finale (§9.7) si fa dopo il piano (`applyEndingCheck`):
   // senza titoli riconosciuti non c'è niente da controllare.
   if ((input.credits?.startMs ?? null) === null) pass('ending', { detail: 'end credits not recognized: no ending check' });
+  // L'inizio dato con --credits-start lontano da quello su cui concordano i segnali (§4.11).
+  const given = input.credits?.origin === 'option' ? input.credits.startMs : null;
+  const measured = input.credits?.measuredStartMs ?? null;
+  if (given !== null && measured !== null && Math.abs(given - measured) > cal.values.creditsAgreementMs) {
+    warn(
+      'CREDITS_START_DIFFERS',
+      `--credits-start ${given} ms is ${round1(Math.abs(given - measured) / 1000)} s from the end credits start the signals agree on (${measured} ms): the ending is checked from ${given} ms`,
+      round1(given - measured),
+    );
+  }
 
   return report;
 }

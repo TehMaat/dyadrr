@@ -787,6 +787,20 @@ test('copertura sul film senza i titoli di coda: i titoli non contano come film 
   assert.equal(past.commonMaterial!.coverage, Math.round(((6_600_000 - START) / 6_600_000) * 1e4) / 1e4);
 });
 
+test('CREDITS_START_DIFFERS: l\'inizio dei titoli dato a mano lontano da quello dei segnali (#83)', () => {
+  const warned = (credits: NonNullable<Parameters<typeof decide>[0]['credits']>) =>
+    decide({ ...base(), credits }, cal).warnings.filter((w) => w.code === 'CREDITS_START_DIFFERS');
+  // 2 minuti dopo quello riconosciuto: avviso, con la differenza in ms.
+  const far = warned({ startMs: 7_230_000, filmStartMs: 0, origin: 'option', measuredStartMs: 7_110_000 });
+  assert.equal(far.length, 1);
+  assert.equal(far[0]!.value, 120_000);
+  assert.match(far[0]!.message, /--credits-start 7230000 ms is 120 s from the end credits start the signals agree on \(7110000 ms\)/);
+  // Entro creditsAgreementMs (60 s), senza un inizio riconosciuto, o misurato: niente avviso.
+  assert.equal(warned({ startMs: 7_140_000, filmStartMs: 0, origin: 'option', measuredStartMs: 7_110_000 }).length, 0);
+  assert.equal(warned({ startMs: 7_230_000, filmStartMs: 0, origin: 'option', measuredStartMs: null }).length, 0);
+  assert.equal(warned({ startMs: 7_110_000, filmStartMs: 0, origin: 'measured', measuredStartMs: 7_110_000 }).length, 0);
+});
+
 test('ENDING_WITHOUT_ITALIAN: l\'italiano si ferma prima dei titoli di coda oltre la tolleranza', () => {
   const credits = { startMs: 7_110_000, filmStartMs: 0 };
   // L'italiano fino a 1:41:38, i titoli da 1:58:30: 16,9 min di film senza italiano.

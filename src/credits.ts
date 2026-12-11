@@ -114,9 +114,16 @@ export interface CreditsMeasure {
   video: CreditsVideoStretch[];
   /** I segnali che concordano con il video, se c'è un riconoscimento. */
   agreeing: CreditsSignal[];
-  /** Inizio dei titoli accettato; `null` se non riconosciuti. */
+  /**
+   * Inizio dei titoli usato dal controllo del finale e dalla copertura: quello
+   * di `--credits-start` se c'è, altrimenti quello riconosciuto; `null` se nessuno dei due.
+   */
   startMs: number | null;
-  /** Perché non sono riconosciuti; `null` se lo sono. */
+  /** Da dove viene `startMs` (dalla 0.35.0): `option` se da `--credits-start`. */
+  origin: 'measured' | 'option';
+  /** L'inizio riconosciuto dai segnali, anche con `--credits-start`; `null` se non riconosciuti. */
+  measuredStartMs: number | null;
+  /** Perché i segnali non li riconoscono; `null` se li riconoscono. */
   reason: string | null;
   bytesRead: { reference: number; donor: number };
 }
@@ -442,6 +449,8 @@ function fullSubtitles(file: InputFile, cal: Calibration): InputTrack[] {
 export interface CreditsOptions {
   tools?: ToolPaths;
   signal?: AbortSignal;
+  /** `--credits-start`, già controllato con `checkCreditsStart`: prende il posto dell'inizio riconosciuto. */
+  startMs?: number | null;
   /** Ogni lettura fatta, per l'avanzamento. */
   onStep?: () => void;
 }
@@ -463,9 +472,7 @@ export async function measureCredits(
   const tools = options.tools ?? DEFAULT_TOOLS;
   const io = { tools, signal: options.signal };
   const bytesRead = { reference: 0, donor: 0 };
-  const refVideo = reference.tracks.find((t) => t.id === reference.video.trackId);
-  const filmStartMs = refVideo?.startMs ?? reference.startTimeMs ?? 0;
-  const filmEndMs = round3(filmStartMs + reference.video.durationMs);
+  const { filmStartMs, filmEndMs } = creditsFilm(reference);
   const windowStartMs = round3(Math.max(filmStartMs, filmEndMs - creditsLimitMs(filmStartMs, filmEndMs, cal)));
 
   // 1. Sottotitoli: l'indice dei due file; le tracce che l'indice non ha, dai
@@ -558,10 +565,45 @@ export async function measureCredits(
     audio,
     video,
     agreeing: agreement.agreeing,
-    startMs: agreement.startMs,
+    startMs: options.startMs ?? agreement.startMs,
+    origin: options.startMs == null ? 'measured' : 'option',
+    measuredStartMs: agreement.startMs,
     reason: agreement.reason,
     bytesRead,
   };
+}
+
+/** Il film su cui si cercano i titoli: il video del riferimento, dal suo inizio alla sua fine. */
+export function creditsFilm(reference: InputFile): { filmStartMs: number; filmEndMs: number } {
+  const refVideo = reference.tracks.find((t) => t.id === reference.video.trackId);
+  const filmStartMs = refVideo?.startMs ?? reference.startTimeMs ?? 0;
+  return { filmStartMs, filmEndMs: round3(filmStartMs + reference.video.durationMs) };
+}
+
+/**
+ * Il valore di `--credits-start` (dalla 0.35.0): `h:mm:ss`, `mm:ss`, con i
+ * decimali dei secondi se servono (`1:58:30.5`), oppure i millisecondi
+ * (`7110000`). Altrimenti `BAD_ARGUMENTS`.
+ */
+export function parseCreditsStart(text: string): number {
+  const value = text.trim();
+  if (/^\d+$/.test(value)) return Number(value);
+  const m = /^(?:(\d+):)?([0-5]?\d):([0-5]\d(?:\.\d{1,3})?)$/.exec(value);
+  if (!m) {
+    throw new DyadrrError('BAD_ARGUMENTS', `--credits-start "${text}" is not valid (expected h:mm:ss[.mmm], mm:ss or milliseconds)`);
+  }
+  return round3(Number(m[1] ?? 0) * 3_600_000 + Number(m[2]) * 60_000 + Number(m[3]) * 1000);
+}
+
+/** `--credits-start` dentro il video del riferimento, sulla sua linea del tempo; altrimenti `BAD_ARGUMENTS`. */
+export function checkCreditsStart(startMs: number, reference: InputFile): void {
+  const { filmStartMs, filmEndMs } = creditsFilm(reference);
+  if (startMs <= filmStartMs || startMs >= filmEndMs) {
+    throw new DyadrrError(
+      'BAD_ARGUMENTS',
+      `--credits-start ${formatClock(startMs)} is outside the reference video (${formatClock(filmStartMs)} – ${formatClock(filmEndMs)})`,
+    );
+  }
 }
 
 /** Letture della misura dei titoli, per l'avanzamento: sottotitoli, capitoli, audio, video, coda. */

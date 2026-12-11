@@ -11,6 +11,7 @@ import {
   endingVerdict,
   measureCredits,
   NO_VIDEO_SIGNAL,
+  parseCreditsStart,
   parseCreditsFrames,
   readVideoBackwards,
   subtitleSignal,
@@ -256,6 +257,7 @@ test('titoli di coda su un MKV: i quattro segnali concordano, l\'inizio è il pi
   assert.ok(credits.signals.audio! >= 160_000 && credits.signals.audio! <= 175_000, String(credits.signals.audio));
   assert.deepEqual(credits.agreeing, ['subtitles', 'chapters', 'audio', 'video']);
   assert.equal(credits.startMs, credits.signals.audio);
+  assert.deepEqual([credits.origin, credits.measuredStartMs], ['measured', credits.startMs]);
   assert.equal(credits.reason, null);
   assert.ok(credits.bytesRead.reference > 0);
   assert.equal(credits.video[0]!.kind, 'stretch');
@@ -268,4 +270,20 @@ test('titoli di coda su un MKV senza i sottotitoli nell\'indice: la fine dai blo
   assert.deepEqual(credits.subtitles.map((s) => [s.endMs, s.source]), [[158_000, 'blocks'], [158_000, 'blocks']]);
   assert.equal(credits.signals.subtitles, 158_000);
   assert.deepEqual(credits.agreeing, ['subtitles', 'chapters', 'audio', 'video']);
+  // Con --credits-start (#83) l'inizio è quello dato; i segnali e l'inizio riconosciuto restano.
+  const given = await measureCredits(file, file, 0, file.audio[0]!, short, { startMs: 150_000 });
+  assert.deepEqual([given.startMs, given.origin, given.measuredStartMs], [150_000, 'option', credits.startMs]);
+  assert.deepEqual(given.signals, credits.signals);
+});
+
+test('--credits-start: h:mm:ss, mm:ss con i decimali dei secondi, o millisecondi (#83)', () => {
+  assert.equal(parseCreditsStart('1:58:30'), 7_110_000);
+  assert.equal(parseCreditsStart('1:58:30.5'), 7_110_500);
+  assert.equal(parseCreditsStart('58:30'), 3_510_000);
+  assert.equal(parseCreditsStart('0:50'), 50_000);
+  assert.equal(parseCreditsStart('7110000'), 7_110_000);
+  assert.equal(parseCreditsStart('1:58'), 118_000);
+  for (const bad of ['', '1h58', '1:60:00', '-5000', '1:58:30,5', '1:58:30.5000']) {
+    assert.throws(() => parseCreditsStart(bad), /--credits-start ".*" is not valid/, bad);
+  }
 });

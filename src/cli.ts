@@ -23,6 +23,7 @@ import {
   type RawChoices,
 } from './choices.js';
 import { DyadrrError, exitCodeFor, type Decision, type ErrorCode } from './codes.js';
+import { parseCreditsStart } from './credits.js';
 import { applyEndingCheck, type Warning } from './decision.js';
 import { readInput, type InputFile } from './inputs.js';
 import { parseOriginalLanguage } from './languages.js';
@@ -31,6 +32,7 @@ import { planPair, type ChoiceEffect, type Plan } from './plan.js';
 import {
   REPORT_FORMAT,
   analysisSections,
+  compareCreditsStart,
   compareFingerprints,
   comparePlan,
   compareRolesAndOffset,
@@ -78,6 +80,7 @@ Options:
   --video-offset accept            merge at the offset of the video (when the analysis says so)
   --video-check off|diagnose|merge read the video when the checkpoints contradict (default off)
   --inputs keep|delete             the two inputs after a verified merge (merge; default: ask, else keep)
+  --credits-start <h:mm:ss>        where the end credits of the reference video start, instead of the measured start
   --help, --version
 
 stdout: the path of the report. Exit codes: 0 eligible or merged, 20 refused,
@@ -107,7 +110,7 @@ export interface CliEnvironment {
 
 // ---------------------------------------------------------------- argomenti
 
-const STRING_OPTIONS = ['output', 'report', 'original-language', 'temp-dir', 'expect', 'progress', 'inputs', 'video-check'] as const;
+const STRING_OPTIONS = ['output', 'report', 'original-language', 'temp-dir', 'expect', 'progress', 'inputs', 'video-check', 'credits-start'] as const;
 /** Il nome di ogni scelta senza i due trattini (`edge-mismatch`). */
 const choiceOption = (name: ChoiceName) => CHOICES[name].option.slice(2);
 const MERGE_ONLY = ['output', 'temp-dir', 'expect', 'inputs'] as const;
@@ -136,6 +139,7 @@ interface Arguments {
   choices: RawChoices;
   inputs: string | null;
   videoCheck: string | null;
+  creditsStart: string | null;
 }
 
 const badArguments = (message: string) => new DyadrrError('BAD_ARGUMENTS', `${message} (see dyadrr --help)`);
@@ -188,6 +192,7 @@ function parseArguments(argv: readonly string[]): Arguments {
     })),
     inputs: values.inputs ?? null,
     videoCheck: values['video-check'] ?? null,
+    creditsStart: values['credits-start'] ?? null,
   };
 }
 
@@ -298,6 +303,7 @@ interface State {
   inputs: ReportInputs | null;
   inputWarnings: Warning[];
   videoCheck: ReportArguments['videoCheck'];
+  creditsStartMs: number | null;
 }
 
 const emptyState = (): State => ({
@@ -315,6 +321,7 @@ const emptyState = (): State => ({
   inputs: null,
   inputWarnings: [],
   videoCheck: { value: 'off', origin: 'default' },
+  creditsStartMs: null,
 });
 
 const inputChanged = (differences: string[]) =>
@@ -404,6 +411,7 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
     const originalLanguage = a.originalLanguage === null ? null : parseOriginalLanguage(a.originalLanguage);
     state.choices = readGivenChoices(a.choices, io.env);
     state.videoCheck = readVideoCheck(a.videoCheck, io.env);
+    state.creditsStartMs = a.creditsStart === null ? null : parseCreditsStart(a.creditsStart);
     const inputsChoice = a.mode === 'merge' ? readInputsChoice(a.inputs, io.env) : null;
     const tools = io.tools ?? DEFAULT_TOOLS;
     state.tools = await checkTools(tools);
@@ -447,7 +455,7 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
     phase('read');
     for (const [i, file] of files.entries()) state.files[i] = await readInput(file, { calibration: cal, tools, signal });
     const inputs = state.files as [InputFile, InputFile];
-    if (expected) differ(compareFingerprints(expected, inputs));
+    if (expected) differ([...compareFingerprints(expected, inputs), ...compareCreditsStart(expected, state.creditsStartMs)]);
 
     const analysis = await analyzePair(inputs, originalLanguage, cal, {
       tools,
@@ -455,6 +463,7 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
       signal,
       onProgress: onMeasure,
       videoCheck: state.videoCheck.value,
+      creditsStartMs: state.creditsStartMs,
     });
     state.analysis = analysis;
     state.plan = analysis.plan;
@@ -666,6 +675,7 @@ function assemble(x: {
     progress: args?.progress ?? null,
     choices: state.choices,
     videoCheck: state.videoCheck,
+    creditsStartMs: state.creditsStartMs,
   };
   const sections = state.analysis ? analysisSections(state.analysis) : { roles: null, measurement: null, checks: [] };
   const warnings: ReportWarning[] = [
