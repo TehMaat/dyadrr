@@ -2,7 +2,7 @@ import { assertUnchanged, energyDbfs, hasCenter, readAudioWindow } from './audio
 import type { Calibration } from './calibration.js';
 import { DyadrrError } from './codes.js';
 import type { InputFile, InputTrack } from './inputs.js';
-import { readCueEnds } from './matroska.js';
+import { readCueEnds, scanBlockEnds } from './matroska.js';
 import { classifySubtitles } from './plan.js';
 import { DEFAULT_TOOLS, runTool, type ToolPaths } from './tools.js';
 
@@ -14,9 +14,11 @@ import { DEFAULT_TOOLS, runTool, type ToolPaths } from './tools.js';
 // copertura (§9.3), che si calcola sul film senza i titoli, e al controllo del
 // finale (§9.7): l'italiano non deve fermarsi prima dei titoli.
 //
-// Si legge poco: i sottotitoli e i capitoli dall'indice e dall'intestazione,
-// l'audio a finestre brevi, il video solo nei fotogrammi chiave, intorno agli
-// istanti proposti dagli altri segnali. Una lettura, mai una ricodifica (P1).
+// Si legge poco: i sottotitoli e i capitoli dall'indice e dall'intestazione
+// (dalla 0.34.0 i sottotitoli che l'indice non ha dalle sole intestazioni dei
+// blocchi, TehMaat/dyadrr#81), l'audio a finestre brevi, il video solo nei
+// fotogrammi chiave, intorno agli istanti proposti dagli altri segnali e, se lì
+// è tutto scuro, più indietro. Una lettura, mai una ricodifica (P1).
 
 /** I quattro segnali, nell'ordine del report. */
 export const CREDITS_SIGNALS = ['subtitles', 'chapters', 'audio', 'video'] as const;
@@ -36,6 +38,9 @@ export const CREDITS_DIALOGUE_RUN = 2;
 
 /** Il video si legge da tanto prima del primo istante proposto a tanto dopo l'ultimo. */
 export const CREDITS_VIDEO_AROUND_MS = 120_000;
+
+/** Un tratto letto tutto scuro: si legge ancora indietro di tanto alla volta, fino all'inizio della finestra. */
+export const CREDITS_VIDEO_BACK_MS = 2 * CREDITS_VIDEO_AROUND_MS;
 
 /** Larghezza del quadro ridotto su cui si misurano luminosità e tagli. */
 export const CREDITS_VIDEO_WIDTH = 160;
@@ -60,6 +65,8 @@ export interface SubtitleEnd {
   file: 'reference' | 'donor';
   trackId: number;
   endMs: number;
+  /** Da dove viene: l'indice del file, o le intestazioni dei blocchi se l'indice non ha la traccia (dalla 0.34.0). */
+  source: 'index' | 'blocks';
 }
 
 /** Un campione dell'audio della fine: energia del centrale e di L+R. */
@@ -119,6 +126,12 @@ export interface CreditsMeasure {
 const round1 = (x: number) => Math.round(x * 10) / 10;
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
 
+/** Un istante come h:mm:ss, per i motivi del report. */
+const formatClock = (ms: number) => {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+};
+
 /** Durata massima dei titoli: `creditsMaxMs` o `creditsMaxFraction` del film, la minore. */
 export function creditsLimitMs(filmStartMs: number, filmEndMs: number, cal: Calibration): number {
   return Math.min(cal.values.creditsMaxMs, cal.values.creditsMaxFraction * (filmEndMs - filmStartMs));
@@ -165,7 +178,10 @@ export function chapterSignal(
  * basso di `creditsCenterDb` rispetto a L+R. Un campione muto (tutti e due
  * sotto E_min) non è dialogo. Senza dialogo nella finestra (tutta musica) non
  * si sa dove cominciano i titoli: `null`, come senza musica dopo l'ultimo
- * dialogo.
+ * dialogo. Dopo l'ultimo tratto di dialogo servono almeno
+ * `CREDITS_DIALOGUE_RUN` campioni che non sono dialogo: un campione solo alla
+ * fine del film (la musica che sfuma, il silenzio dopo l'ultima nota) non è
+ * l'inizio dei titoli (TehMaat/dyadrr#81).
  */
 export function audioSignal(samples: readonly CreditsAudioSample[], cal: Calibration): number | null {
   const sorted = [...samples].sort((a, b) => a.positionMs - b.positionMs);
@@ -179,6 +195,7 @@ export function audioSignal(samples: readonly CreditsAudioSample[], cal: Calibra
     if (run >= CREDITS_DIALOGUE_RUN) lastRunEnd = i;
   }
   if (lastRunEnd === -1) return null;
+  if (dialogue.slice(lastRunEnd + 1).filter((d) => !d).length < CREDITS_DIALOGUE_RUN) return null;
   // Dopo l'ultimo tratto di dialogo, il primo campione di musica.
   const after = sorted.slice(lastRunEnd + 1).findIndex((_, k) => !dialogue[lastRunEnd + 1 + k]);
   return after === -1 ? null : sorted[lastRunEnd + 1 + after]!.positionMs;
@@ -197,17 +214,32 @@ function stretchSummary(frames: readonly CreditsFrame[], startMs: number, endMs:
   };
 }
 
+/** Il segnale del video, o perché non c'è. */
+export interface VideoVerdict {
+  atMs: number | null;
+  /** Perché non c'è il segnale; `null` se c'è. */
+  reason: string | null;
+  /** Nessun tratto chiaro nel tratto letto: l'inizio, se c'è, è prima. */
+  darkThroughout: boolean;
+}
+
+/** Il motivo di un riconoscimento mancato per il video, nel report. */
+export const NO_VIDEO_SIGNAL = 'no video signal';
+
 /**
  * Segnale del video in un tratto letto: il primo fotogramma scuro dopo
  * l'ultimo tratto chiaro (almeno `CREDITS_BRIGHT_RUN` fotogrammi chiave di
  * fila sopra `creditsDarkLuma`). Vale se da lì alla fine del tratto restano
  * almeno `CREDITS_MIN_RUN_MS`, con almeno `CREDITS_DARK_FRACTION` di
  * fotogrammi scuri e al più `creditsMaxCutsPerMin` tagli al minuto: testo su
- * nero. Senza un tratto chiaro nel tratto letto l'inizio è prima: `null`.
+ * nero. Senza un tratto chiaro nel tratto letto l'inizio è prima
+ * (`darkThroughout`). Il motivo dice quale condizione manca (dalla 0.34.0).
  */
-export function videoSignal(frames: readonly CreditsFrame[], stretchEndMs: number, cal: Calibration): number | null {
+export function videoVerdict(frames: readonly CreditsFrame[], stretchEndMs: number, cal: Calibration): VideoVerdict {
   const v = cal.values;
+  const none = (why: string, darkThroughout = false): VideoVerdict => ({ atMs: null, reason: `${NO_VIDEO_SIGNAL}: ${why}`, darkThroughout });
   const sorted = [...frames].sort((a, b) => a.timeMs - b.timeMs);
+  if (sorted.length === 0) return none('no keyframes read');
   const bright = sorted.map((f) => f.luma > v.creditsDarkLuma);
   let lastRunEnd = -1;
   let run = 0;
@@ -215,17 +247,60 @@ export function videoSignal(frames: readonly CreditsFrame[], stretchEndMs: numbe
     run = bright[i] ? run + 1 : 0;
     if (run >= CREDITS_BRIGHT_RUN) lastRunEnd = i;
   }
-  if (lastRunEnd === -1) return null;
+  if (lastRunEnd === -1) return none('the video read is dark throughout, the credits start before it', true);
   const start = sorted.slice(lastRunEnd + 1).findIndex((_, k) => !bright[lastRunEnd + 1 + k]);
-  if (start === -1) return null;
+  if (start === -1) return none('the video is bright up to the end (credits over pictures, or the film goes on)');
   const tail = sorted.slice(lastRunEnd + 1 + start);
   const at = tail[0]!.timeMs;
-  if (stretchEndMs - at < CREDITS_MIN_RUN_MS) return null;
+  if (stretchEndMs - at < CREDITS_MIN_RUN_MS) {
+    return none(`the dark frames after the last bright ones last ${round1((stretchEndMs - at) / 1000)} s, less than ${CREDITS_MIN_RUN_MS / 1000} s`);
+  }
   const dark = tail.filter((f) => f.luma <= v.creditsDarkLuma).length / tail.length;
   // Il primo fotogramma del tratto ha il punteggio rispetto a un fotogramma chiaro: non conta come taglio.
   const cuts = tail.slice(1).filter((f) => f.scene > v.creditsSceneThreshold).length;
   const perMinute = cuts / ((stretchEndMs - at) / 60_000);
-  return dark >= CREDITS_DARK_FRACTION && perMinute <= v.creditsMaxCutsPerMin ? round3(at) : null;
+  if (dark >= CREDITS_DARK_FRACTION && perMinute <= v.creditsMaxCutsPerMin) return { atMs: round3(at), reason: null, darkThroughout: false };
+  return none(`after the last bright frames the video is ${Math.round(dark * 100)}% dark with ${round1(perMinute)} cuts per minute, not text on black`);
+}
+
+/** Il solo istante di `videoVerdict`. */
+export function videoSignal(frames: readonly CreditsFrame[], stretchEndMs: number, cal: Calibration): number | null {
+  return videoVerdict(frames, stretchEndMs, cal).atMs;
+}
+
+/**
+ * Il video da `fromMs` a `toMs` e, finché il tratto letto è tutto scuro,
+ * ancora indietro di `CREDITS_VIDEO_BACK_MS` alla volta fino a
+ * `windowStartMs` (TehMaat/dyadrr#81): con un solo segnale tardo il tratto
+ * intorno può cadere tutto dentro i titoli. `read` legge un tratto.
+ */
+export async function readVideoBackwards(
+  read: (fromMs: number, toMs: number) => Promise<{ frames: CreditsFrame[]; bytesRead: number | null }>,
+  fromMs: number,
+  toMs: number,
+  windowStartMs: number,
+  cal: Calibration,
+): Promise<{ frames: CreditsFrame[]; stretches: CreditsVideoStretch[]; verdict: VideoVerdict; bytesRead: number }> {
+  const first = await read(fromMs, toMs);
+  let frames = first.frames;
+  let bytesRead = first.bytesRead ?? 0;
+  // In ordine di tempo, come i fotogrammi.
+  const stretches = [stretchSummary(frames, fromMs, toMs, 'stretch', cal)];
+  let verdict = videoVerdict(frames, toMs, cal);
+  let from = fromMs;
+  while (verdict.darkThroughout && from > windowStartMs) {
+    const earlier = Math.max(windowStartMs, from - CREDITS_VIDEO_BACK_MS);
+    const back = await read(earlier, from);
+    bytesRead += back.bytesRead ?? 0;
+    stretches.unshift(stretchSummary(back.frames, earlier, from, 'stretch', cal));
+    frames = [...back.frames, ...frames];
+    from = earlier;
+    verdict = videoVerdict(frames, toMs, cal);
+  }
+  if (verdict.darkThroughout) {
+    verdict = { ...verdict, reason: `${NO_VIDEO_SIGNAL}: the video is dark from the start of the credits window` };
+  }
+  return { frames, stretches, verdict, bytesRead };
 }
 
 /** Una prova della coda: testo su nero se almeno `CREDITS_DARK_FRACTION` dei fotogrammi è scura. */
@@ -246,10 +321,13 @@ export function creditsAgreement(
   filmStartMs: number,
   filmEndMs: number,
   cal: Calibration,
+  videoReason: string | null = null,
 ): { startMs: number | null; agreeing: CreditsSignal[]; reason: string | null } {
   const tol = cal.values.creditsAgreementMs;
   const video = signals.video;
-  if (video === null) return { startMs: null, agreeing: [], reason: 'no video signal (dark frames with few cuts until the end)' };
+  if (video === null) {
+    return { startMs: null, agreeing: [], reason: videoReason ?? `${NO_VIDEO_SIGNAL} (dark frames with few cuts until the end)` };
+  }
   const present = CREDITS_SIGNALS.filter((n) => signals[n] !== null).map((n) => ({ name: n, at: signals[n]! }));
   let best: { members: typeof present } | null = null;
   for (const lo of present.map((p) => p.at).filter((a) => a <= video && a >= video - tol)) {
@@ -390,18 +468,25 @@ export async function measureCredits(
   const filmEndMs = round3(filmStartMs + reference.video.durationMs);
   const windowStartMs = round3(Math.max(filmStartMs, filmEndMs - creditsLimitMs(filmStartMs, filmEndMs, cal)));
 
-  // 1. Sottotitoli: l'indice dei due file.
+  // 1. Sottotitoli: l'indice dei due file; le tracce che l'indice non ha, dai
+  // blocchi della finestra dei titoli (i rip di MakeMKV indicizzano solo il video).
   const subtitles: SubtitleEnd[] = [];
   for (const [role, file, shift] of [['reference', reference, 0], ['donor', donor, offsetMs]] as const) {
-    const tracks = fullSubtitles(file, cal);
+    const tracks = fullSubtitles(file, cal).filter((t) => t.number != null);
     if (tracks.length === 0) continue;
     const cues = await readCueEnds(file.path);
     options.signal?.throwIfAborted();
     if (!cues) continue;
     bytesRead[role] += cues.bytesRead;
+    const missing = tracks.filter((t) => !cues.ends.has(t.number!));
+    const scan = missing.length === 0
+      ? null
+      : await scanBlockEnds(file.path, new Set(missing.map((t) => t.number!)), windowStartMs - shift, options.signal);
+    if (scan) bytesRead[role] += scan.bytesRead;
     for (const t of tracks) {
-      const end = t.number == null ? undefined : cues.ends.get(t.number);
-      if (end !== undefined) subtitles.push({ file: role, trackId: t.id, endMs: round3(end + shift) });
+      const fromIndex = cues.ends.get(t.number!);
+      const end = fromIndex ?? scan?.ends.get(t.number!);
+      if (end !== undefined) subtitles.push({ file: role, trackId: t.id, endMs: round3(end + shift), source: fromIndex !== undefined ? 'index' : 'blocks' });
     }
   }
   const subtitlesMs = subtitleSignal(subtitles, windowStartMs, filmEndMs, cal);
@@ -439,11 +524,11 @@ export async function measureCredits(
   const proposed = [subtitlesMs, chaptersMs, audioMs].filter((x): x is number => x !== null);
   const from = proposed.length === 0 ? windowStartMs : Math.max(windowStartMs, Math.min(...proposed) - CREDITS_VIDEO_AROUND_MS);
   const to = proposed.length === 0 ? filmEndMs : Math.min(filmEndMs, Math.max(...proposed) + CREDITS_VIDEO_AROUND_MS);
-  const video: CreditsVideoStretch[] = [];
-  const main = await readCreditsFrames(reference, from, to, io);
-  bytesRead.reference += main.bytesRead ?? 0;
-  video.push(stretchSummary(main.frames, from, to, 'stretch', cal));
-  let videoMs = videoSignal(main.frames, to, cal);
+  const main = await readVideoBackwards((a, b) => readCreditsFrames(reference, a, b, io), from, to, windowStartMs, cal);
+  bytesRead.reference += main.bytesRead;
+  const video: CreditsVideoStretch[] = [...main.stretches];
+  let videoMs = main.verdict.atMs;
+  let videoReason = main.verdict.reason;
   options.onStep?.();
   // Fino alla fine: prove brevi tra il tratto letto e la fine del film.
   if (videoMs !== null && filmEndMs - to > CREDITS_TAIL_PROBE_MS * 2) {
@@ -453,13 +538,16 @@ export async function measureCredits(
       const probe = await readCreditsFrames(reference, at, at + CREDITS_TAIL_PROBE_MS, io);
       bytesRead.reference += probe.bytesRead ?? 0;
       video.push(stretchSummary(probe.frames, at, at + CREDITS_TAIL_PROBE_MS, 'probe', cal));
-      if (!tailProbeIsCredits(probe.frames, cal)) videoMs = null;
+      if (!tailProbeIsCredits(probe.frames, cal)) {
+        videoMs = null;
+        videoReason = `${NO_VIDEO_SIGNAL}: the video is not dark up to the end of the film (a probe at ${formatClock(at)} is bright)`;
+      }
     }
   }
   options.onStep?.();
 
   const signals = { subtitles: subtitlesMs, chapters: chaptersMs, audio: audioMs, video: videoMs };
-  const agreement = creditsAgreement(signals, filmStartMs, filmEndMs, cal);
+  const agreement = creditsAgreement(signals, filmStartMs, filmEndMs, cal, videoReason);
   return {
     filmStartMs,
     filmEndMs,

@@ -170,8 +170,8 @@ I titoli di coda hanno le loro costanti del metodo, in `src/credits.ts`
 | Costante | Valore |
 |---|---|
 | Campioni dell'audio nella finestra dei titoli | 2 s ogni 15 s |
-| Dialogo: campioni di fila | 2 |
-| Video letto intorno agli istanti proposti dagli altri segnali | ±2 min (tutta la finestra se nessuno ne propone) |
+| Dialogo: campioni di fila; campioni non di dialogo dopo l'ultimo dialogo, almeno | 2; 2 |
+| Video letto intorno agli istanti proposti dagli altri segnali | ±2 min (tutta la finestra se nessuno ne propone); tutto scuro: 4 min più indietro alla volta, fino all'inizio della finestra |
 | Larghezza del quadro per luminosità e punteggio di scena | 160 px, solo i fotogrammi chiave |
 | Tratto chiaro prima dei titoli: fotogrammi chiave di fila | 2 |
 | Titoli: almeno così lunghi nel tratto letto, scuri almeno per questa frazione | 30 s; 90% |

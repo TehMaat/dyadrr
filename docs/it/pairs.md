@@ -173,6 +173,7 @@ report di prima:
 | 0.31.0 | Con `--video-check merge` e il video costante: le ricerche oltre i confini entro la fascia dallo spostamento del video, e i confini cercati con il video dove l'audio non basta | ha il video costante in `merge` |
 | 0.32.0 | Controllo del video: una finestra per ogni tratto dell'audio a uno spostamento, e altre solo dove un buco supererebbe `videoMaxGapMs` (prima 12 uniformi) | ha il video letto |
 | 0.33.0 | Titoli di coda riconosciuti da sottotitoli, capitoli, audio e video: la copertura sul film senza i titoli, `ENDING_WITHOUT_ITALIAN` se l'italiano si ferma prima | ha la misura (senza i titoli di coda) |
+| 0.34.0 | Titoli di coda: la fine dei sottotitoli dalle intestazioni dei blocchi quando l'indice non la ha (MakeMKV), almeno due campioni senza dialogo dopo l'ultimo dialogo, video letto più indietro finché è tutto scuro | i titoli non sono riconosciuti, o non è stata letta la fine di nessun sottotitolo |
 
 Lo stesso vale per la taratura (`CALIBRATION_CHANGES` in `src/pairs.ts`, dalla
 0.21.0): una versione che cambia solo avvisi non rende superati i report della

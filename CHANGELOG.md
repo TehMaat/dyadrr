@@ -4,6 +4,18 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-11
+
+### Fixed
+- **End credits on MakeMKV rips**: MakeMKV puts only the video in the MKV index, so the end of the subtitles was never read and the subtitle signal was always missing. A subtitle track the index lacks is now read from the block headers of the credits window, skipping their content (#81).
+- **End credits with the music on the center channel**: a single sample after the last dialogue (the music fading out, the silence after the last note) is no longer taken as the start of the credits; at least two are needed (#81).
+- **End credits read too narrowly**: when the video read around the other signals is all dark, the credits start earlier, and Dyadrr now reads further back, 4 minutes at a time, up to the start of the credits window. When there is no video signal, the reason in the report says which condition fails (#81).
+- **Report**: each subtitle end in `measurement.credits.subtitles` says where it comes from, `source` `index` or `blocks` (#81).
+
+### Upgrade notes
+- `dyadrr-pairs`: imported reports with the end credits not recognized, or without any subtitle end, are `stale` and must be measured again (#81).
+- On a MakeMKV rip the analysis reads the block headers of the last minutes of the files with subtitles, and, with an all-dark video, more keyframes: a little longer (#81).
+
 ## [0.33.0] - 2026-12-11
 
 ### New
