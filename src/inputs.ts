@@ -53,6 +53,8 @@ export interface InputTrack extends TrackLanguageFields {
   visualImpaired: boolean;
   /** Compressione del contenitore (per i PGS di solito `zlib` o nessuna). */
   compression: string | null;
+  /** Numero della traccia in Matroska (`number` di mkvmerge -J), per l'indice (Cues, §4.11); assente nei report di prima della 0.33. */
+  number?: number | null;
   /** Primo timestamp (`minimum_timestamp`). */
   startMs: number | null;
   /** Fine dell'ultimo pacchetto, se è negli ultimi cluster letti. */
@@ -404,6 +406,7 @@ export async function readInput(file: string, options: ReadInputOptions): Promis
       compression: algorithms === null
         ? null
         : algorithms.split(',').map((a) => COMPRESSION[a.trim()] ?? a.trim()).join(','),
+      number: num(p.number),
       startMs: nsToMs(num(p.minimum_timestamp)),
       endMs: null,
       statistics: statistics(s?.tags),

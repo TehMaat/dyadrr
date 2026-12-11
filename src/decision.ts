@@ -137,6 +137,12 @@ export interface DecisionInput {
   mainPair?: { referenceTrackId: number; donorTrackId: number; match: Match | null } | null;
   /** Controllo del video (§4.10), se letto: cambia i messaggi o, in `merge`, lo S. */
   video?: VideoMeasure | null;
+  /**
+   * Titoli di coda (§4.11, dalla 0.41): l'inizio accettato, o `null` se non
+   * riconosciuti, e l'inizio del film. Con i titoli riconosciuti la copertura
+   * si calcola sul film senza i titoli (§9.3). Assente vale come non riconosciuti.
+   */
+  credits?: { startMs: number | null; filmStartMs: number } | null;
 }
 
 // ---------------------------------------------------------------- report
@@ -157,6 +163,7 @@ export const CHECK_NAMES = [
   'checkpoint-distribution',
   'coverage',
   'transfer',
+  'ending',
 ] as const;
 export type CheckName = (typeof CHECK_NAMES)[number];
 
@@ -272,7 +279,10 @@ export interface DecisionReport {
     /** Tratto verificato: dal primo all'ultimo punto coerente. */
     verifiedStartMs: number | null;
     verifiedEndMs: number | null;
+    /** Con i titoli riconosciuti (§4.11, dalla 0.41), sul film senza i titoli; altrimenti sul video di riferimento. */
     coverage: number;
+    /** La copertura è calcolata senza i titoli di coda (dalla 0.41). */
+    creditsExcluded: boolean;
   } | null;
   transfer: { offsetMs: number | null; probes: number; confident: number } | null;
   calibration: Calibration;
@@ -845,7 +855,12 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   // Il tratto verificato con il video comprende le finestre in comune oltre i
   // confini (§4.6, dalla 0.39).
   const verifiedWindows = [...validWindows, ...(videoS !== null ? video!.edges.filter((w) => w.verdict === 'common') : [])];
-  const length = endMs - startMs;
+  // Con i titoli di coda riconosciuti (§4.11, dalla 0.41) la copertura guarda
+  // il film: il materiale in comune prima dei titoli, sul film fino ai titoli.
+  const creditsStart = input.credits?.startMs ?? null;
+  const coverageOf = creditsStart === null
+    ? (endMs - startMs) / rv.durationMs
+    : Math.max(0, Math.min(endMs, creditsStart) - startMs) / (creditsStart - input.credits!.filmStartMs);
   report.commonMaterial = {
     startMs,
     endMs,
@@ -854,7 +869,8 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
     silentBeyond: input.commonMaterial.silentBeyond ?? { start: false, end: false },
     verifiedStartMs: videoS !== null ? Math.min(...verifiedWindows.map((w) => w.positionMs)) : confirming[0]?.positionMs ?? null,
     verifiedEndMs: videoS !== null ? Math.max(...verifiedWindows.map((w) => w.positionMs + w.durationMs)) : confirming[confirming.length - 1]?.positionMs ?? null,
-    coverage: round4(length / rv.durationMs),
+    coverage: round4(coverageOf),
+    creditsExcluded: creditsStart !== null,
   };
   const S = videoS ?? report.offset?.medianMs ?? anchorS;
   const confidentProbes = probes.filter((p) => isConfident(p.match, cal));
@@ -958,15 +974,16 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   if (videoS === null) pass('checkpoint-distribution', { measured: confirming.length, threshold: v.minConsistentCheckpoints });
 
   const coverage = report.commonMaterial.coverage;
+  const of = creditsStart === null ? 'of the reference video' : `of the film before the end credits (from ${creditsStart} ms)`;
   if (coverage < v.minCoverage) {
     return fail(
       'coverage',
       'LOW_COVERAGE',
-      `the common material covers ${round1(coverage * 100)}% of the reference video (minimum ${round1(v.minCoverage * 100)}%)`,
-      { measured: coverage, threshold: v.minCoverage },
+      `the common material covers ${round1(coverage * 100)}% ${of} (minimum ${round1(v.minCoverage * 100)}%)`,
+      { measured: coverage, threshold: v.minCoverage, ...(creditsStart === null ? {} : { detail: 'without the end credits' }) },
     );
   }
-  pass('coverage', { measured: coverage, threshold: v.minCoverage });
+  pass('coverage', { measured: coverage, threshold: v.minCoverage, ...(creditsStart === null ? {} : { detail: 'without the end credits' }) });
 
   // Sui non conclusivi non c'è una soglia di rifiuto propria: solo un avviso,
   // quando la copertura è comunque sufficiente.
@@ -1001,5 +1018,95 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
     pass('transfer', { measured: transferOffset, threshold: transferTol });
   }
 
+  // Il controllo del finale (§9.7) si fa dopo il piano (`applyEndingCheck`):
+  // senza titoli riconosciuti non c'è niente da controllare.
+  if ((input.credits?.startMs ?? null) === null) pass('ending', { detail: 'end credits not recognized: no ending check' });
+
   return report;
+}
+
+// ---------------------------------------------------------------- finale
+
+/** Fine dell'italiano nel piano, per il controllo del finale (§9.7). */
+export interface EndingInput {
+  /** Inizio dei titoli di coda accettato (§4.11); `null` se non riconosciuti. */
+  creditsStartMs: number | null;
+  /** Fine dell'italiano nel piano; `null` se dipende da una scelta in sospeso. */
+  italianEndMs: number | null;
+  /**
+   * Con la fine in sospeso: la fine per ogni valore della scelta da cui
+   * dipende (`--edge-mismatch` o `--tail`); `null` dove dipende da un'altra.
+   */
+  alternatives?: readonly { choice: string; value: string; italianEndMs: number | null }[];
+}
+
+/** Il controllo del finale nel report (`measurement.credits.ending`). */
+export interface EndingReport {
+  creditsStartMs: number | null;
+  italianEndMs: number | null;
+  /** Film senza italiano prima dei titoli, in ms; `null` se non si sa. */
+  missingMs: number | null;
+  /** `pass`, `fail`, `pending` (dipende da una scelta in sospeso), `not-recognized` (titoli non riconosciuti). */
+  result: 'pass' | 'fail' | 'pending' | 'not-recognized';
+  /** Con la fine in sospeso, i valori che lascerebbero il finale senza italiano: il merge li rifiuta. */
+  refusedValues: { choice: string; value: string; missingMs: number }[];
+}
+
+/**
+ * Il controllo del finale (§9.7, dalla 0.41), dopo il piano: con i titoli di
+ * coda riconosciuti, l'italiano non deve fermarsi prima del loro inizio di più
+ * di `endingToleranceMs`. Un rifiuto senza scelte (`ENDING_WITHOUT_ITALIAN`).
+ * Si applica a un report idoneo e lo cambia; si può rifare con un piano
+ * diverso (nel merge, dopo le scelte): il controllo si riscrive ogni volta.
+ */
+export function applyEndingCheck(report: DecisionReport, input: EndingInput, cal: Calibration): EndingReport | null {
+  const check = report.checks.find((c) => c.name === 'ending')!;
+  // Un rifiuto di un controllo prima: niente da controllare.
+  if (report.decision !== 'eligible' && check.result !== 'fail') return null;
+  if (check.result === 'fail') {
+    report.reasons = report.reasons.filter((r) => r.code !== 'ENDING_WITHOUT_ITALIAN');
+    if (report.reasons.length === 0) report.decision = 'eligible';
+  }
+  for (const k of ['code', 'measured', 'threshold', 'detail'] as const) delete check[k];
+  const tolerance = cal.values.endingToleranceMs;
+  const base = { creditsStartMs: input.creditsStartMs, italianEndMs: input.italianEndMs, refusedValues: [] as EndingReport['refusedValues'] };
+  if (input.creditsStartMs === null) {
+    Object.assign(check, { result: 'pass', detail: 'end credits not recognized: no ending check' });
+    return { ...base, missingMs: null, result: 'not-recognized' };
+  }
+  const credits = input.creditsStartMs;
+  const minutes = (ms: number) => round1(ms / 60_000);
+  if (input.italianEndMs !== null) {
+    const missingMs = Math.max(0, round1(credits - input.italianEndMs));
+    if (missingMs > tolerance) {
+      Object.assign(check, { result: 'fail', code: 'ENDING_WITHOUT_ITALIAN', measured: missingMs, threshold: tolerance });
+      report.reasons.push({
+        code: 'ENDING_WITHOUT_ITALIAN',
+        message: `the Italian audio stops at ${round1(input.italianEndMs)} ms, ${minutes(missingMs)} min before the end credits start (${credits} ms): the end of the film would have no Italian`,
+      });
+      report.decision = 'refused';
+      return { ...base, missingMs, result: 'fail' };
+    }
+    Object.assign(check, { result: 'pass', measured: missingMs, threshold: tolerance });
+    return { ...base, missingMs, result: 'pass' };
+  }
+  // La fine dipende da una scelta in sospeso: si guarda ogni valore.
+  const known = (input.alternatives ?? []).filter((a) => a.italianEndMs !== null)
+    .map((a) => ({ ...a, missingMs: Math.max(0, round1(credits - a.italianEndMs!)) }));
+  const refused = known.filter((a) => a.missingMs > tolerance);
+  if (known.length > 0 && refused.length === known.length) {
+    const worst = Math.min(...refused.map((a) => a.missingMs));
+    Object.assign(check, { result: 'fail', code: 'ENDING_WITHOUT_ITALIAN', measured: worst, threshold: tolerance });
+    report.reasons.push({
+      code: 'ENDING_WITHOUT_ITALIAN',
+      message: `with any value of ${refused[0]!.choice} the Italian audio stops at least ${minutes(worst)} min before the end credits start (${credits} ms): the end of the film would have no Italian`,
+    });
+    report.decision = 'refused';
+    return { ...base, missingMs: worst, result: 'fail', refusedValues: refused.map(({ choice, value, missingMs }) => ({ choice, value, missingMs })) };
+  }
+  const detail = refused.length > 0
+    ? refused.map((a) => `with ${a.choice} ${a.value} the Italian audio would stop ${minutes(a.missingMs)} min before the end credits: refused at the merge`).join('; ')
+    : 'the end of the Italian audio depends on a pending choice: checked again at the merge';
+  Object.assign(check, { result: 'pass', threshold: tolerance, detail });
+  return { ...base, missingMs: null, result: 'pending', refusedValues: refused.map(({ choice, value, missingMs }) => ({ choice, value, missingMs })) };
 }

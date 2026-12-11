@@ -127,6 +127,11 @@ made in one of these ways, in order of precedence:
   offset beyond the boundary, nor, since 0.30.0, for a side where the reference
   is silent beyond the boundary (below −70 dBFS): there the Italian is always
   cut at the boundary.
+- Since 0.33.0, with the end credits recognized, a value of `--edge-mismatch`
+  or `--tail` that would stop the Italian more than one minute before the
+  credits is refused at the merge with `ENDING_WITHOUT_ITALIAN`
+  ([Codes](codes.md)); if every value does, the pair is refused already in
+  `analyze`. The effect of each value in the report says so.
 - `merge` with a needed choice pending:
   - if stdin and stderr are a terminal and there is no `--progress json`, it
     asks on stderr, with the effect of each value: first `--video-offset`, then

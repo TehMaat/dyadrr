@@ -295,3 +295,157 @@ export async function scanTail(
     await handle.close();
   }
 }
+
+// ---------------------------------------------------------------- indice (Cues)
+
+// L'indice del file (Cues) dice dove comincia ogni evento indicizzato, per
+// traccia, senza leggere i cluster: mkvmerge vi mette ogni sottotitolo, con la
+// sua durata (CueDuration). Serve ai titoli di coda (§4.11): la fine
+// dell'ultimo sottotitolo di ogni traccia costa qualche centinaio di KiB letti.
+
+const CUES_ID = {
+  ebml: 0x1a45dfa3,
+  segment: 0x18538067,
+  seekHead: 0x114d9b74,
+  seek: 0x4dbb,
+  seekId: 0x53ab,
+  seekPosition: 0x53ac,
+  info: 0x1549a966,
+  timestampScale: 0x2ad7b1,
+  cues: 0x1c53bb6b,
+  cuePoint: 0xbb,
+  cueTime: 0xb3,
+  cueTrackPositions: 0xb7,
+  cueTrack: 0xf7,
+  cueDuration: 0xb2,
+} as const;
+
+/** Un indice più grande di così non si legge: un film ne ha qualche MiB al più. */
+export const CUES_MAX_BYTES = 64 * 1024 * 1024;
+
+/** Quanto si legge dell'inizio del file per trovare il Segment e il SeekHead. */
+const HEAD_BYTES = 64 * 1024;
+
+interface Element {
+  id: number;
+  dataStart: number;
+  end: number;
+}
+
+/** Gli elementi figli tra `start` e `end` (dimensioni note). */
+function children(buf: Buffer, start: number, end: number): Element[] {
+  const out: Element[] = [];
+  let pos = start;
+  while (pos < end) {
+    const id = readId(buf, pos);
+    if (!id) break;
+    const size = readVint(buf, pos + id.length);
+    if (!size || size.unknown) break;
+    const dataStart = pos + id.length + size.length;
+    const elEnd = dataStart + size.value;
+    if (elEnd > end) break;
+    out.push({ id: id.id, dataStart, end: elEnd });
+    pos = elEnd;
+  }
+  return out;
+}
+
+async function readAt(handle: Awaited<ReturnType<typeof open>>, position: number, length: number): Promise<Buffer> {
+  const buf = Buffer.alloc(length);
+  let read = 0;
+  while (read < length) {
+    const { bytesRead } = await handle.read(buf, read, length - read, position + read);
+    if (bytesRead === 0) break;
+    read += bytesRead;
+  }
+  return buf.subarray(0, read);
+}
+
+/**
+ * La fine dell'ultimo evento indicizzato di ogni traccia, in ms (inizio più
+ * CueDuration, o il solo inizio se manca), per numero di traccia di
+ * Matroska; con i byte letti. `null` se il file non ha un indice raggiungibile
+ * dal SeekHead: allora non si sa niente, e chi chiama lo tratta come un
+ * segnale mancante.
+ */
+export async function readCueEnds(path: string): Promise<{ ends: Map<number, number>; bytesRead: number } | null> {
+  const handle = await open(path, 'r');
+  try {
+    const head = await readAt(handle, 0, HEAD_BYTES);
+    let bytesRead = head.length;
+    // EBML, poi il Segment: le posizioni del SeekHead contano dai suoi dati.
+    const ebml = readId(head, 0);
+    if (!ebml || ebml.id !== CUES_ID.ebml) return null;
+    const ebmlSize = readVint(head, ebml.length);
+    if (!ebmlSize || ebmlSize.unknown) return null;
+    const segPos = ebml.length + ebmlSize.length + ebmlSize.value;
+    const seg = readId(head, segPos);
+    if (!seg || seg.id !== CUES_ID.segment) return null;
+    const segSize = readVint(head, segPos + seg.length);
+    if (!segSize) return null;
+    const segmentData = segPos + seg.length + segSize.length;
+    // Il primo figlio del Segment è di solito il SeekHead (a volte dopo un Void).
+    let seekHead: Element | undefined;
+    let pos = segmentData;
+    for (let i = 0; i < 4 && !seekHead; i++) {
+      const id = readId(head, pos);
+      const size = id && readVint(head, pos + id.length);
+      if (!id || !size || size.unknown) return null;
+      const dataStart = pos + id.length + size.length;
+      if (id.id === CUES_ID.seekHead) seekHead = { id: id.id, dataStart, end: Math.min(dataStart + size.value, head.length) };
+      pos = dataStart + size.value;
+    }
+    if (!seekHead) return null;
+    const positions = new Map<number, number>();
+    for (const seek of children(head, seekHead.dataStart, seekHead.end).filter((e) => e.id === CUES_ID.seek)) {
+      const fields = children(head, seek.dataStart, seek.end);
+      const idField = fields.find((f) => f.id === CUES_ID.seekId);
+      const posField = fields.find((f) => f.id === CUES_ID.seekPosition);
+      if (!idField || !posField) continue;
+      positions.set(readUint(head, idField.dataStart, idField.end - idField.dataStart), readUint(head, posField.dataStart, posField.end - posField.dataStart));
+    }
+    const cuesAt = positions.get(CUES_ID.cues);
+    if (cuesAt === undefined) return null;
+
+    // La scala dei timestamp (Info), 1 ms se manca.
+    let scaleNs = 1_000_000;
+    const infoAt = positions.get(CUES_ID.info);
+    if (infoAt !== undefined) {
+      const info = await readAt(handle, segmentData + infoAt, 4096);
+      bytesRead += info.length;
+      const el = children(info, 0, info.length)[0];
+      if (el?.id === CUES_ID.info) {
+        const scale = children(info, el.dataStart, el.end).find((f) => f.id === CUES_ID.timestampScale);
+        if (scale) scaleNs = readUint(info, scale.dataStart, scale.end - scale.dataStart);
+      }
+    }
+
+    // L'indice: intestazione, poi tutto il contenuto.
+    const header = await readAt(handle, segmentData + cuesAt, 16);
+    const id = readId(header, 0);
+    const size = id && readVint(header, id.length);
+    if (!id || id.id !== CUES_ID.cues || !size || size.unknown || size.value > CUES_MAX_BYTES) return null;
+    const cues = await readAt(handle, segmentData + cuesAt + id.length + size.length, size.value);
+    bytesRead += header.length + cues.length;
+    const ends = new Map<number, number>();
+    for (const point of children(cues, 0, cues.length).filter((e) => e.id === CUES_ID.cuePoint)) {
+      const fields = children(cues, point.dataStart, point.end);
+      const time = fields.find((f) => f.id === CUES_ID.cueTime);
+      if (!time) continue;
+      const ticks = readUint(cues, time.dataStart, time.end - time.dataStart);
+      for (const tp of fields.filter((f) => f.id === CUES_ID.cueTrackPositions)) {
+        const tf = children(cues, tp.dataStart, tp.end);
+        const track = tf.find((f) => f.id === CUES_ID.cueTrack);
+        if (!track) continue;
+        const duration = tf.find((f) => f.id === CUES_ID.cueDuration);
+        const endTicks = ticks + (duration ? readUint(cues, duration.dataStart, duration.end - duration.dataStart) : 0);
+        const n = readUint(cues, track.dataStart, track.end - track.dataStart);
+        const ms = Math.round((endTicks * scaleNs) / 1000) / 1000;
+        ends.set(n, Math.max(ends.get(n) ?? -Infinity, ms));
+      }
+    }
+    return { ends, bytesRead };
+  } finally {
+    await handle.close();
+  }
+}

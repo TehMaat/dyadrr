@@ -86,7 +86,17 @@ example an extended version against the theatrical one. If instead the film
 is the same and it's the audio of the last part that doesn't match (a
 different remix), with `--video-check merge` and a constant video Dyadrr also
 searches the boundary with the scene cuts (since 0.31.0,
-[CLI](cli.md#video-check)).
+[CLI](cli.md#video-check)). Since 0.33.0, when Dyadrr recognizes the end
+credits, the coverage is counted on the film without the credits
+(`measurement.commonMaterial.creditsExcluded`).
+
+**`ENDING_WITHOUT_ITALIAN`.** The Italian stops more than one minute before
+the end credits start: the film would end without Italian. Usually the Italian
+disc has a different or shorter ending, or the audio of the end doesn't match.
+The report says where the Italian stops and where the credits start
+(`measurement.credits`, with the four signals: subtitles, chapters, audio and
+video). There is no way to accept it anyway. If the recognition looks wrong,
+the signals in the report say which one decided.
 
 ## The errors
 

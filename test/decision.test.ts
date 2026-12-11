@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { loadCalibration } from '../src/calibration.js';
 import { DyadrrError } from '../src/codes.js';
 import {
+  applyEndingCheck,
   checkStructure,
   checkpointPeak,
   decide,
@@ -763,3 +764,76 @@ test('CHECKPOINT_UNMATCHED: con il video in diagnose il messaggio dice il video'
   assert.equal(ok.offset?.source, 'audio');
 });
 
+
+// ---------------------------------------------------------------- titoli di coda e finale (§4.11, §9.7)
+
+test('copertura sul film senza i titoli di coda: i titoli non contano come film non verificato', () => {
+  // Materiale in comune fino a 105 min su 120: 87,5% del video, rifiutato.
+  const end = 6_300_000;
+  const input = base({ checkpoints: series(() => S, positions(30, START, end)), commonMaterial: { startMs: START, endMs: end, probes: [] } });
+  const without = decide(input, cal);
+  assert.deepEqual(reasons(without), ['LOW_COVERAGE']);
+  assert.equal(without.commonMaterial!.creditsExcluded, false);
+  // Titoli riconosciuti da 110 min: la copertura è sul film fino a 110 min, 95,4%.
+  const r = decide({ ...input, credits: { startMs: 6_600_000, filmStartMs: 0 } }, cal);
+  assert.equal(r.decision, 'eligible', JSON.stringify(r.reasons));
+  assert.equal(r.commonMaterial!.coverage, Math.round(((end - START) / 6_600_000) * 1e4) / 1e4);
+  assert.equal(r.commonMaterial!.creditsExcluded, true);
+  assert.equal(r.checks.find((c) => c.name === 'coverage')!.detail, 'without the end credits');
+  // Il controllo del finale aspetta il piano.
+  assert.equal(result(r, 'ending'), 'skipped');
+  // Il materiale in comune oltre l'inizio dei titoli non conta.
+  const past = decide({ ...base(), credits: { startMs: 6_600_000, filmStartMs: 0 } }, cal);
+  assert.equal(past.commonMaterial!.coverage, Math.round(((6_600_000 - START) / 6_600_000) * 1e4) / 1e4);
+});
+
+test('ENDING_WITHOUT_ITALIAN: l\'italiano si ferma prima dei titoli di coda oltre la tolleranza', () => {
+  const credits = { startMs: 7_110_000, filmStartMs: 0 };
+  // L'italiano fino a 1:41:38, i titoli da 1:58:30: 16,9 min di film senza italiano.
+  const refused = decide({ ...base(), credits }, cal);
+  const ending = applyEndingCheck(refused, { creditsStartMs: credits.startMs, italianEndMs: 6_098_000 }, cal)!;
+  assert.equal(refused.decision, 'refused');
+  assert.deepEqual(reasons(refused), ['ENDING_WITHOUT_ITALIAN']);
+  assert.match(refused.reasons[0]!.message, /16\.9 min before the end credits start/);
+  assert.deepEqual([ending.result, ending.missingMs], ['fail', 1_012_000]);
+  assert.equal(refused.checks.at(-1)!.name, 'ending');
+  // Entro la tolleranza (60 s) passa.
+  const ok = decide({ ...base(), credits }, cal);
+  const within = applyEndingCheck(ok, { creditsStartMs: credits.startMs, italianEndMs: credits.startMs - 45_000 }, cal)!;
+  assert.deepEqual([ok.decision, within.result, within.missingMs], ['eligible', 'pass', 45_000]);
+  // Rifatto con un altro piano, il controllo si riscrive: il rifiuto sparisce.
+  applyEndingCheck(refused, { creditsStartMs: credits.startMs, italianEndMs: 7_190_000 }, cal);
+  assert.deepEqual([refused.decision, reasons(refused), result(refused, 'ending')], ['eligible', [], 'pass']);
+  // Senza titoli riconosciuti non c'è controllo.
+  const none = decide(base(), cal);
+  assert.equal(result(none, 'ending'), 'pass');
+  assert.equal(applyEndingCheck(none, { creditsStartMs: null, italianEndMs: 100 }, cal)!.result, 'not-recognized');
+  assert.equal(none.decision, 'eligible');
+});
+
+test('controllo del finale con la fine in sospeso: rifiuto solo se ogni valore lascia il finale senza italiano', () => {
+  const credits = { startMs: 7_110_000, filmStartMs: 0 };
+  const keepOrDrop = (dropEnd: number, keepEnd: number | null) => ({
+    creditsStartMs: credits.startMs,
+    italianEndMs: null,
+    alternatives: [
+      { choice: '--edge-mismatch', value: 'keep', italianEndMs: keepEnd },
+      { choice: '--edge-mismatch', value: 'drop', italianEndMs: dropEnd },
+    ],
+  });
+  // drop taglia l'italiano 17 min prima dei titoli, keep arriva in fondo: passa, e drop sarà rifiutato al merge.
+  const r = decide({ ...base(), credits }, cal);
+  const pending = applyEndingCheck(r, keepOrDrop(6_098_000, 7_190_000), cal)!;
+  assert.equal(r.decision, 'eligible');
+  assert.equal(pending.result, 'pending');
+  assert.deepEqual(pending.refusedValues, [{ choice: '--edge-mismatch', value: 'drop', missingMs: 1_012_000 }]);
+  assert.match(r.checks.find((c) => c.name === 'ending')!.detail!, /with --edge-mismatch drop/);
+  // Tutti e due i valori lasciano il finale senza italiano: rifiuto subito.
+  const both = decide({ ...base(), credits }, cal);
+  assert.equal(applyEndingCheck(both, keepOrDrop(6_098_000, 6_500_000), cal)!.result, 'fail');
+  assert.deepEqual(reasons(both), ['ENDING_WITHOUT_ITALIAN']);
+  // Senza una fine nota per nessun valore, si controlla al merge.
+  const later = decide({ ...base(), credits }, cal);
+  assert.equal(applyEndingCheck(later, { creditsStartMs: credits.startMs, italianEndMs: null, alternatives: [] }, cal)!.result, 'pending');
+  assert.equal(later.decision, 'eligible');
+});

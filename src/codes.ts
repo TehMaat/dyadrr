@@ -16,6 +16,7 @@ export const REFUSAL_CODES = [
   'DRIFT',
   'TOO_FEW_CHECKPOINTS',
   'LOW_COVERAGE',
+  'ENDING_WITHOUT_ITALIAN',
 ] as const;
 
 export const ERROR_CODES = [

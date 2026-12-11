@@ -1,5 +1,5 @@
 import type { Calibration } from './calibration.js';
-import type { GivenChoices } from './choices.js';
+import { CHOICES, type GivenChoices } from './choices.js';
 import { DyadrrError } from './codes.js';
 import {
   ANALYSIS_RATE,
@@ -13,7 +13,9 @@ import {
   type Mix,
 } from './audio.js';
 import { findPeaks, stretch } from './correlation.js';
+import { CREDITS_STEPS, measureCredits, type CreditsMeasure } from './credits.js';
 import {
+  applyEndingCheck,
   checkStructure,
   checkpointPeak,
   decide,
@@ -28,6 +30,8 @@ import {
   type DecisionInput,
   type DecisionReport,
   type EdgeProbe,
+  type EndingInput,
+  type EndingReport,
   type Match,
   type TransferProbe,
 } from './decision.js';
@@ -246,6 +250,8 @@ export interface Measurement {
   } | null;
   /** Controllo del video (§4.10); `null` se non letto. */
   video: VideoMeasure | null;
+  /** Titoli di coda (§4.11, dalla 0.41); `null` se la misura non è arrivata fin lì. */
+  credits: CreditsMeasure | null;
   /** Byte letti da ogni file (§11.2, punto 4). */
   bytesRead: { reference: number; donor: number };
 }
@@ -254,7 +260,7 @@ export interface Measurement {
  * Fasi dell'analisi per l'avanzamento (§11.1): ancore, confini, punti di
  * conferma, video (§4.10), ricerche oltre i confini, trasferimento, piano.
  */
-export type AnalysisPhase = 'anchors' | 'edges' | 'checkpoints' | 'video' | 'edge-probes' | 'transfer' | 'plan';
+export type AnalysisPhase = 'anchors' | 'edges' | 'checkpoints' | 'video' | 'edge-probes' | 'transfer' | 'credits' | 'plan';
 
 export interface MeasureProgress {
   phase: AnalysisPhase;
@@ -565,6 +571,7 @@ export async function measurePair(
     mainPair,
     transfer: null,
     video: null,
+    credits: null,
     ...fields,
     bytesRead: { reference: ref.bytes, donor: donor.bytes },
   });
@@ -1021,7 +1028,19 @@ export async function measurePair(
   const best = bestTransfer(candidates, perTrack, cal);
   progress('transfer', transferAt.length, transferAt.length);
 
+  // 6. Titoli di coda (§4.11, dalla 0.41), su ogni coppia che arriva fin qui.
+  let creditSteps = 0;
+  progress('credits', 0, CREDITS_STEPS);
+  const credits = await measureCredits(ref.file, donor.file, S, pair.reference, cal, {
+    tools,
+    signal: options.signal,
+    onStep: () => progress('credits', ++creditSteps, CREDITS_STEPS),
+  });
+  ref.bytes += credits.bytesRead.reference;
+  donor.bytes += credits.bytesRead.donor;
+
   return result({
+    credits,
     anchorOffsetMs: S,
     boundaries,
     checkpoints,
@@ -1185,15 +1204,30 @@ export function decisionMeasures(m: Measurement): Omit<DecisionInput, 'files' | 
     ...(m.transfer ? { transfer: m.transfer.probes, transferSameFormat: m.transfer.sameFormat } : {}),
     mainPair: m.mainPair,
     video: m.video,
+    ...(m.credits ? { credits: { startMs: m.credits.startMs, filmStartMs: m.credits.filmStartMs } } : {}),
   };
+}
+
+/**
+ * La fine dell'italiano nel piano per il controllo del finale (§9.7): quella
+ * del piano o, se dipende da una scelta in sospeso (`--edge-mismatch`,
+ * `--tail`), quella di ogni valore.
+ */
+export function endingInput(credits: CreditsMeasure | null, plan: Plan): EndingInput {
+  const alternatives = plan.italian.endMs !== null ? [] : plan.choices
+    .filter((c) => plan.pending.includes(c.name) && (c.name === 'edgeMismatch' || c.name === 'tail'))
+    .flatMap((c) => c.effects.map((e) => ({ choice: CHOICES[c.name].option, value: e.value, italianEndMs: e.italianEndMs })));
+  return { creditsStartMs: credits?.startMs ?? null, italianEndMs: plan.italian.endMs, alternatives };
 }
 
 export interface PairAnalysis {
   report: DecisionReport;
   /** `null` se un controllo strutturale ha già deciso: niente da misurare. */
   measurement: Measurement | null;
-  /** Piano di inizio e fine (`plan.ts`), solo per una coppia idonea. */
+  /** Piano di inizio e fine (`plan.ts`), per una coppia idonea o rifiutata dal controllo del finale. */
   plan: Plan | null;
+  /** Il controllo del finale (§9.7, dalla 0.41), dopo il piano; `null` se non si è arrivati al piano. */
+  ending: EndingReport | null;
 }
 
 export interface AnalyzeOptions extends MeasureOptions {
@@ -1214,11 +1248,11 @@ export async function analyzePair(
   options: AnalyzeOptions = {},
 ): Promise<PairAnalysis> {
   const structure = checkStructure({ files, originalLanguage }, cal);
-  if (structure.decision !== 'eligible') return { report: structure, measurement: null, plan: null };
+  if (structure.decision !== 'eligible') return { report: structure, measurement: null, plan: null, ending: null };
   const roles = structure.roles!;
   const measurement = await measurePair(files, roles, structure.measureLanguage!.language, cal, options);
   const report = decide({ files, originalLanguage, ...decisionMeasures(measurement) }, cal);
-  if (report.decision !== 'eligible') return { report, measurement, plan: null };
+  if (report.decision !== 'eligible') return { report, measurement, plan: null, ending: null };
   // Il piano parte dallo S definitivo, intero, e dai confini del materiale in comune.
   if (!report.offset || !measurement.boundaries) throw new DyadrrError('INTERNAL', 'eligible pair without offset or boundaries');
   options.onProgress?.({ phase: 'plan', done: 0, total: null });
@@ -1231,5 +1265,7 @@ export async function analyzePair(
     cal,
     { ...options, offsetFromVideo: report.offset.source === 'video' },
   );
-  return { report, measurement, plan };
+  // Il controllo del finale (§9.7): dopo il piano, che dice dove si ferma l'italiano.
+  const ending = applyEndingCheck(report, endingInput(measurement.credits, plan), cal);
+  return { report, measurement, plan, ending };
 }

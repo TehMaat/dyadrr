@@ -1,6 +1,6 @@
 {
   "name": "dyadrr",
-  "version": "0.32.0",
+  "version": "0.33.0",
   "description": "Unisce l'audio italiano di un rip al video migliore di un altro, senza ricodificare",
   "license": "AGPL-3.0-only",
   "private": true,

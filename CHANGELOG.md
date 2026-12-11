@@ -4,6 +4,19 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-11
+
+### New
+- **Films that end without Italian are refused**: Dyadrr now recognizes where the end credits of the reference start, from four independent signals: the end of the subtitles (read from the MKV index), the last chapter, the center channel dropping against L+R (only music) and dark keyframes with few cuts (text on black). The start counts only when at least two signals agree within 60 s and the video is one of them; it is the latest of the agreeing signals. If the Italian of the plan stops more than one minute before the credits, the pair is refused with the new code `ENDING_WITHOUT_ITALIAN`, with the minutes of film left without Italian in the message. With a pending `--edge-mismatch` or `--tail`, a value that would leave the ending without Italian is refused at the merge (#69).
+- **Coverage on the film**: when the end credits are recognized, `LOW_COVERAGE` looks at how much of the film before the credits is verified; the credits no longer count as unverified film (#69).
+- **End credits in the report**: `measurement.credits` (the instant of each signal, the agreeing ones, the accepted start or the reason it was not recognized, and the ending check in `ending`), `commonMaterial.creditsExcluded`, the check `ending` and the progress phase `credits` (#69).
+
+### Upgrade notes
+- Pairs that passed with the Italian cut before the end credits are now refused with `ENDING_WITHOUT_ITALIAN`: analyze them again before merging (#69).
+- Calibration 9: new provisional values `creditsAgreementMs`, `creditsMaxMs`, `creditsMaxFraction`, `creditsCenterDb`, `creditsDarkLuma`, `creditsSceneThreshold`, `creditsMaxCutsPerMin` and `endingToleranceMs`; a calibration file without them is `BAD_ARGUMENTS` (#69).
+- `dyadrr-pairs`: imported reports without `measurement.credits` are `stale` and must be measured again (#69).
+- Every analysis reads a few more seconds of audio and the keyframes of a few minutes of video at the end of the reference (#69).
+
 ## [0.32.0] - 2026-12-11
 
 ### Fixed
