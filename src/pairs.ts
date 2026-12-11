@@ -171,6 +171,12 @@ export const ANALYSIS_CHANGES: readonly AnalysisChange[] = [
     // Cambia la copertura di ogni coppia misurata e aggiunge un rifiuto.
     stale: (r) => r.measurement != null && r.measurement.credits === undefined,
   },
+  {
+    version: '0.34.0',
+    what: 'end credits: subtitle ends from the block headers when the index lacks them (MakeMKV), at least two samples without dialogue after the last dialogue, video read further back while all dark',
+    // Cambia i titoli non riconosciuti e quelli riconosciuti senza nessuna fine dei sottotitoli.
+    stale: (r) => r.measurement?.credits != null && (r.measurement.credits.startMs === null || r.measurement.credits.subtitles.length === 0),
+  },
 ];
 
 /**

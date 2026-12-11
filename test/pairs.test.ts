@@ -501,35 +501,53 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
   const current = { dyadrr: dyadrrVersion(), calibration: cal.version };
   const moved = spec({ inputs: ['c/Arrivi/donor.mkv', 'c/Arrivi/reference.mkv'], report: 'r.json' });
   assert.deepEqual(checkImport(eligible, moved, current), { from: eligible.dyadrr, differences: [], stale: null });
-  const old = variant((r) => (r.dyadrr = '0.13.1'));
+  // Titoli riconosciuti con la fine dei sottotitoli: un report che la 0.34.0 non cambia (#81).
+  const recognized = (r: Report) => {
+    Object.assign(r.measurement!.credits!, {
+      startMs: 7_110_000,
+      agreeing: ['subtitles', 'video'],
+      reason: null,
+      subtitles: [{ file: 'reference', trackId: 3, endMs: 7_105_000, source: 'index' }],
+    });
+  };
+  // I report di prova si confrontano su questa base, che nessuna versione dopo la 0.33.0 cambia.
+  const known = (change: (r: Report) => void) => variant((r) => (recognized(r), change(r)));
+  const old = known((r) => (r.dyadrr = '0.13.1'));
   assert.deepEqual(checkImport(old, moved, current), {
     from: '0.13.1',
     differences: ANALYSIS_CHANGES.filter((c) => !c.stale(old)).map((c) => `${c.version}: ${c.what}`),
     stale: null,
   });
-  assert.equal(checkImport(old, moved, current).differences.length, 19);
+  assert.equal(checkImport(old, moved, current).differences.length, 20);
+  // Dalla 0.34.0 i titoli sui rip di MakeMKV (#81): i report con i titoli non riconosciuti o senza la fine di nessun sottotitolo.
+  const makemkv = ANALYSIS_CHANGES.find((c) => c.version === '0.34.0')!;
+  assert.equal(makemkv.stale(old), false);
+  assert.equal(makemkv.stale(eligible), eligible.measurement!.credits!.startMs === null);
+  assert.equal(makemkv.stale(variant((r) => (recognized(r), (r.measurement!.credits!.startMs = null)))), true);
+  assert.equal(makemkv.stale(variant((r) => (recognized(r), (r.measurement!.credits!.subtitles = [])))), true);
+  assert.equal(makemkv.stale(variant((r) => (r.measurement = null))), false);
   // Dalla 0.33.0 i titoli di coda cambiano la copertura e aggiungono un rifiuto (#69): ogni report senza la loro misura.
   const credits = ANALYSIS_CHANGES.find((c) => c.version === '0.33.0')!;
   assert.equal(credits.stale(old), false);
-  assert.equal(credits.stale(variant((r) => delete (r.measurement as { credits?: unknown }).credits)), true);
-  assert.equal(credits.stale(variant((r) => (r.measurement = null))), false);
+  assert.equal(credits.stale(known((r) => delete (r.measurement as { credits?: unknown }).credits)), true);
+  assert.equal(credits.stale(known((r) => (r.measurement = null))), false);
   // Dalla 0.31.0 i confini con il video cambiano i report con il video costante in merge (#67).
   const edges = ANALYSIS_CHANGES.find((c) => c.version === '0.31.0')!;
   assert.equal(edges.stale(old), false);
   const constant = (mode: 'merge' | 'diagnose') =>
     ({ mode, result: 'constant' as const, offsetMs: 0, frames: 0, medianMs: 0, stretches: [], windows: [], edges: [] });
-  assert.equal(edges.stale(variant((r) => (r.measurement!.video = constant('merge')))), true);
-  assert.equal(edges.stale(variant((r) => (r.measurement!.video = constant('diagnose')))), false);
+  assert.equal(edges.stale(known((r) => (r.measurement!.video = constant('merge')))), true);
+  assert.equal(edges.stale(known((r) => (r.measurement!.video = constant('diagnose')))), false);
   // Dalla 0.32.0 le finestre del video seguono i tratti dell'audio (#66): ogni report con il video letto.
   const stretches = ANALYSIS_CHANGES.find((c) => c.version === '0.32.0')!;
   assert.equal(stretches.stale(old), false);
-  assert.equal(stretches.stale(variant((r) => (r.measurement!.video = constant('diagnose')))), true);
+  assert.equal(stretches.stale(known((r) => (r.measurement!.video = constant('diagnose')))), true);
   // Dalla 0.29.0 un picco netto ma poco somigliante a S non lascia il punto senza corrispondenza (#32).
   const weak = ANALYSIS_CHANGES.find((c) => c.version === '0.29.0')!;
   assert.equal(weak.stale(old), false);
-  assert.equal(weak.stale(variant((r) => (r.measurement!.checkpoints![3]!.outcome = 'unmatched'))), true);
+  assert.equal(weak.stale(known((r) => (r.measurement!.checkpoints![3]!.outcome = 'unmatched'))), true);
   // Dalla 0.21.2 un ingresso che finisce dopo la durata dichiarata non è troncato
-  const overshoot = variant((r) => {
+  const overshoot = known((r) => {
     r.dyadrr = '0.21.1';
     const integrity = r.inputs[1]!.integrity;
     Object.assign(integrity, { result: 'fail', declaredDurationMs: 7_303_296, lastTimestampMs: 7_304_334 });
@@ -545,7 +563,7 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
   assert.match(checkImport(recentJumps, moved, current).stale!, /^Dyadrr 0\.17\.0, changed in 0\.18\.0: jumps below a frame/);
   // Dalla 0.19.0 un picco a S poco netto è non conclusivo: un report con un
   // punto senza corrispondenza va rimisurato.
-  const unmatched = variant((r) => {
+  const unmatched = known((r) => {
     r.dyadrr = '0.18.1';
     r.decision = 'refused';
     r.reasons = [{ code: 'CHECKPOINT_UNMATCHED', message: 'no match' }];
@@ -553,26 +571,26 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
   });
   assert.match(checkImport(unmatched, moved, current).stale!, /^Dyadrr 0\.18\.1, changed in 0\.19\.0: a similar but not unique peak/);
   // Dalla 0.24.0 un punto senza corrispondenza si riprova sulle altre coppie: anche un report recente va rimisurato.
-  const recentUnmatched = variant((r) => {
+  const recentUnmatched = known((r) => {
     Object.assign(r, structuredClone(unmatched));
     r.dyadrr = '0.23.0';
   });
   assert.match(checkImport(recentUnmatched, moved, current).stale!, /^Dyadrr 0\.23\.0, changed in 0\.24\.0: a checkpoint without a match is tried again/);
   // Dalla 0.27.0 un picco a S poco netto non sposta un confine (#60): un report
   // con ricerche oltre i confini va rimisurato; uno con i confini agli estremi no.
-  const beyond = variant((r) => {
+  const beyond = known((r) => {
     r.dyadrr = '0.26.1';
     r.measurement!.edgeProbes = [{ side: 'end', positionMs: 5_897_730, match: { offsetMs: -986.493, ncc: 0.9555, ratio: 1.0568 } }];
   });
   assert.match(checkImport(beyond, moved, current).stale!, /^Dyadrr 0\.26\.1, changed in 0\.27\.0: a boundary test with a similar/);
-  assert.equal(checkImport(variant((r) => {
+  assert.equal(checkImport(known((r) => {
     r.dyadrr = '0.26.1';
     r.measurement!.edgeProbes = [];
   }), moved, current).stale, null);
   // Dalla 0.22.0 un punto muto si sposta sul contenuto con il margine sopra
   // E_min: un report con un punto spostato su un tratto quasi muto va
   // rimisurato (Mercante di Varno); uno spostato su un tratto forte no.
-  const faint = (energyDbfs: number) => variant((r) => {
+  const faint = (energyDbfs: number) => known((r) => {
     r.dyadrr = '0.21.2';
     const c = r.measurement!.checkpoints![0]!;
     Object.assign(c, { requestedMs: c.positionMs - 15_500, energyDbfs });
@@ -580,22 +598,22 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
   assert.match(checkImport(faint(-49.23), moved, current).stale!, /^Dyadrr 0\.21\.2, changed in 0\.22\.0: a silent checkpoint window/);
   assert.equal(checkImport(faint(-30), moved, current).stale, null);
   assert.equal(movedToFaintContent(eligible), false);
-  assert.equal(checkImport(variant((r) => (r.dyadrr = '0.12.0')), moved, current).stale, `Dyadrr 0.12.0, imports start from ${IMPORT_SINCE}`);
+  assert.equal(checkImport(known((r) => (r.dyadrr = '0.12.0')), moved, current).stale, `Dyadrr 0.12.0, imports start from ${IMPORT_SINCE}`);
   assert.match(checkImport(eligible, moved, { ...current, calibration: cal.version + 1 }).stale!, /^calibration \d+, now \d+$/);
   // La coppia di misura del report di prova è quella che sceglierebbe anche la 0.21.0.
   assert.equal(pairChoiceChanged(eligible), false);
-  assert.equal(pairChoiceChanged(variant((r) => (r.roles!.pairs = []))), false);
+  assert.equal(pairChoiceChanged(known((r) => (r.roles!.pairs = []))), false);
   // La taratura 5 cambia solo avvisi: un report della taratura 4 vale, con la differenza.
-  const cal4 = variant((r) => (r.calibration = { ...r.calibration!, version: 4 }));
+  const cal4 = known((r) => (r.calibration = { ...r.calibration!, version: 4 }));
   const imported4 = checkImport(cal4, moved, { ...current, calibration: 5 });
   assert.equal(imported4.stale, null);
   assert.ok(imported4.differences.some((d) => d.startsWith('calibration 5: ABRUPT_START')), JSON.stringify(imported4.differences));
-  assert.match(checkImport(variant((r) => (r.calibration = { ...r.calibration!, version: 3 })), moved, { ...current, calibration: 5 }).stale!, /^calibration 3, now 5$/);
-  assert.match(checkImport(variant((r) => (r.format = 0)), moved, current).stale!, /^report format 0/);
+  assert.match(checkImport(known((r) => (r.calibration = { ...r.calibration!, version: 3 })), moved, { ...current, calibration: 5 }).stale!, /^calibration 3, now 5$/);
+  assert.match(checkImport(known((r) => (r.format = 0)), moved, current).stale!, /^report format 0/);
 
   // Un report che non è di questa coppia è un errore dell'elenco.
   assert.throws(() => checkImport(null, moved, current), bad(/\[film\]: report r\.json: cannot be read/));
-  assert.throws(() => checkImport(variant((r) => (r.mode = 'merge')), moved, current), bad(/is not an analysis \(mode merge\)/));
+  assert.throws(() => checkImport(known((r) => (r.mode = 'merge')), moved, current), bad(/is not an analysis \(mode merge\)/));
   assert.throws(() => checkImport(errorReport('INPUT_BUSY'), moved, current), bad(/has decision error/));
   assert.throws(() => checkImport(eligible, spec({ inputs: ['a.mkv', 'donor.mkv'], report: 'r.json' }), current), bad(/is about other files \(donor\.mkv, reference\.mkv\)/));
   assert.throws(() => checkImport(eligible, { ...moved, originalLanguage: 'eng' }, current), bad(/has original language none, the list eng/));

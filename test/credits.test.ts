@@ -10,15 +10,18 @@ import {
   creditsLimitMs,
   endingVerdict,
   measureCredits,
+  NO_VIDEO_SIGNAL,
   parseCreditsFrames,
+  readVideoBackwards,
   subtitleSignal,
   tailProbeIsCredits,
   videoSignal,
+  videoVerdict,
   type CreditsAudioSample,
   type CreditsFrame,
 } from '../src/credits.js';
 import { readInput } from '../src/inputs.js';
-import { readCueEnds } from '../src/matroska.js';
+import { readCueEnds, scanBlockEnds } from '../src/matroska.js';
 import { mkvmerge, run, settle, tempDir } from './helpers/mkv.js';
 
 // Titoli di coda (studio §4.11, TehMaat/dyadrr#69): i quattro segnali, l'accordo
@@ -38,7 +41,7 @@ test('durata massima dei titoli: 15 minuti o il 15% del film, la minore', () => 
 });
 
 test('segnale dei sottotitoli: la fine del gruppo più numeroso, senza le tracce che continuano sui titoli', () => {
-  const end = (endMs: number, file: 'reference' | 'donor' = 'reference', trackId = 1) => ({ file, trackId, endMs });
+  const end = (endMs: number, file: 'reference' | 'donor' = 'reference', trackId = 1) => ({ file, trackId, endMs, source: 'index' as const });
   // Due tracce finiscono con l'ultima battuta, una (per non udenti) continua sulle canzoni dei titoli.
   assert.equal(subtitleSignal([end(7_105_000), end(7_100_000, 'donor'), end(7_400_000, 'reference', 3)], WINDOW, FILM_END, cal), 7_105_000);
   // A parità di tracce, il gruppo più tardo.
@@ -70,6 +73,13 @@ test('segnale dell\'audio: la musica dopo l\'ultimo tratto di dialogo sul centra
   // Tutta musica (o tutto dialogo fino in fondo): non si sa dove cominciano i titoli.
   assert.equal(audioSignal(samples.map((s) => ({ ...s, centerDbfs: -45 })), cal), null);
   assert.equal(audioSignal(samples.map((s) => ({ ...s, centerDbfs: -24 })), cal), null);
+  // TehMaat/dyadrr#81: la musica dei titoli forte sul centrale sembra dialogo fino in fondo, e
+  // l'ultimo campione è quasi muto. Un campione solo dopo l'ultimo dialogo non è l'inizio dei titoli.
+  const fading = samples.map((s, i) => (i < 29 ? { ...s, centerDbfs: -24 } : { ...s, centerDbfs: -52, leftRightDbfs: -58 }));
+  assert.equal(audioSignal(fading, cal), null);
+  // Due bastano.
+  const two = samples.map((s, i) => (i < 28 ? { ...s, centerDbfs: -24 } : { ...s, centerDbfs: -52, leftRightDbfs: -58 }));
+  assert.equal(audioSignal(two, cal), at(28));
 });
 
 test('segnale del video: testo su nero con pochi tagli dopo l\'ultimo tratto chiaro', () => {
@@ -85,9 +95,43 @@ test('segnale del video: testo su nero con pochi tagli dopo l\'ultimo tratto chi
   // Il tratto letto finisce troppo presto dopo l'inizio, o è tutto scuro (l'inizio è prima).
   assert.equal(videoSignal(frames(CREDITS - 240_000, CREDITS + 20_000, film), CREDITS + 20_000, cal), null);
   assert.equal(videoSignal(frames(CREDITS, end, () => 18), end, cal), null);
+  // Il motivo dice quale condizione manca (TehMaat/dyadrr#81).
+  assert.match(videoVerdict(frames(CREDITS, end, () => 18), end, cal).reason!, /dark throughout/);
+  assert.equal(videoVerdict(frames(CREDITS, end, () => 18), end, cal).darkThroughout, true);
+  assert.match(videoVerdict(frames(CREDITS - 240_000, end, () => 110), end, cal).reason!, /bright up to the end/);
+  assert.match(videoVerdict(frames(CREDITS - 240_000, CREDITS + 20_000, film), CREDITS + 20_000, cal).reason!, /last 20 s, less than 30 s/);
+  assert.match(videoVerdict(frames(CREDITS - 240_000, end, film, (t) => (t % 10_000 === 0 ? 0.6 : 0.01)), end, cal).reason!, /cuts per minute, not text on black/);
+  assert.deepEqual(videoVerdict(frames(CREDITS - 240_000, end, film, cuts), end, cal), { atMs: CREDITS, reason: null, darkThroughout: false });
   // Le prove della coda: scure, o una scena dopo i titoli.
   assert.equal(tailProbeIsCredits(frames(0, 20_000, () => 18), cal), true);
   assert.equal(tailProbeIsCredits(frames(0, 20_000, () => 110), cal), false);
+});
+
+test('video letto all\'indietro: un tratto tutto scuro vuol dire titoli cominciati prima', async () => {
+  // Il film chiaro fino a CREDITS, poi testo su nero; un solo segnale tardo, 5 minuti dopo.
+  const luma = (t: number) => (t >= CREDITS ? 18 : 110);
+  const read = async (fromMs: number, toMs: number) => ({
+    frames: Array.from({ length: Math.floor((toMs - fromMs) / 1000) }, (_, i) => ({ timeMs: fromMs + i * 1000, luma: luma(fromMs + i * 1000), scene: 0.01 })),
+    bytesRead: 10,
+  });
+  const late = CREDITS + 5 * MIN;
+  const found = await readVideoBackwards(read, late - 120_000, FILM_END, WINDOW, cal);
+  assert.equal(found.verdict.atMs, CREDITS);
+  // Il tratto letto (da 3 minuti dopo CREDITS) è tutto scuro: una lettura indietro di 4 minuti.
+  assert.deepEqual(found.stretches.map((s) => s.startMs), [late - 120_000 - 240_000, late - 120_000]);
+  assert.equal(found.bytesRead, 20);
+  // Scuro dall'inizio della finestra: niente segnale, e il motivo lo dice.
+  const darkRead = async (a: number, b: number) => {
+    const r = await read(a, b);
+    return { ...r, frames: r.frames.map((f) => ({ ...f, luma: 18 })) };
+  };
+  const dark = await readVideoBackwards(darkRead, late - 120_000, FILM_END, WINDOW, cal);
+  assert.equal(dark.verdict.atMs, null);
+  assert.equal(dark.stretches[0]!.startMs, WINDOW);
+  assert.equal(dark.verdict.reason, `${NO_VIDEO_SIGNAL}: the video is dark from the start of the credits window`);
+  // Con un tratto chiaro nel primo tratto letto non si legge altro.
+  const near = await readVideoBackwards(read, CREDITS - 120_000, FILM_END, WINDOW, cal);
+  assert.equal(near.stretches.length, 1);
 });
 
 test('fotogrammi chiave dall\'uscita di metadata=print', () => {
@@ -150,12 +194,31 @@ test('indice del MKV: la fine dell\'ultimo sottotitolo di ogni traccia, con la s
   });
 });
 
+test('blocchi dai cluster: la fine dell\'ultimo sottotitolo di una traccia che l\'indice non ha', async () => {
+  const video = join(dir, 'blocks-video.mkv');
+  run('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=160x120:rate=24', '-t', '60', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '48', video]);
+  const srt = join(dir, 'blocks.srt');
+  writeFileSync(srt, '1\n00:00:05,000 --> 00:00:07,000\nuno\n\n2\n00:00:50,000 --> 00:00:52,500\ndue\n');
+  // Come un rip di MakeMKV: nell'indice solo il video.
+  const out = mkvmerge(join(dir, 'blocks.mkv'), [video, '--cues', '0:none', srt]);
+  const cues = await readCueEnds(out);
+  assert.ok(cues);
+  assert.equal(cues.ends.has(2), false);
+  for (const fromMs of [0, 30_000]) {
+    const scan = await scanBlockEnds(out, new Set([2]), fromMs);
+    assert.ok(scan);
+    assert.equal(scan.ends.get(2), 52_500);
+    assert.equal(scan.ends.has(1), false);
+    assert.ok(scan.bytesRead > 0);
+  }
+});
+
 /**
  * Un film di 200 s: 160 s di film (video chiaro, dialogo sul centrale, un
  * sottotitolo fino a 158 s), poi 40 s di titoli (testo su nero, solo musica su
  * L e R) con l'ultimo capitolo a 160 s.
  */
-async function creditsFilm(): Promise<string> {
+async function creditsFilm(options: { subtitleCues?: boolean } = {}): Promise<string> {
   const raw = join(dir, 'credits-raw.mkv');
   run('ffmpeg', [
     '-v', 'error', '-y',
@@ -174,7 +237,9 @@ async function creditsFilm(): Promise<string> {
   writeFileSync(srt, '1\n00:00:10,000 --> 00:00:12,000\nuno\n\n2\n00:02:36,000 --> 00:02:38,000\nultima battuta\n');
   const chapters = join(dir, 'chapters.txt');
   writeFileSync(chapters, 'CHAPTER01=00:00:00.000\nCHAPTER01NAME=Film\nCHAPTER02=00:02:40.000\nCHAPTER02NAME=Titoli\n');
-  return settle(mkvmerge(join(dir, 'credits.mkv'), ['--language', '1:eng', '--chapters', chapters, raw, '--language', '0:eng', srt]));
+  const name = options.subtitleCues === false ? 'credits-nocues.mkv' : 'credits.mkv';
+  const cues = options.subtitleCues === false ? ['--cues', '0:none'] : [];
+  return settle(mkvmerge(join(dir, name), ['--language', '1:eng', '--chapters', chapters, raw, '--language', '0:eng', ...cues, srt]));
 }
 
 test('titoli di coda su un MKV: i quattro segnali concordano, l\'inizio è il più tardo', async () => {
@@ -183,7 +248,7 @@ test('titoli di coda su un MKV: i quattro segnali concordano, l\'inizio è il pi
   const file = await readInput(await creditsFilm(), { calibration: short });
   const credits = await measureCredits(file, file, 0, file.audio[0]!, short);
   assert.ok(Math.abs(credits.filmEndMs - credits.windowStartMs - 60_000) < 1, String(credits.windowStartMs));
-  assert.deepEqual(credits.subtitles.map((s) => s.endMs), [158_000, 158_000]);
+  assert.deepEqual(credits.subtitles.map((s) => [s.endMs, s.source]), [[158_000, 'index'], [158_000, 'index']]);
   assert.equal(credits.signals.subtitles, 158_000);
   assert.equal(credits.signals.chapters, 160_000);
   // Il video dal primo fotogramma chiave scuro; l'audio al primo campione di musica (uno ogni 15 s).
@@ -194,4 +259,13 @@ test('titoli di coda su un MKV: i quattro segnali concordano, l\'inizio è il pi
   assert.equal(credits.reason, null);
   assert.ok(credits.bytesRead.reference > 0);
   assert.equal(credits.video[0]!.kind, 'stretch');
+});
+
+test('titoli di coda su un MKV senza i sottotitoli nell\'indice: la fine dai blocchi', async () => {
+  const short: Calibration = parseCalibration({ ...cal, values: { ...cal.values, creditsMaxFraction: 0.3 } });
+  const file = await readInput(await creditsFilm({ subtitleCues: false }), { calibration: short });
+  const credits = await measureCredits(file, file, 0, file.audio[0]!, short);
+  assert.deepEqual(credits.subtitles.map((s) => [s.endMs, s.source]), [[158_000, 'blocks'], [158_000, 'blocks']]);
+  assert.equal(credits.signals.subtitles, 158_000);
+  assert.deepEqual(credits.agreeing, ['subtitles', 'chapters', 'audio', 'video']);
 });

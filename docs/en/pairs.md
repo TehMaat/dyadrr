@@ -170,6 +170,7 @@ makes an earlier report outdated:
 | 0.31.0 | With `--video-check merge` and a constant video: the searches beyond the boundaries within the band of the video offset, and the boundaries searched with the video where the audio is not enough | it has a constant video in `merge` |
 | 0.32.0 | Video check: one window for each stretch of the audio at one offset, and more only where a gap would exceed `videoMaxGapMs` (was 12 even windows) | the video was read |
 | 0.33.0 | End credits recognized from subtitles, chapters, audio and video: coverage on the film without the credits, `ENDING_WITHOUT_ITALIAN` when the Italian stops before them | it has the measurement (without the end credits) |
+| 0.34.0 | End credits: subtitle ends from the block headers when the index lacks them (MakeMKV), at least two samples without dialogue after the last dialogue, video read further back while all dark | the end credits are not recognized, or no subtitle end was read |
 
 The same goes for the calibration (`CALIBRATION_CHANGES` in `src/pairs.ts`,
 since 0.21.0): a version that changes only warnings doesn't make the reports of

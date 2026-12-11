@@ -169,8 +169,8 @@ The end credits have their own method constants, in `src/credits.ts` (study
 | Constant | Value |
 |---|---|
 | Audio samples in the credits window | 2 s every 15 s |
-| Dialogue: samples in a row | 2 |
-| Video read around the instants proposed by the other signals | ±2 min (the whole window if none proposes one) |
+| Dialogue: samples in a row; samples that are not dialogue after the last dialogue, at least | 2; 2 |
+| Video read around the instants proposed by the other signals | ±2 min (the whole window if none proposes one); all dark: 4 min further back at a time, up to the start of the window |
 | Frame width for luma and scene score | 160 px, keyframes only |
 | Bright stretch before the credits: keyframes in a row | 2 |
 | Credits: at least this long in the stretch read, dark for at least this fraction | 30 s; 90% |
