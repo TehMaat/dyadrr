@@ -4,6 +4,19 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-11
+
+### Fixed
+- **A short step of the audio could be missed by the video check**: with `--video-check`, the video was read in 12 windows spread evenly over the common material, so a step of the audio lasting a few minutes could fall between two windows and the video was called constant without being looked at there. Now the checkpoints are split into stretches, one for each step of the audio (points at the same offset, or unmatched points), and each stretch gets its own window, on the point nearest its centre, tried again once if it has few cuts. A stretch without a valid window makes the result `insufficient` (#66).
+
+### New
+- **Faster video check**: windows are read only for the steps of the audio, plus one in the middle of any part of the common material left without windows for more than 30 min. With a single jump that's usually 2–4 windows instead of 12, so much less 4K decoding (#66).
+- **Stretches in the report**: `measurement.video.stretches` (first and last point, audio offset, points) and `stretch` in each window (#66).
+
+### Upgrade notes
+- Calibration 8: `videoWindowCount` and `videoMinWindows` are gone; a calibration file that still has them is `BAD_ARGUMENTS` (#66).
+- `dyadrr-pairs`: imported reports with `measurement.video` are `stale` and must be measured again (#66).
+
 ## [0.31.0] - 2026-12-11
 
 ### Fixed

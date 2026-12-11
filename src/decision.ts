@@ -14,7 +14,7 @@ import {
   type MeasureLanguageChoice,
   type TrackLanguageFields,
 } from './languages.js';
-import { videoChange, type VideoMeasure } from './video.js';
+import { uncoveredStretches, videoChange, type VideoMeasure } from './video.js';
 
 // Decisione (studio §9, test 1e): una funzione pura dalle misure e dalla
 // taratura al giudizio sulla coppia. Non legge file e non lancia programmi:
@@ -772,7 +772,9 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       const c = videoChange(video, rv.fps);
       return c ? `; the video changes too (${round1(c.fromMs)} ms, then ${round1(c.toMs)} ms from ${round1(c.atMs / 60_000)} min)` : '; the video changes too';
     }
-    return `; too few scene cuts to measure the video (${valid} valid windows of ${video.windows.length})`;
+    const uncovered = uncoveredStretches(video);
+    const stretches = uncovered > 0 ? `, ${uncovered} of ${video.stretches.length} stretches of the audio without one` : '';
+    return `; too few scene cuts to measure the video (${valid} valid windows of ${video.windows.length}${stretches})`;
   })();
 
   if (contradictory.length > 0) {
@@ -924,8 +926,8 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   if (videoS !== null) {
     pass('checkpoint-distribution', {
       measured: validWindows.length,
-      threshold: v.videoMinWindows,
-      detail: `replaced by the video: ${validWindows.length} valid windows`,
+      threshold: video!.stretches.length,
+      detail: `replaced by the video: ${validWindows.length} valid windows for ${video!.stretches.length} stretches of the audio`,
     });
   } else if (confirming.length < v.minConsistentCheckpoints) {
     problems.push(`${confirming.length} consistent checkpoints (minimum ${v.minConsistentCheckpoints})`);

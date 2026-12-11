@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "values": {
     "toleranceMs": 10,
     "maxOffsetMs": 180000,
@@ -29,11 +29,9 @@
     "inputBusyMs": 30000,
     "videoSceneThreshold": 0.12,
     "videoWindowMs": 60000,
-    "videoWindowCount": 12,
     "videoMinCuts": 3,
-    "videoMinWindows": 6,
     "videoMaxGapMs": 1800000,
     "videoAudioBandMs": 200
   },
-  "provisional": ["nccMin", "peakRatioMin", "weakPeakNccMin", "measureMixDiffersBand", "checkpointWindowMs", "silenceDbfs", "integrityToleranceMs", "longGapWithoutItalianMs", "transferCrossFormatToleranceMs", "abruptStartDbfs", "forcedSubsFraction", "videoSceneThreshold", "videoWindowMs", "videoWindowCount", "videoMinCuts", "videoMinWindows", "videoMaxGapMs", "videoAudioBandMs"]
+  "provisional": ["nccMin", "peakRatioMin", "weakPeakNccMin", "measureMixDiffersBand", "checkpointWindowMs", "silenceDbfs", "integrityToleranceMs", "longGapWithoutItalianMs", "transferCrossFormatToleranceMs", "abruptStartDbfs", "forcedSubsFraction", "videoSceneThreshold", "videoWindowMs", "videoMinCuts", "videoMaxGapMs", "videoAudioBandMs"]
 }

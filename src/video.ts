@@ -51,6 +51,27 @@ export interface VideoWindow {
   matched: number;
   /** Mediana delle differenze dei tagli accoppiati; `null` se la finestra non è valida. */
   offsetMs: number | null;
+  /**
+   * Il tratto dell'audio di cui è la finestra, indice in `VideoMeasure.stretches`
+   * (dalla 0.40); `null` per le finestre del buco massimo e oltre i confini.
+   */
+  stretch: number | null;
+}
+
+/**
+ * Un tratto dei punti di conferma a uno spostamento dell'audio (§4.10, dalla
+ * 0.40): una corsa di punti con un picco sicuro allo stesso spostamento, entro
+ * la tolleranza dal primo del tratto, o una corsa di punti senza
+ * corrispondenza. I punti non conclusivi non contano per nessun tratto.
+ */
+export interface VideoStretch {
+  /** Inizio del primo e dell'ultimo punto del tratto, nel riferimento. */
+  startMs: number;
+  endMs: number;
+  /** Spostamento dell'audio del tratto (mediana dei picchi), al decimo di ms; `null` per i punti senza corrispondenza. */
+  audioOffsetMs: number | null;
+  /** Inizio di ogni punto del tratto, in ordine. */
+  points: number[];
 }
 
 export type VideoResult = 'constant' | 'changes' | 'insufficient';
@@ -75,6 +96,8 @@ export interface VideoMeasure {
   frames: number | null;
   /** Mediana delle finestre valide, al decimo di ms; `null` senza finestre valide. */
   medianMs: number | null;
+  /** I tratti dell'audio, uno per gradino (dalla 0.40). */
+  stretches: VideoStretch[];
   windows: VideoWindow[];
   /**
    * Le finestre oltre i confini del materiale in comune, con `merge` e il
@@ -189,25 +212,95 @@ export function matchCuts(
   return { offsetMs: round1(median(best.matched)), matched: best.matched.length };
 }
 
-/** Inizio delle finestre del video: al centro di intervalli uguali del materiale in comune (§4.10). */
-export function videoWindowPositions(startMs: number, endMs: number, cal: Calibration): number[] {
-  const { videoWindowCount: n, videoWindowMs: len } = cal.values;
-  const slot = (endMs - startMs) / n;
-  return Array.from({ length: n }, (_, i) =>
-    Math.round(Math.max(startMs, Math.min(endMs - len, startMs + (i + 0.5) * slot - len / 2))));
+/**
+ * I tratti dell'audio (§4.10, dalla 0.40) dai punti di conferma in ordine di
+ * posizione: `offsetMs` è il picco del punto, `null` per un punto senza
+ * corrispondenza; i non conclusivi non si passano. Un tratto finisce quando un
+ * punto si allontana dal primo del tratto più della tolleranza, come nella
+ * forma della contraddizione (§4.5, punto 6), o cambia tra picco e nessuna
+ * corrispondenza.
+ */
+export function videoStretches(
+  points: readonly { positionMs: number; offsetMs: number | null }[],
+  toleranceMs: number,
+): VideoStretch[] {
+  const runs: { positionMs: number; offsetMs: number | null }[][] = [];
+  for (const p of [...points].sort((a, b) => a.positionMs - b.positionMs)) {
+    const run = runs[runs.length - 1];
+    const first = run?.[0];
+    const same = first !== undefined && (first.offsetMs === null || p.offsetMs === null
+      ? first.offsetMs === p.offsetMs
+      : Math.abs(p.offsetMs - first.offsetMs) <= toleranceMs);
+    if (run && same) run.push(p);
+    else runs.push([p]);
+  }
+  return runs.map((run) => ({
+    startMs: run[0]!.positionMs,
+    endMs: run[run.length - 1]!.positionMs,
+    audioOffsetMs: run[0]!.offsetMs === null ? null : round1(median(run.map((p) => p.offsetMs!))),
+    points: run.map((p) => p.positionMs),
+  }));
+}
+
+/**
+ * Dove leggere la finestra di un tratto (§4.10, dalla 0.40), in ordine di
+ * prova: centrata sul punto più vicino al centro del tratto, così cade su
+ * contenuto già letto; poi sul punto successivo per vicinanza. Un tratto di un
+ * punto solo, o con il secondo punto nella stessa finestra, si riprova una
+ * finestra più in là (o più in qua, se non c'è posto). Le posizioni restano nel materiale in comune.
+ */
+export function stretchWindowPositions(
+  stretch: VideoStretch,
+  pointMs: number,
+  common: { startMs: number; endMs: number },
+  cal: Calibration,
+): number[] {
+  const len = cal.values.videoWindowMs;
+  const fit = (x: number) => Math.round(Math.max(common.startMs, Math.min(common.endMs - len, x)));
+  const centre = (stretch.startMs + stretch.endMs + pointMs) / 2;
+  const byCentre = [...stretch.points].sort((a, b) => Math.abs(a + pointMs / 2 - centre) - Math.abs(b + pointMs / 2 - centre));
+  const first = fit(byCentre[0]! + pointMs / 2 - len / 2);
+  const next = byCentre.length > 1 ? fit(byCentre[1]! + pointMs / 2 - len / 2) : first;
+  // Un punto solo, o due punti nella stessa finestra.
+  const second = next !== first ? next : first + len <= common.endMs - len ? fit(first + len) : fit(first - len);
+  return second === first ? [first] : [first, second];
+}
+
+const validWindows = (windows: readonly VideoWindow[], cal: Calibration) =>
+  windows.filter((w) => w.offsetMs !== null && w.matched >= cal.values.videoMinCuts).sort((a, b) => a.positionMs - b.positionMs);
+
+/**
+ * Il tratto più lungo del materiale in comune senza una finestra valida (tra
+ * due finestre valide, o tra un confine e la finestra valida più vicina), se
+ * supera `videoMaxGapMs` (§4.10); altrimenti `null`.
+ */
+export function videoGap(
+  windows: readonly VideoWindow[],
+  common: { startMs: number; endMs: number },
+  cal: Calibration,
+): { fromMs: number; toMs: number } | null {
+  const valid = validWindows(windows, cal);
+  const marks = [common.startMs, ...valid.flatMap((w) => [w.positionMs, w.positionMs + w.durationMs]), common.endMs];
+  let gap: { fromMs: number; toMs: number } | null = null;
+  // Tra la fine di una finestra valida e l'inizio della successiva (e i confini).
+  for (let i = 0; i + 1 < marks.length; i += 2) {
+    if (gap === null || marks[i + 1]! - marks[i]! > gap.toMs - gap.fromMs) gap = { fromMs: marks[i]!, toMs: marks[i + 1]! };
+  }
+  return gap !== null && gap.toMs - gap.fromMs > cal.values.videoMaxGapMs ? gap : null;
 }
 
 /**
  * L'esito del controllo del video (§4.10) dalle finestre misurate. Valida è
  * una finestra con almeno `videoMinCuts` tagli accoppiati. `changes` se una
  * finestra valida è a mezzo fotogramma o più dalla mediana delle valide;
- * `constant` se le valide sono almeno `videoMinWindows` e nessun tratto del
- * materiale in comune senza una finestra valida supera `videoMaxGapMs`;
+ * `constant` se ogni tratto dell'audio ha una finestra valida e nessun tratto
+ * del materiale in comune senza una finestra valida supera `videoMaxGapMs`;
  * altrimenti `insufficient`.
  */
 export function videoResult(
   mode: VideoMeasure['mode'],
   windows: readonly VideoWindow[],
+  stretches: readonly VideoStretch[],
   common: { startMs: number; endMs: number },
   fps: number,
   cal: Calibration,
@@ -215,19 +308,22 @@ export function videoResult(
   const v = cal.values;
   const frameMs = 1000 / fps;
   const list = windows.map((w) => ({ ...w, offsetMs: w.matched >= v.videoMinCuts ? w.offsetMs : null }));
-  const valid = list.filter((w) => w.offsetMs !== null).sort((a, b) => a.positionMs - b.positionMs);
+  const valid = validWindows(list, cal);
   const medianMs = valid.length > 0 ? round1(median(valid.map((w) => w.offsetMs!))) : null;
-  const base = { mode, windows: list, medianMs, offsetMs: null, frames: null, edges: [] };
+  const base = { mode, stretches: [...stretches], windows: list, medianMs, offsetMs: null, frames: null, edges: [] };
   if (valid.length >= 2 && valid.some((w) => Math.abs(w.offsetMs! - medianMs!) >= frameMs / 2)) {
     return { ...base, result: 'changes' };
   }
-  const marks = [common.startMs, ...valid.flatMap((w) => [w.positionMs, w.positionMs + w.durationMs]), common.endMs];
-  let gap = 0;
-  // Tra la fine di una finestra valida e l'inizio della successiva (e i confini).
-  for (let i = 0; i + 1 < marks.length; i += 2) gap = Math.max(gap, marks[i + 1]! - marks[i]!);
-  if (valid.length < v.videoMinWindows || gap > v.videoMaxGapMs) return { ...base, result: 'insufficient' };
+  if (valid.length === 0 || uncoveredStretches(base) > 0 || videoGap(list, common, cal) !== null) {
+    return { ...base, result: 'insufficient' };
+  }
   const offsetMs = Math.round(medianMs!);
   return { ...base, result: 'constant', offsetMs, frames: Math.round((offsetMs * fps) / 1000) };
+}
+
+/** I tratti dell'audio senza una finestra valida (§4.10). */
+export function uncoveredStretches(video: Pick<VideoMeasure, 'stretches' | 'windows'>): number {
+  return video.stretches.filter((_, i) => !video.windows.some((w) => w.stretch === i && w.offsetMs !== null)).length;
 }
 
 /** Le finestre che cambiano spostamento, per il messaggio: la prima valida e la prima che se ne scosta. */
