@@ -507,7 +507,12 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
     differences: ANALYSIS_CHANGES.filter((c) => !c.stale(old)).map((c) => `${c.version}: ${c.what}`),
     stale: null,
   });
-  assert.equal(checkImport(old, moved, current).differences.length, 18);
+  assert.equal(checkImport(old, moved, current).differences.length, 19);
+  // Dalla 0.33.0 i titoli di coda cambiano la copertura e aggiungono un rifiuto (#69): ogni report senza la loro misura.
+  const credits = ANALYSIS_CHANGES.find((c) => c.version === '0.33.0')!;
+  assert.equal(credits.stale(old), false);
+  assert.equal(credits.stale(variant((r) => delete (r.measurement as { credits?: unknown }).credits)), true);
+  assert.equal(credits.stale(variant((r) => (r.measurement = null))), false);
   // Dalla 0.31.0 i confini con il video cambiano i report con il video costante in merge (#67).
   const edges = ANALYSIS_CHANGES.find((c) => c.version === '0.31.0')!;
   assert.equal(edges.stale(old), false);
