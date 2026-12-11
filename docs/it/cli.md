@@ -47,6 +47,7 @@ Il merge, dall'inizio alla consegna (le sezioni sotto spiegano ogni passo):
 | `--progress json` | entrambi | Avanzamento su stderr, una riga JSON per evento ([Report](report.md#avanzamento)) | implementato |
 | `--inputs keep\|delete` | merge | Cosa fare dei due ingressi dopo un merge riuscito ([sotto](#ingressi-dopo-il-merge)) | implementato |
 | `--video-check off\|diagnose\|merge` | entrambi | Leggere lo spostamento del video quando i punti di conferma si contraddicono ([sotto](#controllo-del-video)) | implementato |
+| `--credits-start <h:mm:ss>` | entrambi | Dove cominciano i titoli di coda del video del riferimento, al posto dell'inizio misurato ([sotto](#inizio-dei-titoli-di-coda)) | implementato |
 
 Le opzioni delle scelte sono nella sezione [Scelte](#scelte). Le opzioni si
 scrivono `--nome valore` o `--nome=valore`. Sono `BAD_ARGUMENTS`: un comando
@@ -87,6 +88,30 @@ ricavare. In Wayfinderr la passa Wayfinderr, che la conosce da TMDB.
 - Se la lingua originale non è presente in entrambi i file, si passa
   all'inglese con l'avviso `ORIGINAL_LANGUAGE_NOT_COMMON`.
 - Non ha una variabile d'ambiente: cambia da film a film.
+
+## Inizio dei titoli di coda
+
+`--credits-start` dice dove cominciano i titoli di coda del video del
+riferimento (quello con il video migliore), sulla sua linea del tempo, quando
+Dyadrr non li riconosce o li riconosce nel punto sbagliato (studio §4.11). Per
+esempio su un rip di MakeMKV, o con i titoli sopra le immagini del film. Dalla
+0.35.0.
+
+- Accetta `h:mm:ss`, `mm:ss`, con i decimali dei secondi se servono
+  (`1:58:30.5`), o i millisecondi (`7110000`). Un altro valore è
+  `BAD_ARGUMENTS`, prima di leggere gli ingressi; un inizio fuori dal video
+  del riferimento è `BAD_ARGUMENTS` dopo averli letti, prima di misurare.
+- Prende il posto dell'inizio misurato per la copertura (sul film senza i
+  titoli) e per il controllo del finale (`ENDING_WITHOUT_ITALIAN`).
+- I quattro segnali si misurano lo stesso e restano nel report: in
+  `measurement.credits`, `origin` è `option` e `measuredStartMs` è l'inizio su
+  cui concordano i segnali. Se concordano a più di
+  [`creditsAgreementMs`](calibration.md) dal valore dato, l'avviso
+  `CREDITS_START_DIFFERS`.
+- Nel report è `arguments.creditsStartMs`. Con `--expect`, un valore diverso
+  da quello dell'analisi confermata è `INPUT_CHANGED`.
+- Non ha una variabile d'ambiente: cambia da film a film. In Wayfinderr la
+  passa Wayfinderr, quando l'inizio si segna sui fotogrammi del report.
 
 ## Scelte
 
@@ -246,7 +271,8 @@ coppia idonea, altrimenti `BAD_ARGUMENTS`. Poi, appena ogni pezzo si conosce:
 
 1. **impronte** (dimensione, data di modifica, hash del primo e dell'ultimo
    MiB) dei due ingressi uguali a quelle del report, in qualsiasi ordine e
-   senza guardare i percorsi; prima di misurare;
+   senza guardare i percorsi, e lo stesso `--credits-start` (dalla 0.35.0);
+   prima di misurare;
 2. **ruoli** e **S** definitivo uguali, dopo l'analisi;
 3. **piano** uguale, dopo le scelte: stesse scelte necessarie (salvo una in
    sospeso nel report che il valore dato ora a un'altra in sospeso rende

@@ -48,6 +48,7 @@ The merge, from start to delivery (the sections below explain each step):
 | `--progress json` | both | Progress on stderr, one JSON line per event ([Report](report.md#progress)) | implemented |
 | `--inputs keep\|delete` | merge | What to do with the two inputs after a successful merge ([below](#inputs-after-the-merge)) | implemented |
 | `--video-check off\|diagnose\|merge` | both | Read the offset of the video when the checkpoints contradict each other ([below](#video-check)) | implemented |
+| `--credits-start <h:mm:ss>` | both | Where the end credits of the reference video start, instead of the start measured ([below](#end-credits-start)) | implemented |
 
 The options of the choices are in the [Choices](#choices) section. Options are
 written `--name value` or `--name=value`. These are `BAD_ARGUMENTS`: an unknown
@@ -91,6 +92,30 @@ TMDB.
 - If the original language isn't present in both files, English is used with
   the `ORIGINAL_LANGUAGE_NOT_COMMON` warning.
 - It has no environment variable: it changes from film to film.
+
+## End credits start
+
+`--credits-start` says where the end credits of the reference video (the one
+with the better video) start, on its timeline, when Dyadrr doesn't recognize
+them or recognizes them in the wrong place (study §4.11). For example on a
+MakeMKV rip, or with credits over pictures of the film. Since 0.35.0.
+
+- It accepts `h:mm:ss`, `mm:ss`, with the decimals of the seconds if needed
+  (`1:58:30.5`), or milliseconds (`7110000`). Another value is
+  `BAD_ARGUMENTS`, before reading the inputs; a start outside the reference
+  video is `BAD_ARGUMENTS` after reading them, before measuring.
+- It takes the place of the measured start for the coverage (on the film
+  without the credits) and for the ending check (`ENDING_WITHOUT_ITALIAN`).
+- The four signals are measured all the same and stay in the report: in
+  `measurement.credits`, `origin` is `option` and `measuredStartMs` is the
+  start the signals agree on. If they agree more than
+  [`creditsAgreementMs`](calibration.md) away from the value given, the
+  `CREDITS_START_DIFFERS` warning.
+- In the report it is `arguments.creditsStartMs`. With `--expect`, a value
+  other than the one of the confirmed analysis is `INPUT_CHANGED`.
+- It has no environment variable: it changes from film to film. In Wayfinderr
+  it is passed by Wayfinderr, when the start is marked on the frames of the
+  report.
 
 ## Choices
 
@@ -249,7 +274,8 @@ otherwise `BAD_ARGUMENTS`. Then, as soon as each piece is known:
 
 1. **fingerprints** (size, modification date, hash of the first and last MiB)
    of the two inputs equal to those of the report, in any order and without
-   looking at the paths; before measuring;
+   looking at the paths, and the same `--credits-start` (since 0.35.0); before
+   measuring;
 2. **roles** and final **S** equal, after the analysis;
 3. **plan** equal, after the choices: same choices needed (except one pending
    in the report that the value given now to another pending one makes

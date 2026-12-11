@@ -164,6 +164,8 @@ test('analyze: report con la forma del formato 1, ruoli, S, scelte in sospeso; s
   assert.equal(report.measurement!.video, null);
   // Titoli di coda (§4.11): i file di prova non ne hanno, quindi niente controllo del finale.
   assert.equal(report.measurement!.credits!.startMs, null);
+  assert.equal(report.measurement!.credits!.origin, 'measured');
+  assert.equal(report.arguments.creditsStartMs, null);
   assert.equal(report.measurement!.credits!.ending!.result, 'not-recognized');
   assert.equal(report.measurement!.commonMaterial!.creditsExcluded, false);
 
@@ -270,6 +272,29 @@ test('CHOICE_REQUIRED senza terminale; in un terminale la scelta si chiede, finc
   assert.deepEqual(reasons(json), ['CHOICE_REQUIRED']);
 });
 
+test('--credits-start: l\'inizio dei titoli dato a mano vale per la copertura e per il finale; fuori dal video è BAD_ARGUMENTS (#83)', async () => {
+  const r = await cli(['analyze', 'donor.mkv', 'reference.mkv', '--credits-start', '0:50', '--report', 'credits-start.json']);
+  assert.equal(r.code, 0, r.stderr);
+  const report = r.report!;
+  assert.equal(report.arguments.creditsStartMs, 50_000);
+  const credits = report.measurement!.credits!;
+  // I file di prova non hanno titoli: i segnali non li riconoscono, l'inizio viene dall'opzione.
+  assert.deepEqual([credits.startMs, credits.origin, credits.measuredStartMs], [50_000, 'option', null]);
+  assert.notEqual(credits.reason, null);
+  assert.equal(credits.ending!.result, 'pass');
+  assert.equal(report.measurement!.commonMaterial!.creditsExcluded, true);
+  assert.equal(report.checks.find((c) => c.name === 'coverage')!.detail, 'without the end credits');
+  // Senza un inizio riconosciuto non c'è niente da confrontare: nessun avviso.
+  assert.ok(!warnings(r).includes('analysis:CREDITS_START_DIFFERS'));
+
+  // Oltre la fine del riferimento (60 s): dopo aver letto i file, prima di misurare.
+  const outside = await cli(['analyze', 'donor.mkv', 'reference.mkv', '--credits-start', '2:00', '--report', 'outside.json']);
+  assert.equal(outside.code, 30);
+  assert.deepEqual(reasons(outside), ['BAD_ARGUMENTS']);
+  assert.match(outside.report!.reasons[0]!.message, /--credits-start 0:02:00 is outside the reference video \(0:00:00 – 0:01:00\)/);
+  assert.equal(outside.report!.measurement, null);
+});
+
 test('INPUT_CHANGED: impronte, S, piano o scelta diversi dall\'analisi confermata', async () => {
   await analyzed();
   const merge = (expect: string, extra: string[] = []) =>
@@ -299,6 +324,12 @@ test('INPUT_CHANGED: impronte, S, piano o scelta diversi dall\'analisi confermat
   }));
   assert.deepEqual(reasons(plan), ['INPUT_CHANGED']);
   assert.match(plan.report!.expect!.differences.join(';'), /plan end\.amountMs/);
+
+  // Un --credits-start che l'analisi confermata non aveva (#83): si ferma prima di misurare.
+  const credits = await merge('analysis.json', ['--credits-start', '0:50']);
+  assert.deepEqual(reasons(credits), ['INPUT_CHANGED']);
+  assert.deepEqual(credits.report!.expect!.differences, ['--credits-start 50000, confirmed none']);
+  assert.equal(credits.report!.measurement, null);
 
   // Un ingresso cambiato: si ferma prima di misurare. I percorsi invece non contano.
   copyFileSync(p('donor.mkv'), p('donor-copy.mkv'));
@@ -413,6 +444,7 @@ test('BAD_ARGUMENTS: argomenti sbagliati, con il report comunque scritto; --help
   await bad(['analyze', 'reference.mkv', 'donor.mkv', '--original-language', '123'], /--original-language/);
   await bad(['analyze', 'reference.mkv', 'donor.mkv', '--video-check', 'on'], /--video-check: "on" is not valid \(expected off, diagnose, merge\)/);
   await bad(['analyze', 'reference.mkv', 'donor.mkv', '--video-offset', 'yes'], /--video-offset: "yes" is not valid \(expected accept\)/);
+  await bad(['analyze', 'reference.mkv', 'donor.mkv', '--credits-start', '1h58'], /--credits-start "1h58" is not valid/);
   const videoEnv = await cli(['analyze', 'reference.mkv', 'donor.mkv', '--report', 'bad.json'], { env: { DYADRR_VIDEO_CHECK: 'always' } });
   assert.deepEqual(reasons(videoEnv), ['BAD_ARGUMENTS']);
   assert.match(videoEnv.report!.reasons[0]!.message, /DYADRR_VIDEO_CHECK/);

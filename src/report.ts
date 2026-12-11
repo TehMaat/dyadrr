@@ -83,6 +83,8 @@ export interface ReportArguments {
   choices: GivenChoices;
   /** `--video-check` (§4.10, dalla 0.36), con la sua origine; `default` se non indicato. */
   videoCheck: { value: VideoCheckMode; origin: 'option' | 'env' | 'default' };
+  /** `--credits-start` in ms (§4.11, dalla 0.35.0); `null` se non indicato. Assente nei report più vecchi. */
+  creditsStartMs?: number | null;
 }
 
 export interface ReportReason {
@@ -373,6 +375,12 @@ export function compareFingerprints(expected: ExpectedReport, files: readonly In
   return files
     .filter((f) => !wanted.includes(printKey(f.fingerprint)))
     .map((f) => `${f.path}: not one of the confirmed inputs (size ${f.fingerprint.size}, modified ${f.fingerprint.modifiedAt})`);
+}
+
+/** `--credits-start` (dalla 0.35.0): lo stesso del report confermato; assente vale come non indicato. */
+export function compareCreditsStart(expected: ExpectedReport, creditsStartMs: number | null): string[] {
+  const wanted = expected.arguments.creditsStartMs ?? null;
+  return wanted === creditsStartMs ? [] : [`--credits-start ${show(creditsStartMs)}, confirmed ${show(wanted)}`];
 }
 
 /** Ruoli e S definitivo (§10). */

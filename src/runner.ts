@@ -68,6 +68,7 @@ export const JOB_KEYS = [
   ...CHOICE_NAMES.map((n) => CHOICES[n].option.slice(2)),
   INPUTS_OPTION.option.slice(2),
   VIDEO_CHECK.option.slice(2),
+  'credits-start',
 ] as const;
 
 /** Le chiavi con un percorso relativo a `dataDir`. */

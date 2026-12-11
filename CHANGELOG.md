@@ -4,6 +4,12 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-11
+
+### New
+
+- **End credits start given by hand**: `--credits-start <h:mm:ss>` (also `mm:ss`, with decimals, or milliseconds) says where the end credits of the reference video start, when Dyadrr doesn't recognize them or recognizes them in the wrong place. It is used for the coverage and the ending check instead of the measured start; the signals are still measured and stay in the report (`measurement.credits.origin` and `measuredStartMs`, `arguments.creditsStartMs`). New warning `CREDITS_START_DIFFERS` when the signals agree on a start more than `creditsAgreementMs` away. `--expect` compares it too, and job files take a `credits-start` key (#83).
+
 ## [0.34.0] - 2026-12-11
 
 ### Fixed
