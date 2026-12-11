@@ -77,7 +77,8 @@ stesso. Con `--video-check diagnose` Dyadrr legge anche i tagli di scena dei
 due video e dice nel messaggio se il video è a uno spostamento costante; con
 `--video-check merge` e il video costante può prendere lo spostamento dal
 video, dopo la tua conferma (`--video-offset accept`). Costa una decodifica
-del video in 12 finestre di un minuto: lenta su una macchina con poche CPU
+del video in una finestra di un minuto per ogni gradino dell'audio (più una
+ogni 30 min senza finestre): lenta su una macchina con poche CPU
 ([CLI](cli.md#controllo-del-video)).
 
 **`LOW_COVERAGE`.** Il materiale in comune copre troppo poco del film: per

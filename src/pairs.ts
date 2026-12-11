@@ -160,6 +160,11 @@ export const ANALYSIS_CHANGES: readonly AnalysisChange[] = [
     what: 'with --video-check merge and a constant video: probes beyond the boundaries within the band of the video offset, and boundaries searched with the video where the audio is not enough',
     stale: (r) => r.measurement?.video?.mode === 'merge' && r.measurement.video.result === 'constant',
   },
+  {
+    version: '0.32.0',
+    what: 'video check: one window for each stretch of the audio at one offset, and more only where a gap would exceed videoMaxGapMs (was 12 even windows)',
+    stale: (r) => (r.measurement?.video ?? null) !== null,
+  },
 ];
 
 /**
@@ -208,6 +213,12 @@ export const CALIBRATION_CHANGES: readonly CalibrationChange[] = [
     version: 7,
     what: 'weakPeakNccMin 0.2: minimum similarity of a unique peak at the offset that makes a checkpoint inconclusive',
     stale: (r) => r.measurement?.checkpoints?.some((c) => c.outcome === 'unmatched') ?? false,
+  },
+  {
+    version: 8,
+    what: 'videoWindowCount and videoMinWindows removed: the video windows follow the stretches of the audio (one valid window for each)',
+    // Lo rende superato la 0.32.0 dell'analisi, con le stesse finestre.
+    stale: () => false,
   },
 ];
 

@@ -171,6 +171,7 @@ report di prima:
 | 0.29.0 | Un picco netto proprio a S, con la somiglianza sotto θ_ncc ma almeno `weakPeakNccMin`, rende il punto non conclusivo, non senza corrispondenza | ha un punto senza corrispondenza |
 | 0.30.0 | Confini fin dove il film è a S: una finestra sotto E_min con un picco sicuro è in comune, le ricerche a S oltre il confine lo spostano; oltre un confine con il riferimento muto l'italiano si taglia senza chiedere | ha ricerche oltre i confini (`edgeProbes`): un confine non è all'estremo |
 | 0.31.0 | Con `--video-check merge` e il video costante: le ricerche oltre i confini entro la fascia dallo spostamento del video, e i confini cercati con il video dove l'audio non basta | ha il video costante in `merge` |
+| 0.32.0 | Controllo del video: una finestra per ogni tratto dell'audio a uno spostamento, e altre solo dove un buco supererebbe `videoMaxGapMs` (prima 12 uniformi) | ha il video letto |
 
 Lo stesso vale per la taratura (`CALIBRATION_CHANGES` in `src/pairs.ts`, dalla
 0.21.0): una versione che cambia solo avvisi non rende superati i report della
@@ -182,6 +183,7 @@ prima della 4, li rende superati.
 | 5 | `ABRUPT_START` a −25 dBFS invece di −40; tolleranza del trasferimento tra formati diversi 40 ms | mai: cambiano solo avvisi |
 | 6 | Valori del controllo del video (`video…`, [Taratura](calibration.md)) | mai: contano solo con `--video-check` |
 | 7 | `weakPeakNccMin` 0,2: somiglianza minima di un picco netto a S per un punto non conclusivo | ha un punto senza corrispondenza |
+| 8 | Escono `videoWindowCount` e `videoMinWindows`: le finestre del video seguono i tratti dell'audio (una valida per ognuno) | nessuno (lo rende superato la 0.32.0) |
 
 Un report importato più vecchio ma valido entra con le sue differenze da oggi
 (`imported.differences`). Se le versioni delle coppie non sono tutte uguali,

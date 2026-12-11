@@ -665,10 +665,10 @@ const reelAnchors = [anchor(0.15, reels(DURATION * 0.15)), anchor(0.25, reels(DU
 const windowsAt = (offsetAt: (p: number) => number | null): VideoWindow[] =>
   positions(12).map((p) => {
     const offsetMs = offsetAt(p);
-    return { positionMs: p - 30_000, durationMs: 60_000, referenceCuts: 20, donorCuts: 21, matched: offsetMs === null ? 1 : 18, offsetMs };
+    return { positionMs: p - 30_000, durationMs: 60_000, referenceCuts: 20, donorCuts: 21, matched: offsetMs === null ? 1 : 18, offsetMs, stretch: null };
   });
 const videoOf = (mode: VideoMeasure['mode'], offsetAt: (p: number) => number | null = () => VS) =>
-  videoResult(mode, windowsAt(offsetAt), { startMs: START, endMs: END }, FPS, cal);
+  videoResult(mode, windowsAt(offsetAt), [], { startMs: START, endMs: END }, FPS, cal);
 
 test('VIDEO_OFFSET: con --video-check merge e il video costante, S viene dal video', () => {
   // Due punti senza corrispondenza: con il video costante si tollerano.
@@ -698,7 +698,7 @@ test('VIDEO_OFFSET: con --video-check merge e il video costante, S viene dal vid
 
 test('confini con il video (#67): le finestre in comune contano per il tratto verificato, una a un altro spostamento è «continua altrove»', () => {
   const edge = (side: 'start' | 'end', positionMs: number, offsetMs: number, verdict: 'common' | 'elsewhere') =>
-    ({ side, positionMs, durationMs: 60_000, referenceCuts: 18, donorCuts: 18, matched: 18, offsetMs, verdict });
+    ({ side, positionMs, durationMs: 60_000, referenceCuts: 18, donorCuts: 18, matched: 18, offsetMs, stretch: null, verdict });
   const withEdges = (edges: ReturnType<typeof edge>[]) => ({ ...videoOf('merge'), edges });
   const input = (video: VideoMeasure, endMs = END) => base({
     anchors: reelAnchors,
@@ -737,6 +737,13 @@ test('CHECKPOINT_CONTRADICTION: con il video il rifiuto resta in diagnose, se il
   const few = decide(input(videoOf('merge', (p) => (p < DURATION / 3 ? VS : null))), cal);
   assert.deepEqual(reasons(few), ['CHECKPOINT_CONTRADICTION']);
   assert.match(few.reasons[0]!.message, /too few scene cuts to measure the video \(4 valid windows of 12\)$/);
+  // Un tratto dell'audio senza una finestra valida (#66): il video lì non si conosce.
+  const stretch = (startMs: number, endMs: number) => ({ startMs, endMs, audioOffsetMs: VS, points: [startMs, endMs] });
+  const windows = windowsAt(() => VS).map((w, i) => (i === 0 ? { ...w, stretch: 0 } : w));
+  const uncovered = videoResult('merge', windows, [stretch(START, END / 2), stretch(END / 2, END)], { startMs: START, endMs: END }, FPS, cal);
+  assert.equal(uncovered.result, 'insufficient');
+  const missing = decide(input(uncovered), cal);
+  assert.match(missing.reasons[0]!.message, /\(12 valid windows of 12, 1 of 2 stretches of the audio without one\)$/);
 
   // Un rullo a 300 ms dal video: oltre la fascia di ±200 ms.
   const far = decide(input(videoOf('merge'), (p) => (p > DURATION * 0.9 ? VS + 300 : reels(p))), cal);
@@ -747,7 +754,7 @@ test('CHECKPOINT_CONTRADICTION: con il video il rifiuto resta in diagnose, se il
 
 test('CHECKPOINT_UNMATCHED: con il video in diagnose il messaggio dice il video', () => {
   const pts = series(() => S).map((p, i) => (i >= 26 ? { ...p, local: match(S, 0.2, 1.1), wide: null } : p));
-  const r = decide(base({ checkpoints: pts, video: videoResult('diagnose', windowsAt(() => Math.round(S)), { startMs: START, endMs: END }, FPS, cal) }), cal);
+  const r = decide(base({ checkpoints: pts, video: videoResult('diagnose', windowsAt(() => Math.round(S)), [], { startMs: START, endMs: END }, FPS, cal) }), cal);
   assert.deepEqual(reasons(r), ['CHECKPOINT_UNMATCHED']);
   assert.match(r.reasons[0]!.message, /first at \d+ ms; the video is at a constant 1234 ms \(30 frames\) in 12 windows: the measure tracks are between/);
   // Senza punti che bloccano il video non conta: la coppia è idonea come sempre.

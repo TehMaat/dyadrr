@@ -40,8 +40,10 @@ import {
   extendWithVideo,
   matchCuts,
   readSceneCuts,
+  stretchWindowPositions,
+  videoGap,
   videoResult,
-  videoWindowPositions,
+  videoStretches,
   type VideoCheckMode,
   type VideoMeasure,
   type VideoWindow,
@@ -850,7 +852,7 @@ export async function measurePair(
    * riferimento, con i tagli del donatore cercati vicino allo spostamento
    * `expected` (±1 s, §4.10).
    */
-  const readVideoWindow = async (x: number, expected: number): Promise<VideoWindow> => {
+  const readVideoWindow = async (x: number, expected: number, stretch: number | null = null): Promise<VideoWindow> => {
     const len = v.videoWindowMs;
     const read = { tools, signal: options.signal };
     const from = Math.max(0, x - expected - VIDEO_SEARCH_MS);
@@ -861,7 +863,7 @@ export async function measurePair(
     ref.bytes += r.bytesRead ?? 0;
     donor.bytes += d.bytesRead ?? 0;
     const m = matchCuts(r.cuts, d.cuts, expected, frameMs);
-    return { positionMs: x, durationMs: len, referenceCuts: r.cuts.length, donorCuts: d.cuts.length, ...m };
+    return { positionMs: x, durationMs: len, referenceCuts: r.cuts.length, donorCuts: d.cuts.length, ...m, stretch };
   };
 
   const blocked = checkpoints.some((c) => outcome(c) === 'contradictory' || outcome(c) === 'unmatched');
@@ -871,14 +873,45 @@ export async function measurePair(
   // 3b. Spostamento del video (§4.10): solo dove l'audio si contraddice.
   let video: VideoMeasure | null = null;
   if (blocked && videoCheck !== 'off') {
-    const positions = videoWindowPositions(startMs, endMs, cal);
+    // Una finestra per tratto dell'audio (dalla 0.40, TehMaat/dyadrr#66): il
+    // video deve restare fermo in ogni gradino. I tagli del donatore si
+    // cercano vicino allo spostamento del tratto; per i punti senza
+    // corrispondenza, vicino a quello dell'ancora.
+    const stretches = videoStretches(
+      checkpoints.flatMap((c) => {
+        const peak = checkpointPeak(c, S, frameMs, cal);
+        if (peak === 'inconclusive') return [];
+        return [{ positionMs: c.positionMs, offsetMs: peak === 'unmatched' ? null : peak.match.offsetMs }];
+      }),
+      tol,
+    );
     const windows: VideoWindow[] = [];
-    progress('video', 0, positions.length);
-    for (const x of positions) {
-      windows.push(await readVideoWindow(x, S));
-      progress('video', windows.length, positions.length);
+    const valid = (w: VideoWindow) => w.offsetMs !== null && w.matched >= v.videoMinCuts;
+    const total = () => Math.max(stretches.length, windows.length);
+    progress('video', 0, total());
+    for (const [i, stretch] of stretches.entries()) {
+      // Una finestra con pochi tagli si riprova una volta su un altro punto del tratto.
+      for (const x of stretchWindowPositions(stretch, Lc, boundaries, cal)) {
+        const w = await readVideoWindow(x, stretch.audioOffsetMs ?? S, i);
+        windows.push(w);
+        progress('video', windows.length, total());
+        if (valid(w)) break;
+      }
     }
-    video = videoResult(videoCheck, windows, boundaries, ref.file.video.fps, cal);
+    // Il buco massimo (§4.10): a metà del tratto più lungo senza una finestra
+    // valida, finché supera `videoMaxGapMs`; un buco in cui la finestra in più
+    // non è valida non si riprova.
+    const triedGaps = new Set<string>();
+    for (let gap = videoGap(windows, boundaries, cal); gap !== null; gap = videoGap(windows, boundaries, cal)) {
+      const key = `${gap.fromMs}-${gap.toMs}`;
+      if (triedGaps.has(key)) break;
+      triedGaps.add(key);
+      const x = Math.round(clamp((gap.fromMs + gap.toMs - v.videoWindowMs) / 2, boundaries.startMs, boundaries.endMs - v.videoWindowMs));
+      windows.push(await readVideoWindow(x, S));
+      progress('video', windows.length, total());
+    }
+    windows.sort((a, b) => a.positionMs - b.positionMs);
+    video = videoResult(videoCheck, windows, stretches, boundaries, ref.file.video.fps, cal);
     if (videoCheck !== 'merge' || video.result !== 'constant') {
       return result({ anchorOffsetMs: S, boundaries, checkpoints, video });
     }

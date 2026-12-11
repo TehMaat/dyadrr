@@ -10,8 +10,12 @@ import {
   matchCuts,
   parseSceneCuts,
   readSceneCuts,
+  stretchWindowPositions,
+  uncoveredStretches,
+  videoGap,
   videoResult,
-  videoWindowPositions,
+  videoStretches,
+  type VideoStretch,
   type VideoWindow,
 } from '../src/video.js';
 import { run, settle, tempDir } from './helpers/mkv.js';
@@ -57,31 +61,88 @@ test('matchCuts: lo spostamento è quello su cui concordano più tagli, entro me
   assert.deepEqual(matchCuts([], donor, S, FRAME), { offsetMs: null, matched: 0 });
 });
 
-test('videoResult: costante, che cambia, o tagli insufficienti', () => {
-  const common = { startMs: 0, endMs: 7_200_000 };
-  const at = (offsetAt: (i: number) => number | null, matched = 10): VideoWindow[] =>
-    videoWindowPositions(common.startMs, common.endMs, cal).map((positionMs, i) => ({
-      positionMs, durationMs: cal.values.videoWindowMs, referenceCuts: 12, donorCuts: 12, matched, offsetMs: offsetAt(i),
-    }));
+test('videoStretches: un tratto per gradino dell\'audio, i punti senza corrispondenza a parte (#66)', () => {
+  // Come Sciame di Vetro: −2017, poi l'ancora a −2050, un punto solo a −2083, poi −2070.
+  const pt = (min: number, offsetMs: number | null) => ({ positionMs: min * 60_000, offsetMs });
+  const stretches = videoStretches([
+    pt(5, -2017), pt(8, -2016), pt(11, -2018),
+    pt(18, -2050), pt(23, -2049), pt(28, -2051),
+    pt(32, -2083),
+    pt(35, -2070), pt(42, -2071),
+    pt(55, null), pt(60, null),
+    pt(70, -1976), pt(75, -1986),
+  ], 10);
+  assert.deepEqual(stretches.map((s) => [s.startMs / 60_000, s.endMs / 60_000, s.audioOffsetMs, s.points.length]), [
+    [5, 11, -2017, 3], [18, 28, -2050, 3], [32, 32, -2083, 1], [35, 42, -2070.5, 2], [55, 60, null, 2], [70, 75, -1981, 2],
+  ]);
+  // In ordine di posizione, qualunque sia l'ordine dato; nessun punto, nessun tratto.
+  assert.deepEqual(videoStretches([pt(20, -5), pt(10, 0)], 10).map((s) => s.points), [[600_000, 1_200_000]]);
+  assert.deepEqual(videoStretches([], 10), []);
+});
 
-  const constant = videoResult('merge', at(() => 3253.2), common, FPS, cal);
+test('stretchWindowPositions: sul punto più vicino al centro del tratto, poi sul successivo (#66)', () => {
+  const len = cal.values.videoWindowMs;
+  const common = { startMs: 0, endMs: 7_200_000 };
+  const stretch = (points: number[]): VideoStretch =>
+    ({ startMs: points[0]!, endMs: points[points.length - 1]!, audioOffsetMs: 0, points });
+  // Centro del tratto a 1_505_000: il punto a 1_500_000, poi quello a 1_200_000.
+  assert.deepEqual(stretchWindowPositions(stretch([600_000, 1_200_000, 1_500_000, 2_400_000]), 10_000, common, cal),
+    [1_505_000 - len / 2, 1_205_000 - len / 2]);
+  // Un punto solo: la riprova una finestra più in là, o più in qua alla fine.
+  assert.deepEqual(stretchWindowPositions(stretch([1_920_000]), 10_000, common, cal), [1_895_000, 1_895_000 + len]);
+  assert.deepEqual(stretchWindowPositions(stretch([7_190_000]), 10_000, common, cal), [7_200_000 - len, 7_200_000 - 2 * len]);
+  // Sempre nel materiale in comune; due punti nella stessa finestra: la riprova una finestra più in là.
+  assert.deepEqual(stretchWindowPositions(stretch([0, 1000]), 10_000, common, cal), [0, len]);
+});
+
+test('videoResult: costante, che cambia, o tagli insufficienti; una finestra valida per tratto (#66)', () => {
+  const common = { startMs: 0, endMs: 7_200_000 };
+  const len = cal.values.videoWindowMs;
+  // Tre tratti dell'audio (a 15, 40 e 90 min) e la loro finestra; più una finestra del buco massimo a 65 min.
+  const stretches: VideoStretch[] = [900_000, 2_400_000, 5_400_000].map((x) =>
+    ({ startMs: x - 300_000, endMs: x + 300_000, audioOffsetMs: 3253, points: [x] }));
+  const window = (positionMs: number, stretch: number | null, offsetMs: number | null, matched = 10): VideoWindow =>
+    ({ positionMs, durationMs: len, referenceCuts: 12, donorCuts: 12, matched, offsetMs, stretch });
+  const at = (offsets: (number | null)[], matched = 10) => [
+    window(900_000, 0, offsets[0]!, matched), window(2_400_000, 1, offsets[1]!, matched),
+    window(3_900_000, null, offsets[2]!, matched), window(5_400_000, 2, offsets[3]!, matched),
+  ];
+
+  const constant = videoResult('merge', at([3253.2, 3253.2, 3253.2, 3253.2]), stretches, common, FPS, cal);
   assert.equal(constant.result, 'constant');
   assert.equal(constant.offsetMs, 3253);
   assert.equal(constant.frames, 78);
+  assert.equal(constant.stretches.length, 3);
 
-  // Un fotogramma in più dopo metà film: il video cambia.
-  assert.equal(videoResult('merge', at((i) => (i < 6 ? 3253 : 3253 + FRAME)), common, FPS, cal).result, 'changes');
+  // Un fotogramma in più nell'ultimo tratto: il video cambia.
+  assert.equal(videoResult('merge', at([3253, 3253, 3253, 3253 + FRAME]), stretches, common, FPS, cal).result, 'changes');
   // Sotto mezzo fotogramma è lo stesso spostamento.
-  assert.equal(videoResult('merge', at((i) => (i < 6 ? 3253 : 3254)), common, FPS, cal).result, 'constant');
+  assert.equal(videoResult('merge', at([3253, 3254, 3253, 3253]), stretches, common, FPS, cal).result, 'constant');
   // Finestre con meno di videoMinCuts tagli accoppiati non valgono.
-  const few = videoResult('diagnose', at(() => 3253, cal.values.videoMinCuts - 1), common, FPS, cal);
+  const few = videoResult('diagnose', at([3253, 3253, 3253, 3253], cal.values.videoMinCuts - 1), stretches, common, FPS, cal);
   assert.equal(few.result, 'insufficient');
   assert.equal(few.offsetMs, null);
   assert.ok(few.windows.every((w) => w.offsetMs === null));
-  // Abbastanza finestre, ma tutte nella prima metà: un buco oltre 30 min.
-  assert.equal(videoResult('merge', at((i) => (i < 7 ? 3253 : null)), common, FPS, cal).result, 'insufficient');
-  // Una finestra valida sola non cambia niente, ma non basta.
-  assert.equal(videoResult('merge', at((i) => (i === 0 ? 3253 : null)), common, FPS, cal).result, 'insufficient');
+  assert.equal(uncoveredStretches(few), 3);
+  // Un tratto senza finestra valida: non si sa se lì il video cambia.
+  const missing = videoResult('merge', at([3253, null, 3253, 3253]), stretches, common, FPS, cal);
+  assert.deepEqual([missing.result, uncoveredStretches(missing)], ['insufficient', 1]);
+  // Ogni tratto ha la sua finestra, ma senza quella del buco massimo restano più di 30 min scoperti.
+  assert.equal(videoResult('merge', at([3253, 3253, null, 3253]), stretches, common, FPS, cal).result, 'insufficient');
+});
+
+test('videoGap: il tratto più lungo senza una finestra valida, se supera il buco massimo (#66)', () => {
+  const len = cal.values.videoWindowMs;
+  const common = { startMs: 0, endMs: 7_200_000 };
+  const window = (positionMs: number, offsetMs: number | null = 0): VideoWindow =>
+    ({ positionMs, durationMs: len, referenceCuts: 9, donorCuts: 9, matched: offsetMs === null ? 0 : 9, offsetMs, stretch: 0 });
+  // Un salto solo, a 25 e a 85 min di 110: scoperti 0→25, 26→85 (più di 30 min) e 86→110.
+  const short = { startMs: 0, endMs: 6_600_000 };
+  assert.deepEqual(videoGap([window(1_500_000), window(5_100_000)], short, cal), { fromMs: 1_500_000 + len, toMs: 5_100_000 });
+  // Con una finestra valida a metà, nessun buco supera 30 min.
+  assert.equal(videoGap([window(1_500_000), window(3_300_000), window(5_100_000)], short, cal), null);
+  // Una finestra non valida non copre niente; senza finestre valide il buco è tutto il materiale in comune.
+  assert.deepEqual(videoGap([window(3_570_000, null)], common, cal), { fromMs: 0, toMs: 7_200_000 });
 });
 
 let dir: string;
@@ -113,7 +174,7 @@ test('extendWithVideo: il confine si sposta con il video fin dove le finestre so
   const S = -2044;
   const len = 60_000;
   const window = (x: number, offsetMs: number | null, matched = 12): VideoWindow =>
-    ({ positionMs: x, durationMs: len, referenceCuts: matched, donorCuts: matched, matched, offsetMs });
+    ({ positionMs: x, durationMs: len, referenceCuts: matched, donorCuts: matched, matched, offsetMs, stretch: null });
   const film = (credits: number, at = (_x: number): number | null => S) => async (x: number) =>
     (x + len <= credits ? window(x, at(x)) : window(x, null, 1));
   const end = await extendWithVideo('end', 6_097_565, 7_768_760, len, film(7_140_000), S, FRAME, cal);

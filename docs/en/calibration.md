@@ -68,15 +68,13 @@ file and the limits in the code.
 | Tolerance of the integrity check (ms) | `integrityToleranceMs` | `1000` | `50` – `5000` | yes | §4.8 |
 | Scene threshold of the video check | `videoSceneThreshold` | `0.12` | `0.02` – `0.5` | yes | §4.10 |
 | Length of the video windows (ms) | `videoWindowMs` | `60000` | `10000` – `300000` | yes | §4.10 |
-| Video windows | `videoWindowCount` | `12` | `3` – `60` | yes | §4.10 |
 | Minimum matched cuts in a valid window | `videoMinCuts` | `3` | `2` – `20` | yes | §4.10 |
-| Minimum valid windows for a constant video | `videoMinWindows` | `6` | `2` – `60` | yes | §4.10 |
 | Maximum gap without a valid window (ms) | `videoMaxGapMs` | `1800000` | `300000` – `3600000` | yes | §4.10 |
 | Band of the measure tracks around the video offset (ms) | `videoAudioBandMs` | `200` | `50` – `1000` | yes | §4.10, §9.6 |
 | `INPUT_BUSY` window (ms) | `inputBusyMs` | `30000` | `5000` – `600000` | no | §10 |
 
-`minConsistentCheckpoints`, `checkpointCount`, `maxCheckpointCount`,
-`videoWindowCount`, `videoMinCuts` and `videoMinWindows` must be integers. The maximum of `fpsRelativeTolerance` stays below 0.001, the
+`minConsistentCheckpoints`, `checkpointCount`, `maxCheckpointCount` and
+`videoMinCuts` must be integers. The maximum of `fpsRelativeTolerance` stays below 0.001, the
 difference between 24 and 23.976.
 
 Two limits tie two parameters, and a file that doesn't respect them is
@@ -84,7 +82,6 @@ Two limits tie two parameters, and a file that doesn't respect them is
 - `maxCheckpointCount` not below `checkpointCount`;
 - `minConsistentCheckpoints` not above `maxCheckpointCount`: no pair could
   pass;
-- `videoMinWindows` not above `videoWindowCount`: no video could be constant.
 
 The maximum of `forcedSubsFraction` stays below half: a track with half the
 blocks of the largest one isn't "forced only". `longGapWithoutItalianMs` is

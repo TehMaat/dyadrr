@@ -260,6 +260,14 @@ before(async () => {
     split('donor-tail', '00:00:00-00:01:40'),
     split('donor-cut', '00:00:00-00:01:00,+00:01:04-00:02:00'),
     split('donor-jump', '00:00:00-00:01:00,+00:01:00.1-00:02:00'),
+    // Un gradino corto anche nel video (#66): da 60 a 79 s video e audio circa
+    // un secondo avanti (il taglio cade sui fotogrammi chiave), poi di nuovo
+    // allo spostamento di prima.
+    (async () => {
+      await runAsync('mkvmerge', ['-q', '-o', p('step-a.mkv'), '--split', 'parts:00:00:00-00:01:00,+00:01:00.5-00:01:20', p('donor.mkv')]);
+      await runAsync('mkvmerge', ['-q', '-o', p('step-c.mkv'), '--split', 'parts:00:01:18.5-00:02:00', p('donor.mkv')]);
+      await mux('donor-step', [p('step-a.mkv'), '+', p('step-c.mkv')]);
+    })(),
   ]);
 });
 
@@ -517,15 +525,22 @@ test('VIDEO_OFFSET: l\'audio salta di 100 ms, il video no; diagnose lascia il ri
   const video = calibration({
     maxOffsetMs: 5000, searchMarginMs: 2000, anchorWindowMs: 10_000, checkpointWindowMs: 3000, checkpointCount: 20,
     maxCheckpointCount: 30, minConsistentCheckpoints: 10, maxCheckpointGapMs: 60_000, minCoverage: 0.75,
-    videoWindowMs: 10_000, videoWindowCount: 6, videoMinWindows: 4, videoMaxGapMs: 300_000,
+    videoWindowMs: 10_000, videoMaxGapMs: 300_000,
   });
   const files = [await read('reference'), await read('donor-jump')] as const;
   const phases: string[] = [];
   const diagnose = await analyzePair(files, null, video, { videoCheck: 'diagnose', onProgress: (m) => phases.push(m.phase) });
   assert.deepEqual(reasons(diagnose), ['CHECKPOINT_CONTRADICTION']);
-  assert.match(diagnose.report.reasons[0]!.message, /; the video is at a constant 0 ms \(0 frames\) in 6 windows: the measure tracks are between/);
+  // Una finestra per gradino dell'audio (#66): due tratti, due finestre.
+  assert.match(diagnose.report.reasons[0]!.message, /; the video is at a constant 0 ms \(0 frames\) in 2 windows: the measure tracks are between/);
   const v = diagnose.measurement!.video!;
   assert.equal(v.result, 'constant');
+  assert.equal(v.stretches.length, 2, JSON.stringify(v.stretches));
+  assert.ok(v.stretches[0]!.endMs < 60_000 && v.stretches[1]!.startMs > 57_000, JSON.stringify(v.stretches));
+  // Il salto dell'audio, come in CHECKPOINT_CONTRADICTION: il taglio cade sui pacchetti.
+  const jumpMs = v.stretches[1]!.audioOffsetMs! - v.stretches[0]!.audioOffsetMs!;
+  assert.ok(jumpMs > 40 && jumpMs < 150, JSON.stringify(v.stretches));
+  assert.deepEqual(v.windows.map((w) => w.stretch), [0, 1]);
   assert.ok(v.windows.every((w) => w.matched >= 3 && w.offsetMs !== null && Math.abs(w.offsetMs) <= 1), JSON.stringify(v.windows));
   assert.ok(phases.includes('video'));
   assert.equal(diagnose.measurement!.transfer, null);
@@ -545,11 +560,33 @@ test('VIDEO_OFFSET: l\'audio salta di 100 ms, il video no; diagnose lascia il ri
   assert.equal(off.measurement!.video, null);
 });
 
+test('una finestra per gradino (#66): un gradino corto in cui anche il video salta dà «il video cambia»', async () => {
+  const video = calibration({
+    maxOffsetMs: 5000, searchMarginMs: 2000, anchorWindowMs: 10_000, checkpointWindowMs: 3000, checkpointCount: 20,
+    maxCheckpointCount: 30, minConsistentCheckpoints: 10, maxCheckpointGapMs: 60_000, minCoverage: 0.75,
+    videoWindowMs: 10_000, videoMaxGapMs: 300_000,
+  });
+  const files = [await read('reference'), await read('donor-step')] as const;
+  const merge = await analyzePair(files, null, video, { videoCheck: 'merge' });
+  assert.deepEqual(reasons(merge), ['CHECKPOINT_CONTRADICTION']);
+  const v = merge.measurement!.video!;
+  assert.equal(v.result, 'changes', JSON.stringify(v.windows));
+  // Il gradino di 19 s ha il suo tratto e la sua finestra, a un secondo dalle altre.
+  const step = v.stretches.findIndex((s) => s.startMs > 55_000 && s.endMs < 80_000);
+  assert.ok(step > 0, JSON.stringify(v.stretches));
+  const w = v.windows.find((x) => x.stretch === step)!;
+  assert.ok(w.positionMs >= 58_000 && w.positionMs + w.durationMs <= 81_000, JSON.stringify(w));
+  // Il taglio cade sui fotogrammi chiave: circa un secondo, 24 o 25 fotogrammi.
+  const stepMs = Math.abs(w.offsetMs! - v.windows[0]!.offsetMs!);
+  assert.ok(stepMs > 950 && stepMs < 1100, JSON.stringify(v.windows));
+  assert.match(merge.report.reasons[0]!.message, /the video changes too/);
+});
+
 test('confini con il video (#67): dove l\'audio della fine non correla, il video sposta il confine e la copertura basta', async () => {
   const video = calibration({
     maxOffsetMs: 5000, searchMarginMs: 2000, anchorWindowMs: 10_000, checkpointWindowMs: 3000, checkpointCount: 20,
     maxCheckpointCount: 30, minConsistentCheckpoints: 10, maxCheckpointGapMs: 60_000, minCoverage: 0.9,
-    videoWindowMs: 10_000, videoWindowCount: 6, videoMinWindows: 4, videoMaxGapMs: 300_000,
+    videoWindowMs: 10_000, videoMaxGapMs: 300_000,
   });
   const files = [await read('ref-endmix'), await read('donor-jump')] as const;
   // Senza il video sui confini (diagnose) il materiale in comune finisce dove cambia il mix.

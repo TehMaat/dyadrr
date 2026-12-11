@@ -201,14 +201,21 @@ Dyadrr reads the scene cuts of the two files and measures it (study §4.10).
 - It works for `analyze` and for `merge`. The option wins over the variable;
   an invalid value is `BAD_ARGUMENTS`, an empty variable counts as not set.
   The report records it in `arguments.videoCheck`.
-- The video is read **only** when a checkpoint is contradictory or unmatched,
-  in 12 windows of 60 s spread over the material in common. Decoding 4K video
-  is costly: on a slow machine the analysis can take tens of minutes more
-  ([Installation](installation.md#command-line-variables)).
+- The video is read **only** when a checkpoint is contradictory or unmatched.
+  Decoding 4K video is costly: on a slow machine the analysis can take tens of
+  minutes more ([Installation](installation.md#command-line-variables)).
+- **Windows** (since 0.32.0): the checkpoints are split into stretches, one
+  for each step of the audio (points at the same offset, or unmatched points;
+  inconclusive ones don't count). One window of 60 s is read for each
+  stretch, on the point nearest its centre, tried again once if it has few
+  cuts; plus a window in the middle of each part of the material in common
+  left without windows for more than 30 min. With a single jump that's
+  usually 2–4 windows (it used to be 12 every time). The stretches are in
+  `measurement.video.stretches`, and each window gives its own (`stretch`).
 - **Result** (`measurement.video.result`): `constant` (the windows agree
-  within half a frame, and there are enough of them, well spread), `changes`
-  (the video changes: the contradiction is real), `insufficient` (too few
-  cuts). With `changes` or `insufficient` the refusal stays in every mode.
+  within half a frame, every stretch has a valid window and no gap exceeds
+  30 min), `changes` (the video changes: the contradiction is real),
+  `insufficient` (too few cuts, or a stretch without a valid window). With `changes` or `insufficient` the refusal stays in every mode.
 - **`diagnose`:** the code stays `CHECKPOINT_CONTRADICTION` or
   `CHECKPOINT_UNMATCHED`, and the message adds the video, for example
   `…: noise; the video is at a constant 3253 ms (78 frames) in 10 windows: the measure tracks are between -16 and +121 ms from it`.

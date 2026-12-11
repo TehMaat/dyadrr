@@ -199,13 +199,20 @@ legge i tagli di scena dei due file e lo misura (studio §4.10).
   valore non valido è `BAD_ARGUMENTS`, una variabile vuota vale come non
   impostata. Il report lo registra in `arguments.videoCheck`.
 - Il video si legge **solo** quando c'è un punto di conferma contraddittorio o
-  senza corrispondenza, in 12 finestre di 60 s distribuite nel materiale in
-  comune. Decodificare il video 4K costa: su una macchina lenta l'analisi può
-  durare decine di minuti in più ([Installazione](installation.md#variabili-della-riga-di-comando)).
+  senza corrispondenza. Decodificare il video 4K costa: su una macchina lenta
+  l'analisi può durare decine di minuti in più ([Installazione](installation.md#variabili-della-riga-di-comando)).
+- **Finestre** (dalla 0.32.0): i punti di conferma si dividono in tratti, uno
+  per ogni gradino dell'audio (punti allo stesso spostamento, o punti senza
+  corrispondenza; i non conclusivi non contano). Si legge una finestra di 60 s
+  per tratto, sul punto più vicino al suo centro, riprovata una volta se ha
+  pochi tagli; in più una finestra a metà di ogni tratto del materiale in comune
+  rimasto senza finestre per più di 30 min. Con un salto solo sono di solito 2–4
+  finestre (prima erano sempre 12). I tratti sono in
+  `measurement.video.stretches`, e ogni finestra dice il suo (`stretch`).
 - **Esito** (`measurement.video.result`): `constant` (le finestre concordano
-  entro mezzo fotogramma, sono abbastanza e ben distribuite), `changes` (il
-  video cambia: la contraddizione è vera), `insufficient` (tagli troppo
-  pochi). Con `changes` o `insufficient` il rifiuto resta in ogni modo.
+  entro mezzo fotogramma, ogni tratto ha una finestra valida e nessun buco
+  supera 30 min), `changes` (il video cambia: la contraddizione è vera),
+  `insufficient` (tagli troppo pochi, o un tratto senza finestra valida). Con `changes` o `insufficient` il rifiuto resta in ogni modo.
 - **`diagnose`:** il codice resta `CHECKPOINT_CONTRADICTION` o
   `CHECKPOINT_UNMATCHED`, e il messaggio aggiunge il video, per esempio
   `…: noise; the video is at a constant 3253 ms (78 frames) in 10 windows: the measure tracks are between -16 and +121 ms from it`.
