@@ -17,3 +17,11 @@ updates:
     schedule: { interval: monthly }
     groups: { docker: { patterns: ["*"], update-types: [minor, patch] } }
     labels: [manutenzione]
+    # Alpine e Node dell'immagine si cambiano con una decisione, non con il gruppo
+    # mensile: le versioni di ffmpeg e mkvtoolnix le fissa lo studio (§14.2) e un
+    # ramo nuovo di Alpine chiede di ripetere la suite e le prove (#57).
+    ignore:
+      - dependency-name: alpine
+        update-types: [version-update:semver-minor, version-update:semver-major]
+      - dependency-name: node
+        update-types: [version-update:semver-minor, version-update:semver-major]
