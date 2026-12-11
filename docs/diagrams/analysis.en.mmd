@@ -11,7 +11,7 @@ flowchart TD
   CP -- "contradictory or unmatched,<br/>with <code>--video-check</code>" --> VI["<b>video</b><br/>scene cuts in 12 windows"]
   VI -- "<code>merge</code>, constant video,<br/>tracks within ±200 ms, <code>VIDEO_OFFSET</code>" --> EP
   VI -- "otherwise: the same refusal,<br/>with the video in the message" --> C1
-  CP -- "ok" --> EP["<b>edge-probes</b><br/>searches beyond the edges"]
+  CP -- "ok" --> EP["<b>edge-probes</b><br/>searches beyond the edges;<br/>with a constant video also scene cuts"]
   EP --> TR["<b>transfer</b><br/>does the Italian follow the measured language?"]
   TR --> PL["<b>plan</b><br/>cuts, tracks taken, pending choices"]
   PL --> OK(["<code>eligible</code> · exit 0<br/>JSON report with S, plan and warnings"]):::good

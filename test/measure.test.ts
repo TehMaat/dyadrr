@@ -109,6 +109,15 @@ const replaced: Variant = (i, o) => [
   `[${o}b]atrim=80:${SECONDS},asetpts=PTS-STARTPTS[${o}3]`,
   `[${o}1][${o}other][${o}3]concat=n=3:v=0:a=1[${o}]`,
 ];
+/**
+ * Come Sciame di Vetro (#67): dagli ultimi 25 s un altro mix, che non correla
+ * con quello del donatore. Il film (e il video) è lo stesso fino alla fine.
+ */
+const endMix: Variant = (i, o) => [
+  ...surround(OTHER, `${o}other`, 25),
+  `[${i}]atrim=0:95,asetpts=PTS-STARTPTS[${o}1]`,
+  `[${o}1][${o}other]concat=n=2:v=0:a=1[${o}]`,
+];
 /** Velocità diversa: il film suona `rate`/32000 volte più veloce, tono compreso. */
 const speed = (rate: number): Variant => (i, o) => [`[${i}]asetrate=${rate},aresample=${RATE}[${o}]`];
 /** Un motivo di 1,5 s ripetuto per tutto il film. */
@@ -206,6 +215,7 @@ before(async () => {
     film('ref-loop', 'ref-video.mkv', [{ seeds: ENGLISH, variant: loop, language: 'eng' }]),
     film('donor-loop', 'donor-video.mkv', donorTracks(loop)),
     film('ref-remix', 'ref-video.mkv', [{ seeds: REMIX, language: 'eng' }]),
+    film('ref-endmix', 'ref-video.mkv', [{ seeds: ENGLISH, variant: endMix, language: 'eng' }]),
     film('ref-music', 'ref-video.mkv', [{ seeds: ENGLISH, variant: music, language: 'eng' }]),
     film('donor-music', 'donor-video.mkv', donorTracks(music)),
     film('donor-stereo', 'donor-video.mkv', [
@@ -444,6 +454,11 @@ test('prove oltre i confini a S: spostano il confine una dopo l\'altra, fino all
   for (const stop of [probe('start', 38_750, 48_750, -975, 0.4), probe('start', 38_750, 48_750, -975 + 4000), probe('start', 38_750, 48_750, -975 + 11)]) {
     assert.deepEqual(extendToProbes(b, [stop, probe('start', 19_375, 29_375, -975)], S, cal), b);
   }
+  // Con S dal video (#67): entro la fascia dallo spostamento del video.
+  const VS = -2044;
+  assert.deepEqual(extendToProbes(b, [probe('end', 8_696_564, 8_706_564, VS + 46.5)], VS, cal, cal.values.videoAudioBandMs),
+    { startMs: 48_750, endMs: 8_706_564 });
+  assert.deepEqual(extendToProbes(b, [probe('end', 8_696_564, 8_706_564, VS + 250)], VS, cal, cal.values.videoAudioBandMs), b);
   assert.ok(SILENT_BEYOND_DBFS < cal.values.silenceDbfs);
 });
 
@@ -528,6 +543,29 @@ test('VIDEO_OFFSET: l\'audio salta di 100 ms, il video no; diagnose lascia il ri
   // Spento: come prima, e il video non si legge.
   const off = await analyze('reference', 'donor-jump');
   assert.equal(off.measurement!.video, null);
+});
+
+test('confini con il video (#67): dove l\'audio della fine non correla, il video sposta il confine e la copertura basta', async () => {
+  const video = calibration({
+    maxOffsetMs: 5000, searchMarginMs: 2000, anchorWindowMs: 10_000, checkpointWindowMs: 3000, checkpointCount: 20,
+    maxCheckpointCount: 30, minConsistentCheckpoints: 10, maxCheckpointGapMs: 60_000, minCoverage: 0.9,
+    videoWindowMs: 10_000, videoWindowCount: 6, videoMinWindows: 4, videoMaxGapMs: 300_000,
+  });
+  const files = [await read('ref-endmix'), await read('donor-jump')] as const;
+  // Senza il video sui confini (diagnose) il materiale in comune finisce dove cambia il mix.
+  const diagnose = await analyzePair(files, null, video, { videoCheck: 'diagnose' });
+  assert.deepEqual(diagnose.measurement!.video!.edges, []);
+
+  const merge = await analyzePair(files, null, video, { videoCheck: 'merge' });
+  assert.equal(merge.report.decision, 'eligible', JSON.stringify(merge.report.reasons));
+  const b = merge.measurement!.boundaries!;
+  assert.ok(b.searched!.endMs < 100_000, JSON.stringify(b));
+  assert.ok(b.endMs > 115_000, JSON.stringify(b));
+  assert.deepEqual(merge.report.commonMaterial!.extended, { start: false, end: true });
+  assert.ok(merge.report.commonMaterial!.coverage >= 0.9);
+  const edges = merge.measurement!.video!.edges;
+  assert.ok(edges.length >= 1 && edges.every((w) => w.side === 'end'), JSON.stringify(edges));
+  assert.ok(edges.some((w) => w.verdict === 'common'));
 });
 
 test('CHECKPOINT_UNMATCHED: un tratto sostituito a metà film non trova corrispondenza', async () => {

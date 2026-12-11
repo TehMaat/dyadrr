@@ -81,7 +81,11 @@ It costs a decode of the video in 12 windows of one minute: slow on a machine
 with few CPUs ([CLI](cli.md#video-check)).
 
 **`LOW_COVERAGE`.** The material in common covers too little of the film: for
-example an extended version against the theatrical one.
+example an extended version against the theatrical one. If instead the film
+is the same and it's the audio of the last part that doesn't match (a
+different remix), with `--video-check merge` and a constant video Dyadrr also
+searches the boundary with the scene cuts (since 0.31.0,
+[CLI](cli.md#video-check)).
 
 ## The errors
 

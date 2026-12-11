@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { loadCalibration } from '../src/calibration.js';
 import { readInput, type InputFile } from '../src/inputs.js';
 import {
+  edgeVerdict,
+  extendWithVideo,
   matchCuts,
   parseSceneCuts,
   readSceneCuts,
@@ -103,4 +105,45 @@ test('readSceneCuts: i tagli di una finestra, sulla linea del tempo delle tracce
   // I tagli a 5, 7,5, 10 e 12,5 s, sul primo fotogramma della scena nuova.
   assert.equal(found.length, 4, `cuts ${found}`);
   found.forEach((ms, i) => assert.ok(Math.abs(ms - (5000 + i * 2500)) < FRAME, `cut ${ms}`));
+});
+
+test('extendWithVideo: il confine si sposta con il video fin dove le finestre sono allo spostamento del video (#67)', async () => {
+  // Come Sciame di Vetro: confine dell'audio a 101,6 min su 129,5; il film
+  // allo spostamento del video fino a 119 min, poi titoli con pochi tagli.
+  const S = -2044;
+  const len = 60_000;
+  const window = (x: number, offsetMs: number | null, matched = 12): VideoWindow =>
+    ({ positionMs: x, durationMs: len, referenceCuts: matched, donorCuts: matched, matched, offsetMs });
+  const film = (credits: number, at = (_x: number): number | null => S) => async (x: number) =>
+    (x + len <= credits ? window(x, at(x)) : window(x, null, 1));
+  const end = await extendWithVideo('end', 6_097_565, 7_768_760, len, film(7_140_000), S, FRAME, cal);
+  // Preciso a una finestra: finisce al più una finestra prima dei titoli.
+  assert.ok(end.boundaryMs <= 7_140_000 && end.boundaryMs > 7_140_000 - len, String(end.boundaryMs));
+  assert.ok(end.windows.every((w) => w.side === 'end'));
+  // La prima prova è al bordo, con le riprove verso il confine.
+  assert.equal(end.windows[0]!.positionMs, 7_768_760 - len);
+  assert.equal(end.windows[0]!.verdict, 'insufficient');
+  assert.ok(end.windows.length <= 30, String(end.windows.length));
+
+  // Tutto in comune: basta la prova al bordo.
+  const all = await extendWithVideo('end', 6_097_565, 7_768_760, len, film(Infinity), S, FRAME, cal);
+  assert.deepEqual([all.boundaryMs, all.windows.length], [7_768_760, 1]);
+
+  // Il video a un altro spostamento da 110 min: il confine resta prima, e la finestra lo dice.
+  const cut = await extendWithVideo('end', 6_097_565, 7_768_760, len, film(Infinity, (x) => (x >= 6_600_000 ? S + 4 * FRAME : S)), S, FRAME, cal);
+  // (Qui una finestra vale per il suo inizio: quella a cavallo del cambio è ancora in comune.)
+  assert.ok(cut.boundaryMs <= 6_600_000 + len && cut.boundaryMs > 6_600_000 - len, String(cut.boundaryMs));
+  assert.ok(cut.windows.some((w) => w.verdict === 'elsewhere'));
+
+  // L'inizio: dal bordo verso il confine.
+  const start = await extendWithVideo('start', 300_000, 0, len, film(Infinity), S, FRAME, cal);
+  assert.deepEqual([start.boundaryMs, start.windows[0]!.positionMs], [0, 0]);
+  // Meno di una finestra oltre il confine: niente da leggere.
+  const none = await extendWithVideo('end', 7_740_000, 7_768_760, len, film(Infinity), S, FRAME, cal);
+  assert.deepEqual([none.boundaryMs, none.windows.length], [7_740_000, 0]);
+
+  // L'esito di una finestra: entro mezzo fotogramma, oltre, o pochi tagli.
+  assert.equal(edgeVerdict(window(0, S + FRAME / 3), S, FRAME, cal), 'common');
+  assert.equal(edgeVerdict(window(0, S + FRAME), S, FRAME, cal), 'elsewhere');
+  assert.equal(edgeVerdict(window(0, S, cal.values.videoMinCuts - 1), S, FRAME, cal), 'insufficient');
 });

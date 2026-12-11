@@ -4,6 +4,17 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-11
+
+### Fixed
+- **Same film refused with `LOW_COVERAGE` for a different mix at the end**: with `--video-check merge` and a constant video, the searches beyond the boundaries of the common material were still compared with the offset of the audio, within the tolerance, and the boundaries were searched with the audio only. When the two discs mix the measure language differently in the last part of the film, the common material stopped there and the pair was refused even though the film is the same. Now the searches beyond the boundaries move them within the ±200 ms band of the video offset, and where the audio is not enough the boundaries are searched with the scene cuts, halving the stretch each time: a window at the video offset is common material, one with few cuts (end credits, black) is tried again nearby and then stops the boundary, one at another offset counts as the film continuing elsewhere (#67).
+
+### New
+- **Video windows beyond the boundaries in the report**: `measurement.video.edges`, with the side and the outcome of each window (#67).
+
+### Upgrade notes
+- `dyadrr-pairs`: imported reports with a constant video in `merge` are `stale` and must be measured again (#67).
+
 ## [0.30.0] - 2026-12-09
 
 ### Fixed
