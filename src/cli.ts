@@ -23,10 +23,10 @@ import {
   type RawChoices,
 } from './choices.js';
 import { DyadrrError, exitCodeFor, type Decision, type ErrorCode } from './codes.js';
-import type { Warning } from './decision.js';
+import { applyEndingCheck, type Warning } from './decision.js';
 import { readInput, type InputFile } from './inputs.js';
 import { parseOriginalLanguage } from './languages.js';
-import { analyzePair, type MeasureProgress, type PairAnalysis } from './measure.js';
+import { analyzePair, endingInput, type MeasureProgress, type PairAnalysis } from './measure.js';
 import { planPair, type ChoiceEffect, type Plan } from './plan.js';
 import {
   REPORT_FORMAT,
@@ -501,73 +501,81 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
       assertNoPendingChoices(plan.choices);
       if (expected) differ(comparePlan(expected, plan));
 
-      const build = await buildMerge(
-        {
-          reference,
-          donor,
-          plan,
-          output: output!,
-          ...(a.tempDir === null ? {} : { tempDir: at(a.tempDir) }),
-          ...(replace ? { replace } : {}),
-        },
-        { tools, signal, onProgress: onBuild, ...(io.freeSpace ? { freeSpace: io.freeSpace } : {}) },
-      );
-      state.build = build;
-      phase('verify');
-      try {
-        state.verification = await verifyBuild(
-          { reference, plan, measureTrackId: analysis.measurement!.pair.referenceTrackId },
-          build,
-          cal,
-          { tools, signal },
+      // Il controllo del finale con le scelte date (§9.7): un valore di
+      // --edge-mismatch può lasciare il finale senza italiano.
+      state.analysis = { ...analysis, ending: applyEndingCheck(d, endingInput(analysis.measurement!.credits, plan), cal) };
+      if (d.decision !== 'eligible') {
+        decision = d.decision;
+        reasons = d.reasons;
+      } else {
+        const build = await buildMerge(
+          {
+            reference,
+            donor,
+            plan,
+            output: output!,
+            ...(a.tempDir === null ? {} : { tempDir: at(a.tempDir) }),
+            ...(replace ? { replace } : {}),
+          },
+          { tools, signal, onProgress: onBuild, ...(io.freeSpace ? { freeSpace: io.freeSpace } : {}) },
         );
-      } catch (e) {
-        if (e instanceof VerifyFailedError) state.verification = e.verification;
-        throw e;
-      }
-      if (signal?.aborted) {
-        await discardBuild(build);
-        signal.throwIfAborted();
-      }
-      await commitBuild(build);
-      state.delivered = true;
-      state.sizeBytes = (await stat(build.output)).size;
+        state.build = build;
+        phase('verify');
+        try {
+          state.verification = await verifyBuild(
+            { reference, plan, measureTrackId: analysis.measurement!.pair.referenceTrackId },
+            build,
+            cal,
+            { tools, signal },
+          );
+        } catch (e) {
+          if (e instanceof VerifyFailedError) state.verification = e.verification;
+          throw e;
+        }
+        if (signal?.aborted) {
+          await discardBuild(build);
+          signal.throwIfAborted();
+        }
+        await commitBuild(build);
+        state.delivered = true;
+        state.sizeBytes = (await stat(build.output)).size;
 
-      // Gli ingressi dopo la consegna (§10.2): si cancellano solo con un consenso esplicito.
-      let choice: Pick<ReportInputs, 'value' | 'origin'> | null = inputsChoice;
-      if (choice === null && ask) {
-        const values: readonly string[] = INPUTS_OPTION.values;
-        const question = [
-          `The merge is complete: ${build.output}`,
-          `Delete the two inputs (${INPUTS_OPTION.option})?`,
-          ...inputs.map((f) => `  ${f.path}`),
-          `Choose ${values.join(' or ')}: `,
-        ].join('\n');
-        let answer: string | null;
-        do answer = (await ask(question))?.trim() ?? null;
-        while (answer !== null && !signal?.aborted && !values.includes(answer));
-        if (answer !== null && !signal?.aborted) choice = { value: answer as InputsValue, origin: 'prompt' };
-      }
-      choice ??= { value: 'keep', origin: 'default' };
-      const deleted: string[] = [];
-      if (choice.value === 'delete' && !signal?.aborted) {
-        for (const f of inputs) {
-          const notDeleted = (why: string) =>
-            state.inputWarnings.push({ code: 'INPUT_NOT_DELETED', message: `${f.path}: not deleted: ${why}` });
-          try {
-            const st = await stat(f.path);
-            if (st.size !== f.fingerprint.size || st.mtime.toISOString() !== f.fingerprint.modifiedAt) {
-              notDeleted('it changed since it was read');
-              continue;
+        // Gli ingressi dopo la consegna (§10.2): si cancellano solo con un consenso esplicito.
+        let choice: Pick<ReportInputs, 'value' | 'origin'> | null = inputsChoice;
+        if (choice === null && ask) {
+          const values: readonly string[] = INPUTS_OPTION.values;
+          const question = [
+            `The merge is complete: ${build.output}`,
+            `Delete the two inputs (${INPUTS_OPTION.option})?`,
+            ...inputs.map((f) => `  ${f.path}`),
+            `Choose ${values.join(' or ')}: `,
+          ].join('\n');
+          let answer: string | null;
+          do answer = (await ask(question))?.trim() ?? null;
+          while (answer !== null && !signal?.aborted && !values.includes(answer));
+          if (answer !== null && !signal?.aborted) choice = { value: answer as InputsValue, origin: 'prompt' };
+        }
+        choice ??= { value: 'keep', origin: 'default' };
+        const deleted: string[] = [];
+        if (choice.value === 'delete' && !signal?.aborted) {
+          for (const f of inputs) {
+            const notDeleted = (why: string) =>
+              state.inputWarnings.push({ code: 'INPUT_NOT_DELETED', message: `${f.path}: not deleted: ${why}` });
+            try {
+              const st = await stat(f.path);
+              if (st.size !== f.fingerprint.size || st.mtime.toISOString() !== f.fingerprint.modifiedAt) {
+                notDeleted('it changed since it was read');
+                continue;
+              }
+              await rm(f.path);
+              deleted.push(f.path);
+            } catch (e) {
+              notDeleted((e as NodeJS.ErrnoException).code ?? String(e));
             }
-            await rm(f.path);
-            deleted.push(f.path);
-          } catch (e) {
-            notDeleted((e as NodeJS.ErrnoException).code ?? String(e));
           }
         }
+        state.inputs = { ...choice, deleted };
       }
-      state.inputs = { ...choice, deleted };
     }
   } catch (e) {
     if (io.signal?.aborted) {

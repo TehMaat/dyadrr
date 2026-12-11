@@ -124,6 +124,11 @@ fa in uno di questi modi, in ordine di precedenza:
   continua a un altro spostamento, né, dalla 0.30.0, per un lato in cui il
   riferimento oltre il confine è muto (sotto −70 dBFS): lì l'italiano si
   taglia sempre al confine.
+- Dalla 0.33.0, con i titoli di coda riconosciuti, un valore di
+  `--edge-mismatch` o `--tail` che fermerebbe l'italiano più di un minuto
+  prima dei titoli è rifiutato al merge con `ENDING_WITHOUT_ITALIAN`
+  ([Codici](codes.md)); se lo fa ogni valore, la coppia è rifiutata già in
+  `analyze`. L'effetto di ogni valore nel report lo dice.
 - `merge` con una scelta necessaria in sospeso:
   - se stdin e stderr sono un terminale e non c'è `--progress json`, la
     chiede su stderr, con l'effetto di ogni valore: prima `--video-offset`, poi

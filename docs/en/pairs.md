@@ -169,6 +169,7 @@ makes an earlier report outdated:
 | 0.30.0 | Boundaries as far as the film is at S: a window below E_min with a confident peak is common material, the searches at S beyond the boundary move it; beyond a boundary with a silent reference the Italian is cut without asking | it has searches beyond the boundaries (`edgeProbes`): a boundary is not at the edge |
 | 0.31.0 | With `--video-check merge` and a constant video: the searches beyond the boundaries within the band of the video offset, and the boundaries searched with the video where the audio is not enough | it has a constant video in `merge` |
 | 0.32.0 | Video check: one window for each stretch of the audio at one offset, and more only where a gap would exceed `videoMaxGapMs` (was 12 even windows) | the video was read |
+| 0.33.0 | End credits recognized from subtitles, chapters, audio and video: coverage on the film without the credits, `ENDING_WITHOUT_ITALIAN` when the Italian stops before them | it has the measurement (without the end credits) |
 
 The same goes for the calibration (`CALIBRATION_CHANGES` in `src/pairs.ts`,
 since 0.21.0): a version that changes only warnings doesn't make the reports of
@@ -181,6 +182,7 @@ listed, or before 4, makes them outdated.
 | 6 | Values of the video check (`video…`, [Calibration](calibration.md)) | never: they count only with `--video-check` |
 | 7 | `weakPeakNccMin` 0.2: minimum similarity of a unique peak at S for an inconclusive point | it has an unmatched point |
 | 8 | `videoWindowCount` and `videoMinWindows` removed: the video windows follow the stretches of the audio (one valid for each) | none (0.32.0 makes it stale) |
+| 9 | The values of the end credits and of the ending check (`credits…`, `endingToleranceMs`) | none (0.33.0 makes it stale) |
 
 An older but valid imported report enters with its differences from today
 (`imported.differences`). If the versions of the pairs aren't all the same, the

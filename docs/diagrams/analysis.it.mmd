@@ -13,8 +13,10 @@ flowchart TD
   VI -- "altrimenti: lo stesso rifiuto,<br/>con il video nel messaggio" --> C1
   CP -- "ok" --> EP["<b>edge-probes</b><br/>ricerche oltre i confini;<br/>con il video costante anche tagli di scena"]
   EP --> TR["<b>transfer</b><br/>l'italiano segue la lingua di misura?"]
-  TR --> PL["<b>plan</b><br/>tagli, tracce prese, scelte in sospeso"]
-  PL --> OK(["<code>eligible</code> · uscita 0<br/>report JSON con S, piano e avvisi"]):::good
-  K1 & A1 & C1 --> NO(["<code>refused</code> · uscita 20<br/>report JSON con il motivo"]):::bad
+  TR --> CR["<b>credits</b><br/>titoli di coda: sottotitoli, capitoli,<br/>audio e video concordano?"]
+  CR --> PL["<b>plan</b><br/>tagli, tracce prese, scelte in sospeso"]
+  PL -- "l'italiano si ferma prima<br/>dei titoli di coda" --> E1["<code>ENDING_WITHOUT_ITALIAN</code>"]:::bad
+  PL -- "ok" --> OK(["<code>eligible</code> · uscita 0<br/>report JSON con S, piano e avvisi"]):::good
+  K1 & A1 & C1 & E1 --> NO(["<code>refused</code> · uscita 20<br/>report JSON con il motivo"]):::bad
   classDef good fill:#e6f4ea,stroke:#2e7d32,color:#1b3a1f
   classDef bad fill:#fdecea,stroke:#c62828,color:#4a1212

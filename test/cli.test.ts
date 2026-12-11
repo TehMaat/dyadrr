@@ -162,6 +162,10 @@ test('analyze: report con la forma del formato 1, ruoli, S, scelte in sospeso; s
   // `--video-check` spento: niente video, e il report dice da dove viene il valore.
   assert.deepEqual(report.arguments.videoCheck, { value: 'off', origin: 'default' });
   assert.equal(report.measurement!.video, null);
+  // Titoli di coda (§4.11): i file di prova non ne hanno, quindi niente controllo del finale.
+  assert.equal(report.measurement!.credits!.startMs, null);
+  assert.equal(report.measurement!.credits!.ending!.result, 'not-recognized');
+  assert.equal(report.measurement!.commonMaterial!.creditsExcluded, false);
 
   // I file passati senza ruoli: il donatore è il primo.
   assert.equal(report.inputs[0]!.path, p('donor.mkv'));
@@ -186,7 +190,7 @@ test('analyze: report con la forma del formato 1, ruoli, S, scelte in sospeso; s
 
   // Avanzamento: le fasi dell'analisi in ordine, i punti di conferma con i totali, la fine.
   const phases = r.events.filter((e) => e.event === 'phase').map((e) => e.phase);
-  assert.deepEqual(phases, ['read', 'anchors', 'edges', 'checkpoints', 'edge-probes', 'transfer', 'plan']);
+  assert.deepEqual(phases, ['read', 'anchors', 'edges', 'checkpoints', 'edge-probes', 'transfer', 'credits', 'plan']);
   assert.ok(phases.every((x) => (PROGRESS_PHASES as readonly unknown[]).includes(x)));
   const last = r.events.filter((e) => e.event === 'progress' && e.phase === 'checkpoints').at(-1)!;
   assert.deepEqual([last.done, last.total, (last.outcomes as Record<string, number>).consistent], [10, 10, 10]);

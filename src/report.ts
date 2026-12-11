@@ -5,7 +5,8 @@ import type { Build } from './build.js';
 import type { Calibration } from './calibration.js';
 import { CHOICES, type ChoiceName, type GivenChoices } from './choices.js';
 import { DyadrrError, type Decision, type ErrorCode, type RefusalCode } from './codes.js';
-import type { AlternateMeasure, Check, DecisionReport, Match, Warning } from './decision.js';
+import type { CreditsMeasure } from './credits.js';
+import type { AlternateMeasure, Check, DecisionReport, EndingReport, Match, Warning } from './decision.js';
 import type { Fingerprint, InputFile } from './inputs.js';
 import type { MeasuredTransferProbe, Measurement, TransferCandidate, PairAnalysis, PairTrial, TrackPair } from './measure.js';
 import type { Plan, PlanChoice } from './plan.js';
@@ -58,6 +59,7 @@ export const PROGRESS_PHASES = [
   'video',
   'edge-probes',
   'transfer',
+  'credits',
   'plan',
   'intermediate',
   'merge',
@@ -133,6 +135,11 @@ export interface ReportMeasurement {
   } | null;
   /** Controllo del video (§4.10, dalla 0.36); `null` se non letto. */
   video: Measurement['video'];
+  /**
+   * Titoli di coda (§4.11, dalla 0.41) e controllo del finale (§9.7);
+   * `null` se la misura non è arrivata fin lì.
+   */
+  credits: (CreditsMeasure & { ending: EndingReport | null }) | null;
   bytesRead: Measurement['bytesRead'];
 }
 
@@ -227,6 +234,7 @@ export function analysisSections(analysis: PairAnalysis): Pick<Report, 'roles' |
       candidates: m.transfer.candidates,
     },
     video: m.video,
+    credits: m.credits && { ...m.credits, ending: analysis.ending },
     bytesRead: m.bytesRead,
   };
   return { roles, measurement, checks: d.checks };

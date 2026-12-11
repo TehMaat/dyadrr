@@ -96,6 +96,22 @@ export const CALIBRATION_LIMITS = {
    * perché il merge lo segua (`--video-check merge`, §9.6), in ms.
    */
   videoAudioBandMs: { min: 50, max: 1000 },
+  /** Titoli di coda (§4.11, dalla taratura 9): due segnali concordano se distano al più tanto, in ms. */
+  creditsAgreementMs: { min: 10_000, max: 300_000 },
+  /** Durata massima dei titoli di coda, in ms (§4.11): oltre, il riconoscimento non vale. */
+  creditsMaxMs: { min: 300_000, max: 1_800_000 },
+  /** Durata massima dei titoli di coda come frazione del film (§4.11); vale la minore delle due. */
+  creditsMaxFraction: { min: 0.05, max: 0.3 },
+  /** Un campione dell'audio è dialogo se il centrale sta sopra L+R meno così, in dB (§4.11). */
+  creditsCenterDb: { min: -30, max: 0 },
+  /** Un fotogramma è scuro se la luminosità media (0–255) non supera questa (§4.11). */
+  creditsDarkLuma: { min: 16, max: 100 },
+  /** Punteggio di scena tra due fotogrammi chiave oltre cui c'è un taglio, nei titoli (§4.11). */
+  creditsSceneThreshold: { min: 0.05, max: 0.9 },
+  /** Tagli al minuto al massimo nel tratto dei titoli (§4.11). */
+  creditsMaxCutsPerMin: { min: 0, max: 20 },
+  /** L'italiano può fermarsi al più tanto prima dei titoli (§9.7), in ms. */
+  endingToleranceMs: { min: 0, max: 600_000 },
 } as const satisfies Record<string, Limit>;
 
 export type CalibrationName = keyof typeof CALIBRATION_LIMITS;

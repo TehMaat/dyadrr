@@ -33,6 +33,12 @@ questo **non esiste un'opzione né una variabile d'ambiente per cambiarle**.
   di un picco netto proprio a S che rende il punto non conclusivo invece che
   senza corrispondenza (studio §4.5), provvisorio a 0,2. Per `dyadrr-pairs` un
   report della taratura 6 con un punto senza corrispondenza è superato.
+- **Versione 8 (Dyadrr 0.32.0):** escono `videoWindowCount` e
+  `videoMinWindows`: le finestre del video seguono i tratti dell'audio.
+- **Versione 9 (Dyadrr 0.33.0, #69):** i valori dei titoli di coda (`credits…`,
+  studio §4.11) e del controllo del finale (`endingToleranceMs`, studio §9.7),
+  tutti provvisori. Per `dyadrr-pairs` un report di prima è superato: la
+  0.33.0 misura i titoli e cambia la copertura ([Coppie](pairs.md)).
 
 ## Parametri
 
@@ -72,6 +78,14 @@ taratura e ai limiti del codice.
 | Buco massimo senza una finestra valida (ms) | `videoMaxGapMs` | `1800000` | `300000` – `3600000` | sì | §4.10 |
 | Fascia delle tracce di misura intorno allo spostamento del video (ms) | `videoAudioBandMs` | `200` | `50` – `1000` | sì | §4.10, §9.6 |
 | Finestra di `INPUT_BUSY` (ms) | `inputBusyMs` | `30000` | `5000` – `600000` | no | §10 |
+| Accordo tra i segnali dei titoli di coda: tutti entro questa distanza (ms) | `creditsAgreementMs` | `60000` | `10000` – `300000` | sì | §4.11 |
+| Durata massima dei titoli di coda (ms) | `creditsMaxMs` | `900000` | `300000` – `1800000` | sì | §4.11 |
+| Durata massima dei titoli di coda, in frazione del film (vale la minore) | `creditsMaxFraction` | `0.15` | `0.05` – `0.3` | sì | §4.11 |
+| Dialogo: il centrale non più basso di così rispetto a L+R (dB) | `creditsCenterDb` | `-10` | `-30` – `0` | sì | §4.11 |
+| Fotogramma scuro dei titoli: luminosità media fino a (0–255) | `creditsDarkLuma` | `40` | `16` – `100` | sì | §4.11 |
+| Soglia di scena di un taglio nei titoli di coda | `creditsSceneThreshold` | `0.3` | `0.05` – `0.9` | sì | §4.11 |
+| Tagli al minuto al massimo nei titoli di coda | `creditsMaxCutsPerMin` | `2` | `0` – `20` | sì | §4.11 |
+| Film senza italiano prima dei titoli oltre cui scatta `ENDING_WITHOUT_ITALIAN` (ms) | `endingToleranceMs` | `60000` | `0` – `600000` | sì | §9.7 |
 
 `minConsistentCheckpoints`, `checkpointCount`, `maxCheckpointCount` e
 `videoMinCuts` devono essere interi. Il massimo di `fpsRelativeTolerance` resta sotto 0,001, la
@@ -149,6 +163,19 @@ tra formati diversi).
 | FLAC | 96 ms |
 | Altri codec | 100 ms |
 | Arrotondamento dei timestamp, in più su ogni confronto di tempi | 1 ms |
+
+I titoli di coda hanno le loro costanti del metodo, in `src/credits.ts`
+(studio §4.11): dicono dove leggere, non quando una coppia è idonea.
+
+| Costante | Valore |
+|---|---|
+| Campioni dell'audio nella finestra dei titoli | 2 s ogni 15 s |
+| Dialogo: campioni di fila | 2 |
+| Video letto intorno agli istanti proposti dagli altri segnali | ±2 min (tutta la finestra se nessuno ne propone) |
+| Larghezza del quadro per luminosità e punteggio di scena | 160 px, solo i fotogrammi chiave |
+| Tratto chiaro prima dei titoli: fotogrammi chiave di fila | 2 |
+| Titoli: almeno così lunghi nel tratto letto, scuri almeno per questa frazione | 30 s; 90% |
+| Prove tra il tratto letto e la fine del film | 3, di 20 s |
 
 ## Come si cambia un valore
 

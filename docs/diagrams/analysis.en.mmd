@@ -13,8 +13,10 @@ flowchart TD
   VI -- "otherwise: the same refusal,<br/>with the video in the message" --> C1
   CP -- "ok" --> EP["<b>edge-probes</b><br/>searches beyond the edges;<br/>with a constant video also scene cuts"]
   EP --> TR["<b>transfer</b><br/>does the Italian follow the measured language?"]
-  TR --> PL["<b>plan</b><br/>cuts, tracks taken, pending choices"]
-  PL --> OK(["<code>eligible</code> · exit 0<br/>JSON report with S, plan and warnings"]):::good
-  K1 & A1 & C1 --> NO(["<code>refused</code> · exit 20<br/>JSON report with the reason"]):::bad
+  TR --> CR["<b>credits</b><br/>end credits: do subtitles, chapters,<br/>audio and video agree?"]
+  CR --> PL["<b>plan</b><br/>cuts, tracks taken, pending choices"]
+  PL -- "the Italian stops before<br/>the end credits" --> E1["<code>ENDING_WITHOUT_ITALIAN</code>"]:::bad
+  PL -- "ok" --> OK(["<code>eligible</code> · exit 0<br/>JSON report with S, plan and warnings"]):::good
+  K1 & A1 & C1 & E1 --> NO(["<code>refused</code> · exit 20<br/>JSON report with the reason"]):::bad
   classDef good fill:#e6f4ea,stroke:#2e7d32,color:#1b3a1f
   classDef bad fill:#fdecea,stroke:#c62828,color:#4a1212

@@ -85,7 +85,17 @@ ogni 30 min senza finestre): lenta su una macchina con poche CPU
 esempio una versione estesa contro quella cinematografica. Se invece il film è
 lo stesso e a non corrispondere è l'audio della fine (un remix diverso), con
 `--video-check merge` e il video costante Dyadrr cerca il confine anche con i
-tagli di scena (dalla 0.31.0, [CLI](cli.md#controllo-del-video)).
+tagli di scena (dalla 0.31.0, [CLI](cli.md#controllo-del-video)). Dalla 0.33.0,
+se Dyadrr riconosce i titoli di coda, la copertura si conta sul film senza i
+titoli (`measurement.commonMaterial.creditsExcluded`).
+
+**`ENDING_WITHOUT_ITALIAN`.** L'italiano si ferma più di un minuto prima che
+comincino i titoli di coda: il film finirebbe senza italiano. Di solito il
+disco italiano ha un finale diverso o più corto, o l'audio della fine non
+corrisponde. Il report dice dove si ferma l'italiano e dove cominciano i
+titoli (`measurement.credits`, con i quattro segnali: sottotitoli, capitoli,
+audio e video). Non c'è un modo per accettarlo comunque. Se il riconoscimento
+sembra sbagliato, i segnali nel report dicono quale ha deciso.
 
 ## Gli errori
 

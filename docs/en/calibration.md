@@ -33,6 +33,12 @@ why **there is no option and no environment variable to change them**.
   of a unique peak right at S that makes the point inconclusive instead of
   unmatched (study §4.5), provisional at 0.2. For `dyadrr-pairs` a report of
   calibration 6 with an unmatched point is outdated.
+- **Version 8 (Dyadrr 0.32.0):** `videoWindowCount` and `videoMinWindows`
+  removed: the video windows follow the stretches of the audio.
+- **Version 9 (Dyadrr 0.33.0, #69):** the values of the end credits
+  (`credits…`, study §4.11) and of the ending check (`endingToleranceMs`, study
+  §9.7), all provisional. For `dyadrr-pairs` an older report is outdated:
+  0.33.0 measures the credits and changes the coverage ([Pairs](pairs.md)).
 
 ## Parameters
 
@@ -72,6 +78,14 @@ file and the limits in the code.
 | Maximum gap without a valid window (ms) | `videoMaxGapMs` | `1800000` | `300000` – `3600000` | yes | §4.10 |
 | Band of the measure tracks around the video offset (ms) | `videoAudioBandMs` | `200` | `50` – `1000` | yes | §4.10, §9.6 |
 | `INPUT_BUSY` window (ms) | `inputBusyMs` | `30000` | `5000` – `600000` | no | §10 |
+| Agreement between the end-credits signals: all within this distance (ms) | `creditsAgreementMs` | `60000` | `10000` – `300000` | yes | §4.11 |
+| Maximum length of the end credits (ms) | `creditsMaxMs` | `900000` | `300000` – `1800000` | yes | §4.11 |
+| Maximum length of the end credits, as a fraction of the film (the smaller counts) | `creditsMaxFraction` | `0.15` | `0.05` – `0.3` | yes | §4.11 |
+| Dialogue: the center no lower than this compared to L+R (dB) | `creditsCenterDb` | `-10` | `-30` – `0` | yes | §4.11 |
+| Dark frame of the credits: average luma up to (0–255) | `creditsDarkLuma` | `40` | `16` – `100` | yes | §4.11 |
+| Scene threshold of a cut in the end credits | `creditsSceneThreshold` | `0.3` | `0.05` – `0.9` | yes | §4.11 |
+| Maximum cuts per minute in the end credits | `creditsMaxCutsPerMin` | `2` | `0` – `20` | yes | §4.11 |
+| Film without Italian before the credits beyond which `ENDING_WITHOUT_ITALIAN` fires (ms) | `endingToleranceMs` | `60000` | `0` – `600000` | yes | §9.7 |
 
 `minConsistentCheckpoints`, `checkpointCount`, `maxCheckpointCount` and
 `videoMinCuts` must be integers. The maximum of `fpsRelativeTolerance` stays below 0.001, the
@@ -148,6 +162,19 @@ different formats).
 | FLAC | 96 ms |
 | Other codecs | 100 ms |
 | Timestamp rounding, added to every time comparison | 1 ms |
+
+The end credits have their own method constants, in `src/credits.ts` (study
+§4.11): they say where to read, not when a pair is eligible.
+
+| Constant | Value |
+|---|---|
+| Audio samples in the credits window | 2 s every 15 s |
+| Dialogue: samples in a row | 2 |
+| Video read around the instants proposed by the other signals | ±2 min (the whole window if none proposes one) |
+| Frame width for luma and scene score | 160 px, keyframes only |
+| Bright stretch before the credits: keyframes in a row | 2 |
+| Credits: at least this long in the stretch read, dark for at least this fraction | 30 s; 90% |
+| Probes between the stretch read and the end of the film | 3, of 20 s |
 
 ## How to change a value
 
