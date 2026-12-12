@@ -439,6 +439,48 @@ test('EDGE_CONTINUES_ELSEWHERE: un altro spostamento oltre il confine vicino al 
   assert.equal(result(past, 'edges'), 'fail');
 });
 
+test('confini dati a mano (#85): oltre il confine il film non conta; uno fuori dal materiale misurato non vale', () => {
+  // Il materiale in comune finisce 11 min prima della fine, e oltre il film
+  // continua a un altro spostamento: lontano dal bordo, si rifiuta.
+  const end = DURATION - 11 * 60_000;
+  const probe = { side: 'end' as const, positionMs: end + 5000, match: match(S + 4000) };
+  const pts = series(() => S, positions(30, START, end));
+  const measured = decide(base({ checkpoints: pts, commonMaterial: { startMs: START, endMs: end, probes: [probe] } }), cal);
+  assert.deepEqual(reasons(measured), ['CHECKPOINT_CONTRADICTION']);
+
+  // Con il confine dato lì il tratto oltre è diverso per chi lo ha indicato: passa, senza avvisi.
+  const given = { startMs: null, endMs: end };
+  const manual = decide(base({
+    checkpoints: pts,
+    commonMaterial: { startMs: START, endMs: end, probes: [probe], given, manual: { start: false, end: true }, measured: { startMs: START, endMs: END } },
+  }), cal);
+  assert.equal(manual.decision, 'eligible', JSON.stringify(manual.reasons));
+  assert.deepEqual(warnings(manual), []);
+  assert.deepEqual(manual.commonMaterial?.continuesElsewhere, { start: false, end: false });
+  assert.deepEqual(manual.commonMaterial?.manual, { start: false, end: true });
+  assert.deepEqual(manual.commonMaterial?.given, given);
+  assert.deepEqual([manual.commonMaterial?.measuredStartMs, manual.commonMaterial?.measuredEndMs], [START, END]);
+  // La copertura resta: un confine dato troppo lontano dalla fine rifiuta.
+  const short = DURATION - 20 * 60_000;
+  const low = decide(base({
+    checkpoints: series(() => S, positions(30, START, short)),
+    commonMaterial: { startMs: START, endMs: short, probes: [], given: { startMs: null, endMs: short }, manual: { start: false, end: true } },
+  }), cal);
+  assert.deepEqual(reasons(low), ['LOW_COVERAGE']);
+
+  // Un confine dato prima di quello iniziale misurato non vale: resta il misurato, con l'avviso.
+  const ignored = decide(base({
+    commonMaterial: { startMs: START, endMs: END, probes: [], given: { startMs: 500, endMs: null } },
+  }), cal);
+  assert.equal(ignored.decision, 'eligible');
+  assert.deepEqual(warnings(ignored), ['COMMON_BOUNDARY_IGNORED']);
+  assert.equal(ignored.warnings[0]!.value, 500 - START);
+  assert.match(ignored.warnings[0]!.message, /--common-start 500 ms is outside the measured common material/);
+  // Un report senza i campi nuovi: niente dato.
+  const plain = decide(base(), cal);
+  assert.deepEqual([plain.commonMaterial?.given, plain.commonMaterial?.manual], [{ startMs: null, endMs: null }, { start: false, end: false }]);
+});
+
 test('CHECKPOINT_UNMATCHED: un tratto con contenuto non trova corrispondenza da nessuna parte', () => {
   // Una scena in più nel donatore verso la fine: contenuto, ma nessun picco sicuro.
   const pts = series(() => S).map((p, i) => (i >= 26 ? { ...p, local: match(S, 0.2, 1.1), wide: match(S + 9000, 0.25) } : p));

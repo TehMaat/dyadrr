@@ -48,6 +48,7 @@ Il merge, dall'inizio alla consegna (le sezioni sotto spiegano ogni passo):
 | `--inputs keep\|delete` | merge | Cosa fare dei due ingressi dopo un merge riuscito ([sotto](#ingressi-dopo-il-merge)) | implementato |
 | `--video-check off\|diagnose\|merge` | entrambi | Leggere lo spostamento del video quando i punti di conferma si contraddicono ([sotto](#controllo-del-video)) | implementato |
 | `--credits-start <h:mm:ss>` | entrambi | Dove cominciano i titoli di coda del video del riferimento, al posto dell'inizio misurato ([sotto](#inizio-dei-titoli-di-coda)) | implementato |
+| `--common-start <h:mm:ss>`, `--common-end <h:mm:ss>` | entrambi | Dove comincia e dove finisce il materiale in comune, dentro quello misurato ([sotto](#confini-del-materiale-in-comune)) | implementato |
 
 Le opzioni delle scelte sono nella sezione [Scelte](#scelte). Le opzioni si
 scrivono `--nome valore` o `--nome=valore`. Sono `BAD_ARGUMENTS`: un comando
@@ -112,6 +113,39 @@ esempio su un rip di MakeMKV, o con i titoli sopra le immagini del film. Dalla
   da quello dell'analisi confermata è `INPUT_CHANGED`.
 - Non ha una variabile d'ambiente: cambia da film a film. In Wayfinderr la
   passa Wayfinderr, quando l'inizio si segna sui fotogrammi del report.
+
+## Confini del materiale in comune
+
+`--common-start` e `--common-end` dicono dove comincia e dove finisce il
+materiale in comune dei due file, sulla linea del tempo del video del
+riferimento (quello con il video migliore), quando vedi dai fotogrammi dove
+le due edizioni smettono di essere uguali: un outro diverso, una scena in più
+alla fine, un logo (studio §4.6). Dalla 0.36.0.
+
+- Accettano gli stessi valori di `--credits-start`. Un altro valore è
+  `BAD_ARGUMENTS`, prima di leggere gli ingressi; un valore fuori dal video
+  del riferimento, o un inizio non prima della fine, è `BAD_ARGUMENTS` dopo
+  averli letti, prima di misurare.
+- **Possono solo restringere** il materiale in comune che misura Dyadrr. Un
+  confine dentro quello trovato dalla ricerca vale prima dei punti di
+  conferma: i punti si mettono tra i confini dati, oltre non si prova niente,
+  e un tratto diverso oltre non li contraddice. Un confine oltre quello della
+  ricerca ma dentro quello spostato dalle prove (il film ancora a S) ferma lo
+  spostamento lì. Un confine fuori dal materiale in comune misurato non vale:
+  resta quello misurato, con l'avviso `COMMON_BOUNDARY_IGNORED`.
+- Sul lato di un confine dato l'italiano si taglia sempre al confine, come con
+  `--edge-mismatch drop`, senza chiedere; oltre, il film non conta (non
+  «continua altrove»).
+- Le soglie non cambiano: copertura, distribuzione dei punti e controllo del
+  finale restano gli stessi. Una fine lontana dalla fine del film, o più di
+  [`endingToleranceMs`](calibration.md) prima dei titoli di coda, fa rifiutare
+  la coppia (`LOW_COVERAGE`, `ENDING_WITHOUT_ITALIAN`).
+- Nel report: `arguments.commonStartMs` e `commonEndMs`; in
+  `measurement.commonMaterial`, `given`, `manual` (i lati in cui valgono) e
+  `measuredStartMs`, `measuredEndMs`. Con `--expect`, un valore diverso da
+  quello dell'analisi confermata è `INPUT_CHANGED`.
+- Non hanno una variabile d'ambiente: cambiano da film a film. In Wayfinderr
+  le passa Wayfinderr, quando si segnano sulla timeline del report.
 
 ## Scelte
 
@@ -271,8 +305,8 @@ coppia idonea, altrimenti `BAD_ARGUMENTS`. Poi, appena ogni pezzo si conosce:
 
 1. **impronte** (dimensione, data di modifica, hash del primo e dell'ultimo
    MiB) dei due ingressi uguali a quelle del report, in qualsiasi ordine e
-   senza guardare i percorsi, e lo stesso `--credits-start` (dalla 0.35.0);
-   prima di misurare;
+   senza guardare i percorsi, e gli stessi `--credits-start` (dalla 0.35.0),
+   `--common-start` e `--common-end` (dalla 0.36.0); prima di misurare;
 2. **ruoli** e **S** definitivo uguali, dopo l'analisi;
 3. **piano** uguale, dopo le scelte: stesse scelte necessarie (salvo una in
    sospeso nel report che il valore dato ora a un'altra in sospeso rende

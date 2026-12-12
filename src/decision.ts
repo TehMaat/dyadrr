@@ -122,6 +122,12 @@ export interface DecisionInput {
     searched?: { startMs: number; endMs: number };
     /** Lati con il riferimento muto oltre il confine (dalla 0.30.0). */
     silentBeyond?: { start: boolean; end: boolean };
+    /** `--common-start` e `--common-end` (dalla 0.36.0); assenti vale come non dati. */
+    given?: { startMs: number | null; endMs: number | null };
+    /** Lati in cui vale il confine dato (dalla 0.36.0). */
+    manual?: { start: boolean; end: boolean };
+    /** I confini senza le opzioni (dalla 0.36.0); assenti vale come quelli finali. */
+    measured?: { startMs: number; endMs: number };
   };
   transfer?: readonly TransferProbe[];
   /**
@@ -286,6 +292,16 @@ export interface DecisionReport {
     /** Tratto verificato: dal primo all'ultimo punto coerente. */
     verifiedStartMs: number | null;
     verifiedEndMs: number | null;
+    /** `--common-start` e `--common-end` in ms (§4.6, dalla 0.36.0); `null` quelli non dati. */
+    given: { startMs: number | null; endMs: number | null };
+    /**
+     * Lati in cui vale il confine dato (dalla 0.36.0): lì l'italiano si taglia
+     * al confine, e oltre il film non conta.
+     */
+    manual: { start: boolean; end: boolean };
+    /** I confini senza le opzioni (dalla 0.36.0); uguali a `startMs` e `endMs` senza. */
+    measuredStartMs: number;
+    measuredEndMs: number;
     /** Con i titoli riconosciuti (§4.11, dalla 0.41), sul film senza i titoli; altrimenti sul video di riferimento. */
     coverage: number;
     /** La copertura è calcolata senza i titoli di coda (dalla 0.41). */
@@ -858,6 +874,8 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   if (!input.commonMaterial) throw missing('common material');
   const { startMs, endMs, probes } = input.commonMaterial;
   const searched = input.commonMaterial.searched ?? { startMs, endMs };
+  const givenBounds = input.commonMaterial.given ?? { startMs: null, endMs: null };
+  const manual = input.commonMaterial.manual ?? { start: false, end: false };
   const validWindows = video?.windows.filter((w) => w.offsetMs !== null) ?? [];
   // Il tratto verificato con il video comprende le finestre in comune oltre i
   // confini (§4.6, dalla 0.39).
@@ -874,6 +892,10 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
     continuesElsewhere: { start: false, end: false },
     extended: { start: startMs < searched.startMs, end: endMs > searched.endMs },
     silentBeyond: input.commonMaterial.silentBeyond ?? { start: false, end: false },
+    given: givenBounds,
+    manual,
+    measuredStartMs: input.commonMaterial.measured?.startMs ?? startMs,
+    measuredEndMs: input.commonMaterial.measured?.endMs ?? endMs,
     verifiedStartMs: videoS !== null ? Math.min(...verifiedWindows.map((w) => w.positionMs)) : confirming[0]?.positionMs ?? null,
     verifiedEndMs: videoS !== null ? Math.max(...verifiedWindows.map((w) => w.positionMs + w.durationMs)) : confirming[confirming.length - 1]?.positionMs ?? null,
     coverage: round4(coverageOf),
@@ -885,12 +907,25 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   const elsewhere = (offsetMs: number) => (videoS !== null ? Math.abs(offsetMs - S) > band : gap(offsetMs - S, frameMs) === 'beyond');
   // Le prove dell'audio a un altro spostamento e, con S dal video, le finestre
   // del video valide a un altro spostamento oltre i confini (§4.6, dalla 0.39).
+  // Oltre un confine dato a mano il film non conta (§4.6, dalla 0.36.0).
   const beyond: { side: 'start' | 'end'; positionMs: number; offsetMs: number; what: string }[] = [
     ...confidentProbes.filter((p) => elsewhere(p.match!.offsetMs))
       .map((p) => ({ side: p.side, positionMs: p.positionMs, offsetMs: p.match!.offsetMs, what: 'the film' })),
     ...(videoS !== null ? video!.edges : []).filter((w) => w.verdict === 'elsewhere')
       .map((w) => ({ side: w.side, positionMs: w.positionMs, offsetMs: w.offsetMs!, what: 'the video' })),
-  ];
+  ].filter((p) => !manual[p.side]);
+  // Un confine dato fuori dal materiale in comune misurato non vale (§4.6, dalla 0.36.0).
+  for (const side of ['start', 'end'] as const) {
+    const value = side === 'start' ? givenBounds.startMs : givenBounds.endMs;
+    if (value === null || manual[side]) continue;
+    const option = side === 'start' ? '--common-start' : '--common-end';
+    const measuredAt = side === 'start' ? report.commonMaterial.measuredStartMs : report.commonMaterial.measuredEndMs;
+    warn(
+      'COMMON_BOUNDARY_IGNORED',
+      `${option} ${value} ms is outside the measured common material (${report.commonMaterial.measuredStartMs}–${report.commonMaterial.measuredEndMs} ms): the measured ${side} stays`,
+      round1(value - measuredAt),
+    );
+  }
   // Quanto film del riferimento resta oltre il confine, per lato. Vicino al
   // bordo (titoli di coda, outro, loghi) un altro spostamento non rifiuta: lì
   // l'italiano si taglia al confine (dalla 0.20, decisione 10).

@@ -297,6 +297,28 @@ test('riferimento muto oltre il confine: l\'italiano si taglia al confine senza 
   assert.deepEqual(asked.pending, ['edgeMismatch']);
 });
 
+test('confine dato a mano: l\'italiano si taglia al confine senza chiedere (#85)', () => {
+  // Un outro diverso negli ultimi 2 min, indicato con --common-end: niente
+  // --edge-mismatch né --tail su quel lato.
+  const end = FILM - 120_000;
+  const manual = planMerge(input({
+    donor: donor([italian(2, 0, FILM + 30_000)]),
+    offsetMs: 0,
+    commonMaterial: { startMs: 0, endMs: end, manual: { start: false, end: true } },
+  }), cal);
+  assert.deepEqual(manual.pending, []);
+  assert.equal(manual.end.cutMs, end);
+  assert.deepEqual(manual.italian, { startMs: 0, endMs: end });
+
+  // Senza: le code diverse chiedono le scelte.
+  const asked = planMerge(input({
+    donor: donor([italian(2, 0, FILM + 30_000)]),
+    offsetMs: 0,
+    commonMaterial: { startMs: 0, endMs: end },
+  }), cal);
+  assert.deepEqual(asked.pending, ['tail', 'edgeMismatch']);
+});
+
 test('TAIL_EXCESS_KEPT: il donatore ha più coda, l\'eccesso si lascia o si toglie con --tail', () => {
   const base = input({ donor: donor([italian(2, 0, FILM + 60_000)]), offsetMs: 0 });
   const pending = planMerge(base, cal);

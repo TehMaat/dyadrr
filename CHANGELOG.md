@@ -4,6 +4,12 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-12
+
+### New
+
+- **Common material boundaries given by hand**: `--common-start <h:mm:ss>` and `--common-end <h:mm:ss>` (the same values as `--credits-start`) say where the common material of the two files starts and ends, on the reference video, when you see on the frames where the two editions stop being the same. They can only narrow the measured common material: inside the boundaries the search found, the checkpoints are placed between them and nothing is probed beyond; on that side the Italian is cut at the boundary without asking for `--edge-mismatch`, and the film beyond doesn't count as continuing at another offset. A boundary outside the measured common material is not applied (new warning `COMMON_BOUNDARY_IGNORED`). The coverage and the ending check don't change. In the report `arguments.commonStartMs` and `commonEndMs`, and in `measurement.commonMaterial` `given`, `manual`, `measuredStartMs`, `measuredEndMs`. `--expect` compares them, and job files take the `common-start` and `common-end` keys (#85).
+
 ## [0.35.0] - 2026-12-11
 
 ### New

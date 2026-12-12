@@ -69,6 +69,8 @@ export const JOB_KEYS = [
   INPUTS_OPTION.option.slice(2),
   VIDEO_CHECK.option.slice(2),
   'credits-start',
+  'common-start',
+  'common-end',
 ] as const;
 
 /** Le chiavi con un percorso relativo a `dataDir`. */

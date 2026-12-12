@@ -100,6 +100,7 @@ They don't change the decision: they go into the report.
 | `OUTPUT_TRANSFER_OFFSET` | In the final file the Italian is out of step with the measurement language of the reference beyond the per-point tolerance (between different formats beyond `transferCrossFormatToleranceMs`, since 0.21.0): S wrong by that much, or Italian already out of step in the donor. Check after the merge, with the value |
 | `INPUT_NOT_DELETED` | With `--inputs delete`, an input changed since it was read or that couldn't be deleted: it stays where it is. The final file is delivered ([CLI](cli.md#inputs-after-the-merge)) |
 | `CREDITS_START_DIFFERS` | Since 0.35.0: the end credits start given with `--credits-start` is more than [`creditsAgreementMs`](calibration.md) away from the one the signals agree on. The ending and the coverage use the value given; the value is the difference in ms ([CLI](cli.md#end-credits-start)) |
+| `COMMON_BOUNDARY_IGNORED` | Since 0.36.0: a boundary given with `--common-start` or `--common-end` is outside the measured common material and is not applied: the measured one stays. The value is the distance from it in ms ([CLI](cli.md#common-material-boundaries)) |
 | `OUTPUT_TRANSFER_UNVERIFIED` | In the final file the Italian doesn't correlate with the measurement language of the reference: the alignment couldn't be verified again |
 
 ## Exit codes
@@ -194,3 +195,4 @@ exists and uses that code. The test names are in Italian, as in the code.
 | `OUTPUT_TRANSFER_UNVERIFIED` | `test/build.test.ts` › costruzione con S > 0 e --tail trim: ordine, flag, compressione, capitoli, coda tagliata anche in FLAC |
 | `INPUT_NOT_DELETED` | `test/cli.test.ts` › INPUT_NOT_DELETED: --inputs delete cancella gli ingressi solo dopo un merge consegnato; chiesto in un terminale |
 | `CREDITS_START_DIFFERS` | `test/decision.test.ts` › CREDITS_START_DIFFERS: l'inizio dei titoli dato a mano lontano da quello dei segnali (#83) |
+| `COMMON_BOUNDARY_IGNORED` | `test/decision.test.ts` › confini dati a mano (#85): oltre il confine il film non conta; uno fuori dal materiale misurato non vale |

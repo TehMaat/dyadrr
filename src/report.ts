@@ -85,6 +85,9 @@ export interface ReportArguments {
   videoCheck: { value: VideoCheckMode; origin: 'option' | 'env' | 'default' };
   /** `--credits-start` in ms (§4.11, dalla 0.35.0); `null` se non indicato. Assente nei report più vecchi. */
   creditsStartMs?: number | null;
+  /** `--common-start` e `--common-end` in ms (§4.6, dalla 0.36.0); `null` se non indicati. Assenti nei report più vecchi. */
+  commonStartMs?: number | null;
+  commonEndMs?: number | null;
 }
 
 export interface ReportReason {
@@ -381,6 +384,19 @@ export function compareFingerprints(expected: ExpectedReport, files: readonly In
 export function compareCreditsStart(expected: ExpectedReport, creditsStartMs: number | null): string[] {
   const wanted = expected.arguments.creditsStartMs ?? null;
   return wanted === creditsStartMs ? [] : [`--credits-start ${show(creditsStartMs)}, confirmed ${show(wanted)}`];
+}
+
+/** `--common-start` e `--common-end` (dalla 0.36.0): gli stessi del report confermato; assenti valgono come non indicati. */
+export function compareCommonBounds(expected: ExpectedReport, given: { startMs: number | null; endMs: number | null }): string[] {
+  const differences: string[] = [];
+  const pairs: [string, number | null, number | null][] = [
+    ['--common-start', given.startMs, expected.arguments.commonStartMs ?? null],
+    ['--common-end', given.endMs, expected.arguments.commonEndMs ?? null],
+  ];
+  for (const [option, now, wanted] of pairs) {
+    if (now !== wanted) differences.push(`${option} ${show(now)}, confirmed ${show(wanted)}`);
+  }
+  return differences;
 }
 
 /** Ruoli e S definitivo (§10). */

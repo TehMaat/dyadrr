@@ -12,6 +12,7 @@ import {
   trackSpan,
   type Mix,
 } from './audio.js';
+import { NO_GIVEN_BOUNDS, checkGivenBounds, restrictBounds, type GivenBounds, type Sides } from './bounds.js';
 import { findPeaks, stretch } from './correlation.js';
 import { CREDITS_STEPS, checkCreditsStart, measureCredits, type CreditsMeasure } from './credits.js';
 import {
@@ -219,6 +220,15 @@ export interface Boundaries {
    * `SILENT_BEYOND_DBFS`, dalla 0.30.0): lì l'italiano si taglia al confine.
    */
   silentBeyond?: { start: boolean; end: boolean };
+  /** `--common-start` e `--common-end` (§4.6, dalla 0.36.0); assenti vale come non dati. */
+  given?: GivenBounds;
+  /** Lati in cui vale il confine dato (dalla 0.36.0): lì l'italiano si taglia al confine. */
+  manual?: Sides;
+  /**
+   * I confini senza le opzioni (dalla 0.36.0): fin dove si è cercato su un
+   * lato ristretto prima dei punti, altrimenti quelli spostati dalle prove.
+   */
+  measured?: { startMs: number; endMs: number };
 }
 
 export interface Measurement {
@@ -282,6 +292,8 @@ export interface MeasureOptions {
   videoCheck?: VideoCheckMode;
   /** `--credits-start` (§4.11, dalla 0.35.0), in ms sulla linea del tempo del riferimento. */
   creditsStartMs?: number | null;
+  /** `--common-start` e `--common-end` (§4.6, dalla 0.36.0), in ms sulla linea del tempo del riferimento. */
+  commonBounds?: GivenBounds;
 }
 
 // ---------------------------------------------------------------- segnali
@@ -752,16 +764,21 @@ export async function measurePair(
   for (let n = 0; hi - lo > EDGE_PRECISION_MS && n < EDGE_MAX_TESTS; n++) {
     startStep(await boundaryTest('start', (lo + hi) / 2, hi - lo > Lc ? Lc : EDGE_WINDOW_MS, lo, hi));
   }
-  const startMs = Math.round(hi);
+  const foundStartMs = Math.round(hi);
 
-  lo = clamp(lastAnchorEnd, startMs, hi0);
+  lo = clamp(lastAnchorEnd, foundStartMs, hi0);
   hi = hi0;
   const endStep = (r: Verdict) => (r.kind === 'match' ? (lo = Math.max(lo, r.at)) : (hi = Math.min(hi, r.at)));
   endStep(await boundaryTest('end', hi, Lc, lo, hi));
   for (let n = 0; hi - lo > EDGE_PRECISION_MS && n < EDGE_MAX_TESTS; n++) {
     endStep(await boundaryTest('end', (lo + hi) / 2, hi - lo > Lc ? Lc : EDGE_WINDOW_MS, lo, hi));
   }
-  const endMs = Math.round(lo);
+  const foundEndMs = Math.round(lo);
+  // I confini dati a mano dentro quelli della ricerca (§4.6, dalla 0.36.0):
+  // i punti di conferma si mettono tra loro, e oltre non si prova niente.
+  const given = options.commonBounds ?? NO_GIVEN_BOUNDS;
+  const early = restrictBounds({ startMs: foundStartMs, endMs: foundEndMs }, given);
+  const { startMs, endMs } = early;
   let boundaries: Boundaries = { startMs, endMs };
 
   // 3. Punti di conferma (§4.5), al centro di intervalli uguali del materiale
@@ -932,6 +949,7 @@ export async function measurePair(
   const probeEnds: number[] = [];
   progress('edge-probes', 0, null);
   for (const side of ['start', 'end'] as const) {
+    if (early.applied[side]) continue;
     const outside = side === 'start' ? startMs - refSpan.start : refSpan.end - endMs;
     if (outside < EDGE_WINDOW_MS) continue;
     const len = Math.min(Lc, outside);
@@ -971,6 +989,7 @@ export async function measurePair(
     };
     const len = v.videoWindowMs;
     for (const side of ['start', 'end'] as const) {
+      if (early.applied[side]) continue;
       const r = await extendWithVideo(
         side,
         side === 'start' ? finalStart : finalEnd,
@@ -1008,10 +1027,22 @@ export async function measurePair(
       return true;
     });
   };
+  // Un confine dato oltre quello della ricerca ma dentro quello spostato
+  // ferma lo spostamento (§4.6, dalla 0.36.0).
+  const measured = {
+    startMs: early.applied.start ? foundStartMs : finalStart,
+    endMs: early.applied.end ? foundEndMs : finalEnd,
+  };
+  const late = restrictBounds({ startMs: finalStart, endMs: finalEnd }, given, early.applied);
+  finalStart = late.startMs;
+  finalEnd = late.endMs;
   boundaries = {
     startMs: finalStart,
     endMs: finalEnd,
     searched: { startMs, endMs },
+    given,
+    manual: { start: early.applied.start || late.applied.start, end: early.applied.end || late.applied.end },
+    measured,
     silentBeyond: {
       start: await silentBetween(refSpan.start, finalStart),
       end: await silentBetween(finalEnd, refSpan.end),
@@ -1262,8 +1293,9 @@ export async function analyzePair(
   const structure = checkStructure({ files, originalLanguage }, cal);
   if (structure.decision !== 'eligible') return { report: structure, measurement: null, plan: null, ending: null };
   const roles = structure.roles!;
-  // --credits-start dentro il video del riferimento, prima di leggere gigabyte.
+  // --credits-start, --common-start e --common-end dentro il video del riferimento, prima di leggere gigabyte.
   if (options.creditsStartMs != null) checkCreditsStart(options.creditsStartMs, files[roles.reference]);
+  if (options.commonBounds) checkGivenBounds(options.commonBounds, files[roles.reference]);
   const measurement = await measurePair(files, roles, structure.measureLanguage!.language, cal, options);
   const report = decide({ files, originalLanguage, ...decisionMeasures(measurement) }, cal);
   if (report.decision !== 'eligible') return { report, measurement, plan: null, ending: null };
