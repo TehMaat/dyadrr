@@ -134,7 +134,7 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
 
 /** Un istante come h:mm:ss, per i motivi del report. */
-const formatClock = (ms: number) => {
+export const formatClock = (ms: number) => {
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 };
@@ -581,19 +581,23 @@ export function creditsFilm(reference: InputFile): { filmStartMs: number; filmEn
 }
 
 /**
- * Il valore di `--credits-start` (dalla 0.35.0): `h:mm:ss`, `mm:ss`, con i
+ * Il valore di un'opzione con un istante (`--credits-start` dalla 0.35.0,
+ * `--common-start` e `--common-end` dalla 0.36.0): `h:mm:ss`, `mm:ss`, con i
  * decimali dei secondi se servono (`1:58:30.5`), oppure i millisecondi
  * (`7110000`). Altrimenti `BAD_ARGUMENTS`.
  */
-export function parseCreditsStart(text: string): number {
+export function parseClockOption(option: string, text: string): number {
   const value = text.trim();
   if (/^\d+$/.test(value)) return Number(value);
   const m = /^(?:(\d+):)?([0-5]?\d):([0-5]\d(?:\.\d{1,3})?)$/.exec(value);
   if (!m) {
-    throw new DyadrrError('BAD_ARGUMENTS', `--credits-start "${text}" is not valid (expected h:mm:ss[.mmm], mm:ss or milliseconds)`);
+    throw new DyadrrError('BAD_ARGUMENTS', `${option} "${text}" is not valid (expected h:mm:ss[.mmm], mm:ss or milliseconds)`);
   }
   return round3(Number(m[1] ?? 0) * 3_600_000 + Number(m[2]) * 60_000 + Number(m[3]) * 1000);
 }
+
+/** Il valore di `--credits-start` (dalla 0.35.0), come `parseClockOption`. */
+export const parseCreditsStart = (text: string): number => parseClockOption('--credits-start', text);
 
 /** `--credits-start` dentro il video del riferimento, sulla sua linea del tempo; altrimenti `BAD_ARGUMENTS`. */
 export function checkCreditsStart(startMs: number, reference: InputFile): void {

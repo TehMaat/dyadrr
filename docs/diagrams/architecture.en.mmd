@@ -24,6 +24,7 @@ flowchart TD
     direction LR
     audio["audio.ts"]
     credits["credits.ts<br/>end credits"]
+    bounds["bounds.ts<br/>boundaries by hand"]
     video["video.ts<br/>scene cuts"]
     correlation["correlation.ts"]
     matroska["matroska.ts"]
@@ -41,5 +42,5 @@ flowchart TD
   cli --> F
   inputs --> measure --> decision --> plan --> build --> verify --> report
   F --> B
-  audio ~~~ credits ~~~ video ~~~ correlation ~~~ matroska ~~~ tools
+  audio ~~~ credits ~~~ bounds ~~~ video ~~~ correlation ~~~ matroska ~~~ tools
   languages ~~~ choices ~~~ calibration ~~~ codes

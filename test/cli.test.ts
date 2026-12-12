@@ -295,6 +295,46 @@ test('--credits-start: l\'inizio dei titoli dato a mano vale per la copertura e 
   assert.equal(outside.report!.measurement, null);
 });
 
+test('--common-start e --common-end: restringono il materiale in comune, i punti stanno dentro e l\'italiano si taglia lì (#85)', async () => {
+  const r = await cli(['analyze', 'donor.mkv', 'reference.mkv', '--common-start', '0:05', '--common-end', '0:55', '--report', 'common.json']);
+  assert.equal(r.code, 0, r.stderr);
+  const report = r.report!;
+  assert.deepEqual([report.arguments.commonStartMs, report.arguments.commonEndMs], [5000, 55_000]);
+  const common = report.measurement!.commonMaterial!;
+  assert.deepEqual([common.startMs, common.endMs], [5000, 55_000]);
+  assert.deepEqual(common.manual, { start: true, end: true });
+  assert.deepEqual(common.given, { startMs: 5000, endMs: 55_000 });
+  // I confini misurati restano nel report: S = +1500, il film in comune comincia lì.
+  assert.ok(common.measuredStartMs < 5000 && common.measuredEndMs > 55_000, JSON.stringify(common));
+  assert.deepEqual(common.extended, { start: false, end: false });
+  // Niente prove oltre i confini dati, e i punti di conferma tutti fra i due.
+  assert.deepEqual(report.measurement!.edgeProbes, []);
+  for (const c of report.measurement!.checkpoints) assert.ok(c.positionMs >= 5000 && c.positionMs < 55_000, String(c.positionMs));
+  // L'italiano si taglia ai confini senza chiedere --edge-mismatch.
+  assert.deepEqual(report.plan!.italian, { startMs: 5000, endMs: 55_000 });
+  assert.ok(!report.plan!.pending.includes('edgeMismatch'));
+  assert.ok(!warnings(r).includes('analysis:COMMON_BOUNDARY_IGNORED'));
+
+  // Un inizio prima di quello misurato non vale: resta il misurato, con l'avviso.
+  const wide = await cli(['analyze', 'donor.mkv', 'reference.mkv', '--common-start', '0:00', '--report', 'common-wide.json']);
+  assert.equal(wide.code, 0, wide.stderr);
+  assert.ok(warnings(wide).includes('analysis:COMMON_BOUNDARY_IGNORED'));
+  assert.deepEqual(wide.report!.measurement!.commonMaterial!.manual, { start: false, end: false });
+  assert.equal(wide.report!.measurement!.commonMaterial!.startMs, wide.report!.measurement!.commonMaterial!.measuredStartMs);
+
+  // Fuori dal video del riferimento, o l'inizio dopo la fine: BAD_ARGUMENTS prima di misurare.
+  const outside = await cli(['analyze', 'donor.mkv', 'reference.mkv', '--common-end', '2:00', '--report', 'common-outside.json']);
+  assert.deepEqual(reasons(outside), ['BAD_ARGUMENTS']);
+  assert.match(outside.report!.reasons[0]!.message, /--common-end 0:02:00 is outside the reference video \(0:00:00 – 0:01:00\)/);
+  assert.equal(outside.report!.measurement, null);
+  const reversed = await cli(['analyze', 'donor.mkv', 'reference.mkv', '--common-start', '0:40', '--common-end', '0:30', '--report', 'common-reversed.json']);
+  assert.deepEqual(reasons(reversed), ['BAD_ARGUMENTS']);
+  assert.match(reversed.report!.reasons[0]!.message, /--common-start 0:00:40 is not before --common-end 0:00:30/);
+  const invalid = await cli(['analyze', 'donor.mkv', 'reference.mkv', '--common-end', 'fine', '--report', 'common-invalid.json']);
+  assert.deepEqual(reasons(invalid), ['BAD_ARGUMENTS']);
+  assert.match(invalid.report!.reasons[0]!.message, /--common-end "fine" is not valid/);
+});
+
 test('INPUT_CHANGED: impronte, S, piano o scelta diversi dall\'analisi confermata', async () => {
   await analyzed();
   const merge = (expect: string, extra: string[] = []) =>
@@ -329,6 +369,12 @@ test('INPUT_CHANGED: impronte, S, piano o scelta diversi dall\'analisi confermat
   const credits = await merge('analysis.json', ['--credits-start', '0:50']);
   assert.deepEqual(reasons(credits), ['INPUT_CHANGED']);
   assert.deepEqual(credits.report!.expect!.differences, ['--credits-start 50000, confirmed none']);
+
+  // Lo stesso per un --common-end che l'analisi confermata non aveva (#85).
+  const common = await merge('analysis.json', ['--common-end', '0:55']);
+  assert.deepEqual(reasons(common), ['INPUT_CHANGED']);
+  assert.deepEqual(common.report!.expect!.differences, ['--common-end 55000, confirmed none']);
+  assert.equal(common.report!.measurement, null);
   assert.equal(credits.report!.measurement, null);
 
   // Un ingresso cambiato: si ferma prima di misurare. I percorsi invece non contano.

@@ -49,6 +49,7 @@ The merge, from start to delivery (the sections below explain each step):
 | `--inputs keep\|delete` | merge | What to do with the two inputs after a successful merge ([below](#inputs-after-the-merge)) | implemented |
 | `--video-check off\|diagnose\|merge` | both | Read the offset of the video when the checkpoints contradict each other ([below](#video-check)) | implemented |
 | `--credits-start <h:mm:ss>` | both | Where the end credits of the reference video start, instead of the start measured ([below](#end-credits-start)) | implemented |
+| `--common-start <h:mm:ss>`, `--common-end <h:mm:ss>` | both | Where the common material starts and ends, within the measured one ([below](#common-material-boundaries)) | implemented |
 
 The options of the choices are in the [Choices](#choices) section. Options are
 written `--name value` or `--name=value`. These are `BAD_ARGUMENTS`: an unknown
@@ -116,6 +117,40 @@ MakeMKV rip, or with credits over pictures of the film. Since 0.35.0.
 - It has no environment variable: it changes from film to film. In Wayfinderr
   it is passed by Wayfinderr, when the start is marked on the frames of the
   report.
+
+## Common material boundaries
+
+`--common-start` and `--common-end` say where the common material of the two
+files starts and ends, on the timeline of the reference video (the one with
+the better video), when you see on the frames where the two editions stop
+being the same: a different outro, a scene more at the end, a logo (study
+§4.6). Since 0.36.0.
+
+- They accept the same values as `--credits-start`. Another value is
+  `BAD_ARGUMENTS`, before reading the inputs; a value outside the reference
+  video, or a start not before the end, is `BAD_ARGUMENTS` after reading them,
+  before measuring.
+- **They can only narrow** the common material Dyadrr measures. A boundary
+  inside the one the search found is applied before the checkpoints: they are
+  placed between the boundaries given, nothing is probed beyond them, and a
+  different stretch beyond doesn't contradict them. A boundary beyond the
+  search but within the one the probes moved (the film still at S) stops the
+  move there. A boundary outside the measured common material is not applied:
+  the measured one stays, with the `COMMON_BOUNDARY_IGNORED` warning.
+- On the side of a boundary given, the Italian is always cut at the boundary,
+  as with `--edge-mismatch drop`, without asking; beyond it the film doesn't
+  count (it doesn't "continue elsewhere").
+- The thresholds don't change: the coverage, the checkpoint distribution and
+  the ending check stay the same. An end far from the end of the film, or more
+  than [`endingToleranceMs`](calibration.md) before the end credits, gets the
+  pair refused (`LOW_COVERAGE`, `ENDING_WITHOUT_ITALIAN`).
+- In the report: `arguments.commonStartMs` and `commonEndMs`; in
+  `measurement.commonMaterial`, `given`, `manual` (the sides where they apply)
+  and `measuredStartMs`, `measuredEndMs`. With `--expect`, a value other than
+  the one of the confirmed analysis is `INPUT_CHANGED`.
+- They have no environment variable: they change from film to film. In
+  Wayfinderr they are passed by Wayfinderr, when they are marked on the
+  timeline of the report.
 
 ## Choices
 
@@ -274,8 +309,8 @@ otherwise `BAD_ARGUMENTS`. Then, as soon as each piece is known:
 
 1. **fingerprints** (size, modification date, hash of the first and last MiB)
    of the two inputs equal to those of the report, in any order and without
-   looking at the paths, and the same `--credits-start` (since 0.35.0); before
-   measuring;
+   looking at the paths, and the same `--credits-start` (since 0.35.0),
+   `--common-start` and `--common-end` (since 0.36.0); before measuring;
 2. **roles** and final **S** equal, after the analysis;
 3. **plan** equal, after the choices: same choices needed (except one pending
    in the report that the value given now to another pending one makes

@@ -23,7 +23,8 @@ import {
   type RawChoices,
 } from './choices.js';
 import { DyadrrError, exitCodeFor, type Decision, type ErrorCode } from './codes.js';
-import { parseCreditsStart } from './credits.js';
+import type { GivenBounds } from './bounds.js';
+import { parseClockOption, parseCreditsStart } from './credits.js';
 import { applyEndingCheck, type Warning } from './decision.js';
 import { readInput, type InputFile } from './inputs.js';
 import { parseOriginalLanguage } from './languages.js';
@@ -32,6 +33,7 @@ import { planPair, type ChoiceEffect, type Plan } from './plan.js';
 import {
   REPORT_FORMAT,
   analysisSections,
+  compareCommonBounds,
   compareCreditsStart,
   compareFingerprints,
   comparePlan,
@@ -81,6 +83,8 @@ Options:
   --video-check off|diagnose|merge read the video when the checkpoints contradict (default off)
   --inputs keep|delete             the two inputs after a verified merge (merge; default: ask, else keep)
   --credits-start <h:mm:ss>        where the end credits of the reference video start, instead of the measured start
+  --common-start <h:mm:ss>         where the common material starts, within the measured one
+  --common-end <h:mm:ss>           where the common material ends, within the measured one
   --help, --version
 
 stdout: the path of the report. Exit codes: 0 eligible or merged, 20 refused,
@@ -110,7 +114,7 @@ export interface CliEnvironment {
 
 // ---------------------------------------------------------------- argomenti
 
-const STRING_OPTIONS = ['output', 'report', 'original-language', 'temp-dir', 'expect', 'progress', 'inputs', 'video-check', 'credits-start'] as const;
+const STRING_OPTIONS = ['output', 'report', 'original-language', 'temp-dir', 'expect', 'progress', 'inputs', 'video-check', 'credits-start', 'common-start', 'common-end'] as const;
 /** Il nome di ogni scelta senza i due trattini (`edge-mismatch`). */
 const choiceOption = (name: ChoiceName) => CHOICES[name].option.slice(2);
 const MERGE_ONLY = ['output', 'temp-dir', 'expect', 'inputs'] as const;
@@ -140,6 +144,8 @@ interface Arguments {
   inputs: string | null;
   videoCheck: string | null;
   creditsStart: string | null;
+  commonStart: string | null;
+  commonEnd: string | null;
 }
 
 const badArguments = (message: string) => new DyadrrError('BAD_ARGUMENTS', `${message} (see dyadrr --help)`);
@@ -193,6 +199,8 @@ function parseArguments(argv: readonly string[]): Arguments {
     inputs: values.inputs ?? null,
     videoCheck: values['video-check'] ?? null,
     creditsStart: values['credits-start'] ?? null,
+    commonStart: values['common-start'] ?? null,
+    commonEnd: values['common-end'] ?? null,
   };
 }
 
@@ -304,6 +312,7 @@ interface State {
   inputWarnings: Warning[];
   videoCheck: ReportArguments['videoCheck'];
   creditsStartMs: number | null;
+  commonBounds: GivenBounds;
 }
 
 const emptyState = (): State => ({
@@ -322,6 +331,7 @@ const emptyState = (): State => ({
   inputWarnings: [],
   videoCheck: { value: 'off', origin: 'default' },
   creditsStartMs: null,
+  commonBounds: { startMs: null, endMs: null },
 });
 
 const inputChanged = (differences: string[]) =>
@@ -412,6 +422,10 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
     state.choices = readGivenChoices(a.choices, io.env);
     state.videoCheck = readVideoCheck(a.videoCheck, io.env);
     state.creditsStartMs = a.creditsStart === null ? null : parseCreditsStart(a.creditsStart);
+    state.commonBounds = {
+      startMs: a.commonStart === null ? null : parseClockOption('--common-start', a.commonStart),
+      endMs: a.commonEnd === null ? null : parseClockOption('--common-end', a.commonEnd),
+    };
     const inputsChoice = a.mode === 'merge' ? readInputsChoice(a.inputs, io.env) : null;
     const tools = io.tools ?? DEFAULT_TOOLS;
     state.tools = await checkTools(tools);
@@ -455,7 +469,13 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
     phase('read');
     for (const [i, file] of files.entries()) state.files[i] = await readInput(file, { calibration: cal, tools, signal });
     const inputs = state.files as [InputFile, InputFile];
-    if (expected) differ([...compareFingerprints(expected, inputs), ...compareCreditsStart(expected, state.creditsStartMs)]);
+    if (expected) {
+      differ([
+        ...compareFingerprints(expected, inputs),
+        ...compareCreditsStart(expected, state.creditsStartMs),
+        ...compareCommonBounds(expected, state.commonBounds),
+      ]);
+    }
 
     const analysis = await analyzePair(inputs, originalLanguage, cal, {
       tools,
@@ -464,6 +484,7 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
       onProgress: onMeasure,
       videoCheck: state.videoCheck.value,
       creditsStartMs: state.creditsStartMs,
+      commonBounds: state.commonBounds,
     });
     state.analysis = analysis;
     state.plan = analysis.plan;
@@ -676,6 +697,8 @@ function assemble(x: {
     choices: state.choices,
     videoCheck: state.videoCheck,
     creditsStartMs: state.creditsStartMs,
+    commonStartMs: state.commonBounds.startMs,
+    commonEndMs: state.commonBounds.endMs,
   };
   const sections = state.analysis ? analysisSections(state.analysis) : { roles: null, measurement: null, checks: [] };
   const warnings: ReportWarning[] = [
