@@ -39,6 +39,11 @@ questo **non esiste un'opzione né una variabile d'ambiente per cambiarle**.
   studio §4.11) e del controllo del finale (`endingToleranceMs`, studio §9.7),
   tutti provvisori. Per `dyadrr-pairs` un report di prima è superato: la
   0.33.0 misura i titoli e cambia la copertura ([Coppie](pairs.md)).
+- **Versione 10 (Dyadrr 0.37.0, #87):** `creditsImageNccMin` e
+  `creditsImageMargin`, le soglie delle immagini nella verifica dei titoli
+  (studio §4.6), provvisori. Servono solo quando la musica non è conclusiva:
+  da soli non rendono superato un report della taratura 9 (lo fa la 0.37.0
+  dell'analisi, [Coppie](pairs.md)).
 
 ## Parametri
 
@@ -86,6 +91,8 @@ taratura e ai limiti del codice.
 | Soglia di scena di un taglio nei titoli di coda | `creditsSceneThreshold` | `0.3` | `0.05` – `0.9` | sì | §4.11 |
 | Tagli al minuto al massimo nei titoli di coda | `creditsMaxCutsPerMin` | `2` | `0` – `20` | sì | §4.11 |
 | Film senza italiano prima dei titoli oltre cui scatta `ENDING_WITHOUT_ITALIAN` (ms) | `endingToleranceMs` | `60000` | `0` – `600000` | sì | §9.7 |
+| Verifica dei titoli con le immagini: somiglianza minima del picco | `creditsImageNccMin` | `0.6` | `0.3` – `0.99` | sì | §4.6 |
+| Verifica dei titoli con le immagini: calo minimo della somiglianza ad almeno 1 s dal picco | `creditsImageMargin` | `0.1` | `0.01` – `0.5` | sì | §4.6 |
 
 `minConsistentCheckpoints`, `checkpointCount`, `maxCheckpointCount` e
 `videoMinCuts` devono essere interi. Il massimo di `fpsRelativeTolerance` resta sotto 0,001, la
@@ -176,6 +183,17 @@ I titoli di coda hanno le loro costanti del metodo, in `src/credits.ts`
 | Tratto chiaro prima dei titoli: fotogrammi chiave di fila | 2 |
 | Titoli: almeno così lunghi nel tratto letto, scuri almeno per questa frazione | 30 s; 90% |
 | Prove tra il tratto letto e la fine del film | 3, di 20 s |
+
+La verifica dei titoli (dalla 0.37.0), in `src/credits-check.ts` (studio §4.6):
+
+| Costante | Valore |
+|---|---|
+| Musica: finestre su L+R, lunghe come i punti di conferma | una al minuto, al più 15; almeno 2 in comune (o tutte, se sono meno) |
+| Immagini, solo se la musica non è conclusiva: prove | 3 s di fotogrammi ogni 2 minuti, al più 6 |
+| Immagini: ricerca nel donatore intorno a S | ±2,5 s |
+| Immagini: quadro | 256×144, in grigi, tutti i fotogrammi |
+| Immagini: prova uniforme (nero), che si salta | deviazione dei grigi sotto 3 su 255 |
+| Immagini: larghezza del picco; distanza del calo | entro 0,02 dal massimo; almeno 1 s |
 
 ## Come si cambia un valore
 

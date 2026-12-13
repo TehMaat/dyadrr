@@ -518,7 +518,19 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
     differences: ANALYSIS_CHANGES.filter((c) => !c.stale(old)).map((c) => `${c.version}: ${c.what}`),
     stale: null,
   });
-  assert.equal(checkImport(old, moved, current).differences.length, 20);
+  assert.equal(checkImport(old, moved, current).differences.length, 21);
+  // Dalla 0.37.0 i titoli verificati (#87): i report con i titoli e il materiale in comune che finisce prima della fine del film.
+  const verified = ANALYSIS_CHANGES.find((c) => c.version === '0.37.0')!;
+  assert.equal(verified.stale(old), false);
+  // Un report di prima non ha `creditsCheck`; quelli di oggi sì, anche `null`.
+  const early = (r: Report) => {
+    delete (r.measurement as { creditsCheck?: unknown }).creditsCheck;
+    r.measurement!.commonMaterial!.endMs = r.measurement!.credits!.filmEndMs - 15_000;
+  };
+  assert.equal(verified.stale(known(early)), true);
+  assert.equal(verified.stale(known((r) => (early(r), (r.measurement!.creditsCheck = null)))), false);
+  assert.equal(verified.stale(known((r) => (early(r), (r.measurement!.credits!.startMs = null)))), false);
+  assert.equal(verified.stale(known((r) => (r.measurement = null))), false);
   // Dalla 0.34.0 i titoli sui rip di MakeMKV (#81): i report con i titoli non riconosciuti o senza la fine di nessun sottotitolo.
   const makemkv = ANALYSIS_CHANGES.find((c) => c.version === '0.34.0')!;
   assert.equal(makemkv.stale(old), false);

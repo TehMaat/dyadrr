@@ -14,6 +14,8 @@ import {
   type MeasureLanguageChoice,
   type TrackLanguageFields,
 } from './languages.js';
+import type { GivenBeyond } from './bounds.js';
+import type { CreditsCheck } from './credits-check.js';
 import { uncoveredStretches, videoChange, type VideoMeasure } from './video.js';
 
 // Decisione (studio §9, test 1e): una funzione pura dalle misure e dalla
@@ -128,7 +130,11 @@ export interface DecisionInput {
     manual?: { start: boolean; end: boolean };
     /** I confini senza le opzioni (dalla 0.36.0); assenti vale come quelli finali. */
     measured?: { startMs: number; endMs: number };
+    /** I confini dati oltre quelli misurati (dalla 0.37.0); assenti vale come nessuno. */
+    beyondGiven?: { start: GivenBeyond | null; end: GivenBeyond | null };
   };
+  /** Verifica dei titoli con la musica e le immagini (§4.6, dalla 0.37.0); assente o `null` se non fatta. */
+  creditsCheck?: CreditsCheck | null;
   transfer?: readonly TransferProbe[];
   /**
    * La traccia del trasferimento ha lo stesso formato dell'italiano; tra
@@ -302,6 +308,13 @@ export interface DecisionReport {
     /** I confini senza le opzioni (dalla 0.36.0); uguali a `startMs` e `endMs` senza. */
     measuredStartMs: number;
     measuredEndMs: number;
+    /**
+     * Lati in cui il confine dato oltre quello misurato vale (dalla 0.37.0,
+     * TehMaat/dyadrr#87): il tratto in mezzo è in comune senza una verifica.
+     */
+    extendedByHand: { start: boolean; end: boolean };
+    /** Il materiale in comune arriva fino alla fine del film con la verifica dei titoli (dalla 0.37.0). */
+    creditsVerified: boolean;
     /** Con i titoli riconosciuti (§4.11, dalla 0.41), sul film senza i titoli; altrimenti sul video di riferimento. */
     coverage: number;
     /** La copertura è calcolata senza i titoli di coda (dalla 0.41). */
@@ -315,6 +328,11 @@ export interface DecisionReport {
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 const round4 = (x: number) => Math.round(x * 1e4) / 1e4;
+/** Il maggiore dei valori che ci sono; `null` se nessuno. */
+const maxOrNull = (...values: (number | null)[]): number | null => {
+  const present = values.filter((x): x is number => x !== null);
+  return present.length === 0 ? null : Math.max(...present);
+};
 
 function median(values: readonly number[]): number {
   const s = [...values].sort((a, b) => a - b);
@@ -876,6 +894,8 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   const searched = input.commonMaterial.searched ?? { startMs, endMs };
   const givenBounds = input.commonMaterial.given ?? { startMs: null, endMs: null };
   const manual = input.commonMaterial.manual ?? { start: false, end: false };
+  const beyondGiven = input.commonMaterial.beyondGiven ?? { start: null, end: null };
+  const creditsCheck = input.creditsCheck ?? null;
   const validWindows = video?.windows.filter((w) => w.offsetMs !== null) ?? [];
   // Il tratto verificato con il video comprende le finestre in comune oltre i
   // confini (§4.6, dalla 0.39).
@@ -896,8 +916,17 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
     manual,
     measuredStartMs: input.commonMaterial.measured?.startMs ?? startMs,
     measuredEndMs: input.commonMaterial.measured?.endMs ?? endMs,
+    extendedByHand: {
+      start: beyondGiven.start?.outcome === 'extended',
+      end: beyondGiven.end?.outcome === 'extended',
+    },
+    creditsVerified: creditsCheck?.verdict === 'confirmed',
     verifiedStartMs: videoS !== null ? Math.min(...verifiedWindows.map((w) => w.positionMs)) : confirming[0]?.positionMs ?? null,
-    verifiedEndMs: videoS !== null ? Math.max(...verifiedWindows.map((w) => w.positionMs + w.durationMs)) : confirming[confirming.length - 1]?.positionMs ?? null,
+    // Fin dove arrivano le prove in comune della verifica dei titoli, se più in là (dalla 0.37.0).
+    verifiedEndMs: maxOrNull(
+      videoS !== null ? Math.max(...verifiedWindows.map((w) => w.positionMs + w.durationMs)) : confirming[confirming.length - 1]?.positionMs ?? null,
+      creditsCheck?.endMs ?? null,
+    ),
     coverage: round4(coverageOf),
     creditsExcluded: creditsStart !== null,
   };
@@ -908,21 +937,47 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   // Le prove dell'audio a un altro spostamento e, con S dal video, le finestre
   // del video valide a un altro spostamento oltre i confini (§4.6, dalla 0.39).
   // Oltre un confine dato a mano il film non conta (§4.6, dalla 0.36.0).
-  const beyond: { side: 'start' | 'end'; positionMs: number; offsetMs: number; what: string }[] = [
+  const beyond: { side: 'start' | 'end'; positionMs: number; offsetMs: number; what: string; credits?: boolean }[] = [
     ...confidentProbes.filter((p) => elsewhere(p.match!.offsetMs))
       .map((p) => ({ side: p.side, positionMs: p.positionMs, offsetMs: p.match!.offsetMs, what: 'the film' })),
     ...(videoS !== null ? video!.edges : []).filter((w) => w.verdict === 'elsewhere')
       .map((w) => ({ side: w.side, positionMs: w.positionMs, offsetMs: w.offsetMs!, what: 'the video' })),
+    // La verifica dei titoli a un altro spostamento (dalla 0.37.0): sono i
+    // titoli, mai il film, quindi sempre vicino al bordo.
+    ...(creditsCheck?.audio.probes ?? []).filter((p) => p.result === 'elsewhere')
+      .map((p) => ({ side: 'end' as const, positionMs: p.positionMs, offsetMs: p.match!.offsetMs, what: 'the end credits music', credits: true })),
+    ...(creditsCheck?.image?.probes ?? []).filter((p) => p.result === 'elsewhere')
+      .map((p) => ({ side: 'end' as const, positionMs: p.positionMs, offsetMs: p.offsetMs!, what: 'the end credits pictures', credits: true })),
   ].filter((p) => !manual[p.side]);
-  // Un confine dato fuori dal materiale in comune misurato non vale (§4.6, dalla 0.36.0).
+  // Un confine dato oltre quello misurato vale fin dove i due file hanno film
+  // in comune, se in mezzo niente dice che il film continua a un altro
+  // spostamento (§4.6, dalla 0.37.0, TehMaat/dyadrr#87); altrimenti non vale.
+  const measuredSpan = `${report.commonMaterial.measuredStartMs}–${report.commonMaterial.measuredEndMs} ms`;
   for (const side of ['start', 'end'] as const) {
     const value = side === 'start' ? givenBounds.startMs : givenBounds.endMs;
-    if (value === null || manual[side]) continue;
+    const outcome = beyondGiven[side];
+    if (value === null) continue;
     const option = side === 'start' ? '--common-start' : '--common-end';
     const measuredAt = side === 'start' ? report.commonMaterial.measuredStartMs : report.commonMaterial.measuredEndMs;
+    if (outcome?.outcome === 'extended') {
+      const taken = round1(Math.abs(outcome.atMs - measuredAt));
+      const limited = outcome.atMs !== value ? `, up to ${outcome.atMs} ms where the two files have the film in common` : '';
+      warn(
+        'COMMON_BOUNDARY_EXTENDED',
+        `${option} ${value} ms is beyond the measured common material (${measuredSpan}): ${taken} ms are taken as common without a check${limited}`,
+        taken,
+      );
+      continue;
+    }
+    if (manual[side]) continue;
+    const why = outcome?.outcome === 'contradicted'
+      ? ` and ${outcome.what} continues at another offset (${round1(outcome.offsetMs)} ms) at ${outcome.atMs} ms, before it`
+      : outcome?.outcome === 'no-room'
+        ? ' and the two files have no film in common beyond it'
+        : '';
     warn(
       'COMMON_BOUNDARY_IGNORED',
-      `${option} ${value} ms is outside the measured common material (${report.commonMaterial.measuredStartMs}–${report.commonMaterial.measuredEndMs} ms): the measured ${side} stays`,
+      `${option} ${value} ms is outside the measured common material (${measuredSpan})${why}: the measured ${side} stays`,
       round1(value - measuredAt),
     );
   }
@@ -931,7 +986,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   // l'italiano si taglia al confine (dalla 0.20, decisione 10).
   const outside = { start: startMs, end: rv.durationMs - endMs };
   const near = (side: 'start' | 'end') => outside[side] <= v.longGapWithoutItalianMs;
-  const far = beyond.filter((p) => !near(p.side));
+  const far = beyond.filter((p) => !near(p.side) && !p.credits);
   if (beyond.length > 0) {
     const edgePoints = [...matched, ...beyond.map((p) => ({ x: p.positionMs, y: p.offsetMs }))];
     report.contradiction = contradictionShape(edgePoints, tol, rv.fps);

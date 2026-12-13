@@ -1,5 +1,5 @@
 {
-  "version": 9,
+  "version": 10,
   "values": {
     "toleranceMs": 10,
     "maxOffsetMs": 180000,
@@ -39,7 +39,9 @@
     "creditsDarkLuma": 40,
     "creditsSceneThreshold": 0.3,
     "creditsMaxCutsPerMin": 2,
-    "endingToleranceMs": 60000
+    "endingToleranceMs": 60000,
+    "creditsImageNccMin": 0.6,
+    "creditsImageMargin": 0.1
   },
-  "provisional": ["nccMin", "peakRatioMin", "weakPeakNccMin", "measureMixDiffersBand", "checkpointWindowMs", "silenceDbfs", "integrityToleranceMs", "longGapWithoutItalianMs", "transferCrossFormatToleranceMs", "abruptStartDbfs", "forcedSubsFraction", "videoSceneThreshold", "videoWindowMs", "videoMinCuts", "videoMaxGapMs", "videoAudioBandMs", "creditsAgreementMs", "creditsMaxMs", "creditsMaxFraction", "creditsCenterDb", "creditsDarkLuma", "creditsSceneThreshold", "creditsMaxCutsPerMin", "endingToleranceMs"]
+  "provisional": ["nccMin", "peakRatioMin", "weakPeakNccMin", "measureMixDiffersBand", "checkpointWindowMs", "silenceDbfs", "integrityToleranceMs", "longGapWithoutItalianMs", "transferCrossFormatToleranceMs", "abruptStartDbfs", "forcedSubsFraction", "videoSceneThreshold", "videoWindowMs", "videoMinCuts", "videoMaxGapMs", "videoAudioBandMs", "creditsAgreementMs", "creditsMaxMs", "creditsMaxFraction", "creditsCenterDb", "creditsDarkLuma", "creditsSceneThreshold", "creditsMaxCutsPerMin", "endingToleranceMs", "creditsImageNccMin", "creditsImageMargin"]
 }

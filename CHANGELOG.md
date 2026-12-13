@@ -4,6 +4,17 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-13
+
+### New
+- **End credits checked to the end of the film**: when the end of the common material stops near the end credits (recognized, or given with `--credits-start`), the stretch up to the end of the film is compared with the donor again, first on the music (L+R, one window a minute) and, only if the music is inconclusive, on the pictures (every frame of a few seconds, in grayscale, at the same offset). When the credits are confirmed the common material, and the Italian, reach the end of the film: the last lines before the credits are no longer cut because the credits on black have no scene cuts to compare. In the report `measurement.creditsCheck` and `commonMaterial.creditsVerified`; the `credits` progress phase reports each probe (#87).
+- **`--common-start` and `--common-end` beyond the measured boundary**: a boundary given beyond the measured common material now widens it up to there (or as far as the two files have film in common), with the new warning `COMMON_BOUNDARY_EXTENDED` giving the milliseconds taken without a check, and `commonMaterial.extendedByHand` in the report. It is still not applied if a probe in between says the film continues at another offset, or if the two files have no film in common beyond the measured boundary: `COMMON_BOUNDARY_IGNORED` now says which (#87).
+
+### Upgrade notes
+- Calibration version 10: `creditsImageNccMin` (0.6) and `creditsImageMargin` (0.1), provisional, used only by the picture check of the credits (#87).
+- `dyadrr-pairs`: imported reports with the end credits recognized and the common material ending more than 2 s before the end of the film are `stale` and must be measured again (#87).
+- The analysis reads a few more minutes of audio, and sometimes of video, near the end credits: a little longer (#87).
+
 ## [0.36.0] - 2026-12-12
 
 ### New

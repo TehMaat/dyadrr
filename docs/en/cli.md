@@ -130,13 +130,20 @@ being the same: a different outro, a scene more at the end, a logo (study
   `BAD_ARGUMENTS`, before reading the inputs; a value outside the reference
   video, or a start not before the end, is `BAD_ARGUMENTS` after reading them,
   before measuring.
-- **They can only narrow** the common material Dyadrr measures. A boundary
-  inside the one the search found is applied before the checkpoints: they are
-  placed between the boundaries given, nothing is probed beyond them, and a
-  different stretch beyond doesn't contradict them. A boundary beyond the
-  search but within the one the probes moved (the film still at S) stops the
-  move there. A boundary outside the measured common material is not applied:
-  the measured one stays, with the `COMMON_BOUNDARY_IGNORED` warning.
+- **Narrowing.** A boundary inside the one the search found is applied before
+  the checkpoints: they are placed between the boundaries given, nothing is
+  probed beyond them, and a different stretch beyond doesn't contradict them.
+  A boundary beyond the search but within the one the probes moved (the film
+  still at S) stops the move there.
+- **Widening** (since 0.37.0). A boundary beyond the measured common material
+  widens it up to there: you know where the scenes end and the credits start
+  even where Dyadrr has nothing left to compare (credits on black, another
+  mix). It applies as far as the two files have film in common, with the
+  `COMMON_BOUNDARY_EXTENDED` warning giving the ms taken without a check. It
+  is not applied if a probe in between says the film continues at another
+  offset, or if the two files have no film in common beyond the measured
+  boundary: the measured one stays, with the `COMMON_BOUNDARY_IGNORED`
+  warning saying why. Before 0.37.0 a boundary outside was never applied.
 - On the side of a boundary given, the Italian is always cut at the boundary,
   as with `--edge-mismatch drop`, without asking; beyond it the film doesn't
   count (it doesn't "continue elsewhere").
@@ -145,8 +152,9 @@ being the same: a different outro, a scene more at the end, a logo (study
   than [`endingToleranceMs`](calibration.md) before the end credits, gets the
   pair refused (`LOW_COVERAGE`, `ENDING_WITHOUT_ITALIAN`).
 - In the report: `arguments.commonStartMs` and `commonEndMs`; in
-  `measurement.commonMaterial`, `given`, `manual` (the sides where they apply)
-  and `measuredStartMs`, `measuredEndMs`. With `--expect`, a value other than
+  `measurement.commonMaterial`, `given`, `manual` (the sides where they apply),
+  `extendedByHand` (those where they widen it) and `measuredStartMs`,
+  `measuredEndMs`. With `--expect`, a value other than
   the one of the confirmed analysis is `INPUT_CHANGED`.
 - They have no environment variable: they change from film to film. In
   Wayfinderr they are passed by Wayfinderr, when they are marked on the

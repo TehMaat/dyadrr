@@ -1,6 +1,8 @@
 // Confini del materiale in comune dati a mano (§4.6, dalla 0.36.0,
 // TehMaat/dyadrr#85): `--common-start` e `--common-end`, sulla linea del tempo
-// del riferimento. Possono solo restringere il materiale in comune misurato.
+// del riferimento. Restringono il materiale in comune misurato e, dalla 0.37.0
+// (TehMaat/dyadrr#87), lo allargano fin lì se niente in mezzo dice che il
+// film continua a un altro spostamento.
 
 import { DyadrrError } from './codes.js';
 import { creditsFilm, formatClock } from './credits.js';
@@ -66,4 +68,64 @@ export function restrictBounds(
     applied.end = true;
   }
   return { startMs, endMs, applied };
+}
+
+/**
+ * Un confine dato oltre quello misurato (dalla 0.37.0, TehMaat/dyadrr#87):
+ * `extended` se vale (fino a `atMs`, il valore dato o, se il film in comune
+ * finisce prima nei due file, fin lì); `contradicted` se in mezzo c'è una prova
+ * a un altro spostamento; `no-room` se oltre il confine misurato i due file non
+ * hanno più film in comune.
+ */
+export type GivenBeyond =
+  | { outcome: 'extended'; atMs: number }
+  | { outcome: 'contradicted'; atMs: number; offsetMs: number; what: string }
+  | { outcome: 'no-room' };
+
+/** Una prova a un altro spostamento oltre un confine: dove, a quale spostamento, che cosa. */
+export interface ElsewhereEvidence {
+  side: 'start' | 'end';
+  positionMs: number;
+  endMs: number;
+  offsetMs: number;
+  what: string;
+}
+
+/**
+ * Allarga i confini fino a quelli dati oltre (dalla 0.37.0): chi ha guardato il
+ * film sa dove finiscono le scene. Vale fino al limite in cui i due file hanno
+ * ancora film (`limits`), e solo se nessuna prova a un altro spostamento cade
+ * tra il confine misurato e quello dato. `done` sono i lati in cui un confine
+ * dato vale già (dentro quelli misurati), che non si toccano.
+ */
+export function extendToGiven(
+  bounds: { startMs: number; endMs: number },
+  given: GivenBounds,
+  done: Sides,
+  limits: { startMs: number; endMs: number },
+  evidence: readonly ElsewhereEvidence[],
+): { startMs: number; endMs: number; beyond: { start: GivenBeyond | null; end: GivenBeyond | null } } {
+  let { startMs, endMs } = bounds;
+  const beyond: { start: GivenBeyond | null; end: GivenBeyond | null } = { start: null, end: null };
+  if (!done.start && given.startMs !== null && given.startMs < startMs) {
+    const target = Math.round(Math.max(given.startMs, limits.startMs));
+    const against = evidence.find((e) => e.side === 'start' && e.endMs > target && e.positionMs < startMs);
+    if (target >= startMs) beyond.start = { outcome: 'no-room' };
+    else if (against) beyond.start = { outcome: 'contradicted', atMs: against.positionMs, offsetMs: against.offsetMs, what: against.what };
+    else {
+      startMs = target;
+      beyond.start = { outcome: 'extended', atMs: target };
+    }
+  }
+  if (!done.end && given.endMs !== null && given.endMs > endMs) {
+    const target = Math.round(Math.min(given.endMs, limits.endMs));
+    const against = evidence.find((e) => e.side === 'end' && e.positionMs < target && e.endMs > endMs);
+    if (target <= endMs) beyond.end = { outcome: 'no-room' };
+    else if (against) beyond.end = { outcome: 'contradicted', atMs: against.positionMs, offsetMs: against.offsetMs, what: against.what };
+    else {
+      endMs = target;
+      beyond.end = { outcome: 'extended', atMs: target };
+    }
+  }
+  return { startMs, endMs, beyond };
 }

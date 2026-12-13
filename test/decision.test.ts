@@ -439,7 +439,7 @@ test('EDGE_CONTINUES_ELSEWHERE: un altro spostamento oltre il confine vicino al 
   assert.equal(result(past, 'edges'), 'fail');
 });
 
-test('confini dati a mano (#85): oltre il confine il film non conta; uno fuori dal materiale misurato non vale', () => {
+test('confini dati a mano (#85, #87): oltre il confine il film non conta; uno fuori allarga, se niente in mezzo dice altro', () => {
   // Il materiale in comune finisce 11 min prima della fine, e oltre il film
   // continua a un altro spostamento: lontano dal bordo, si rifiuta.
   const end = DURATION - 11 * 60_000;
@@ -476,6 +476,27 @@ test('confini dati a mano (#85): oltre il confine il film non conta; uno fuori d
   assert.deepEqual(warnings(ignored), ['COMMON_BOUNDARY_IGNORED']);
   assert.equal(ignored.warnings[0]!.value, 500 - START);
   assert.match(ignored.warnings[0]!.message, /--common-start 500 ms is outside the measured common material/);
+  // Un confine dato oltre quello misurato che vale (#87): l'avviso dice quanto si prende sulla fiducia.
+  const extended = decide(base({
+    commonMaterial: {
+      startMs: START, endMs: END, probes: [], given: { startMs: null, endMs: END },
+      manual: { start: false, end: true }, measured: { startMs: START, endMs: END - 15_000 },
+      beyondGiven: { start: null, end: { outcome: 'extended', atMs: END } },
+    },
+  }), cal);
+  assert.equal(extended.decision, 'eligible', JSON.stringify(extended.reasons));
+  assert.deepEqual(warnings(extended), ['COMMON_BOUNDARY_EXTENDED']);
+  assert.equal(extended.warnings[0]!.value, 15_000);
+  assert.deepEqual(extended.commonMaterial?.extendedByHand, { start: false, end: true });
+  // Uno che una prova a un altro spostamento contraddice: resta il misurato, e l'avviso dice perché.
+  const contradicted = decide(base({
+    commonMaterial: {
+      startMs: START, endMs: END - 15_000, probes: [], given: { startMs: null, endMs: END },
+      beyondGiven: { start: null, end: { outcome: 'contradicted', atMs: END - 5000, offsetMs: S + 4000, what: 'the film' } },
+    },
+  }), cal);
+  assert.deepEqual(warnings(contradicted), ['COMMON_BOUNDARY_IGNORED']);
+  assert.match(contradicted.warnings[0]!.message, /and the film continues at another offset .* before it: the measured end stays/);
   // Un report senza i campi nuovi: niente dato.
   const plain = decide(base(), cal);
   assert.deepEqual([plain.commonMaterial?.given, plain.commonMaterial?.manual], [{ startMs: null, endMs: null }, { start: false, end: false }]);

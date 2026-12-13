@@ -171,6 +171,7 @@ makes an earlier report outdated:
 | 0.32.0 | Video check: one window for each stretch of the audio at one offset, and more only where a gap would exceed `videoMaxGapMs` (was 12 even windows) | the video was read |
 | 0.33.0 | End credits recognized from subtitles, chapters, audio and video: coverage on the film without the credits, `ENDING_WITHOUT_ITALIAN` when the Italian stops before them | it has the measurement (without the end credits) |
 | 0.34.0 | End credits: subtitle ends from the block headers when the index lacks them (MakeMKV), at least two samples without dialogue after the last dialogue, video read further back while all dark | the end credits are not recognized, or no subtitle end was read |
+| 0.37.0 | With the end boundary near the end credits, the credits are checked with the music and, if that is not enough, with the pictures: when confirmed, the common material reaches the end of the film | the credits are recognized, the report has no check (`creditsCheck`) and the common material ends more than 2 s before the end of the film |
 
 The same goes for the calibration (`CALIBRATION_CHANGES` in `src/pairs.ts`,
 since 0.21.0): a version that changes only warnings doesn't make the reports of
@@ -184,6 +185,7 @@ listed, or before 4, makes them outdated.
 | 7 | `weakPeakNccMin` 0.2: minimum similarity of a unique peak at S for an inconclusive point | it has an unmatched point |
 | 8 | `videoWindowCount` and `videoMinWindows` removed: the video windows follow the stretches of the audio (one valid for each) | none (0.32.0 makes it stale) |
 | 9 | The values of the end credits and of the ending check (`credits…`, `endingToleranceMs`) | none (0.33.0 makes it stale) |
+| 10 | Thresholds of the pictures in the credits check (`creditsImageNccMin`, `creditsImageMargin`) | none (0.37.0 makes it stale) |
 
 An older but valid imported report enters with its differences from today
 (`imported.differences`). If the versions of the pairs aren't all the same, the

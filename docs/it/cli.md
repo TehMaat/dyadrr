@@ -126,13 +126,20 @@ alla fine, un logo (studio §4.6). Dalla 0.36.0.
   `BAD_ARGUMENTS`, prima di leggere gli ingressi; un valore fuori dal video
   del riferimento, o un inizio non prima della fine, è `BAD_ARGUMENTS` dopo
   averli letti, prima di misurare.
-- **Possono solo restringere** il materiale in comune che misura Dyadrr. Un
-  confine dentro quello trovato dalla ricerca vale prima dei punti di
-  conferma: i punti si mettono tra i confini dati, oltre non si prova niente,
-  e un tratto diverso oltre non li contraddice. Un confine oltre quello della
-  ricerca ma dentro quello spostato dalle prove (il film ancora a S) ferma lo
-  spostamento lì. Un confine fuori dal materiale in comune misurato non vale:
-  resta quello misurato, con l'avviso `COMMON_BOUNDARY_IGNORED`.
+- **Restringere.** Un confine dentro quello trovato dalla ricerca vale prima
+  dei punti di conferma: i punti si mettono tra i confini dati, oltre non si
+  prova niente, e un tratto diverso oltre non li contraddice. Un confine oltre
+  quello della ricerca ma dentro quello spostato dalle prove (il film ancora a
+  S) ferma lo spostamento lì.
+- **Allargare** (dalla 0.37.0). Un confine oltre il materiale in comune
+  misurato lo allarga fin lì: tu sai dove finiscono le scene e cominciano i
+  titoli anche dove Dyadrr non ha più niente da confrontare (titoli su nero,
+  un altro mix). Vale fin dove i due file hanno film in comune, e c'è
+  l'avviso `COMMON_BOUNDARY_EXTENDED` con i ms presi senza una verifica. Non
+  vale se in mezzo una prova dice che il film continua a un altro spostamento,
+  o se oltre il confine misurato i due file non hanno film in comune: resta
+  quello misurato, con l'avviso `COMMON_BOUNDARY_IGNORED` che dice perché.
+  Prima della 0.37.0 un confine fuori non valeva mai.
 - Sul lato di un confine dato l'italiano si taglia sempre al confine, come con
   `--edge-mismatch drop`, senza chiedere; oltre, il film non conta (non
   «continua altrove»).
@@ -141,8 +148,9 @@ alla fine, un logo (studio §4.6). Dalla 0.36.0.
   [`endingToleranceMs`](calibration.md) prima dei titoli di coda, fa rifiutare
   la coppia (`LOW_COVERAGE`, `ENDING_WITHOUT_ITALIAN`).
 - Nel report: `arguments.commonStartMs` e `commonEndMs`; in
-  `measurement.commonMaterial`, `given`, `manual` (i lati in cui valgono) e
-  `measuredStartMs`, `measuredEndMs`. Con `--expect`, un valore diverso da
+  `measurement.commonMaterial`, `given`, `manual` (i lati in cui valgono),
+  `extendedByHand` (quelli in cui allargano) e `measuredStartMs`,
+  `measuredEndMs`. Con `--expect`, un valore diverso da
   quello dell'analisi confermata è `INPUT_CHANGED`.
 - Non hanno una variabile d'ambiente: cambiano da film a film. In Wayfinderr
   le passa Wayfinderr, quando si segnano sulla timeline del report.

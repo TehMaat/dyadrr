@@ -118,6 +118,18 @@ const endMix: Variant = (i, o) => [
   `[${i}]atrim=0:95,asetpts=PTS-STARTPTS[${o}1]`,
   `[${o}1][${o}other]concat=n=2:v=0:a=1[${o}]`,
 ];
+/**
+ * Come Sciame di Vetro (#87): dagli ultimi 25 s un altro centrale (il dialogo
+ * di un altro mix), mentre L, R e il resto (la musica) restano gli stessi.
+ */
+const centerEnd: Variant = (i, o) => [
+  `anoisesrc=d=25:c=pink:r=${RATE}:a=0.2:s=${OTHER[2]},adelay=95000:all=1[${o}oc]`,
+  `[${i}]channelsplit=channel_layout=5.1[${o}l][${o}r][${o}c][${o}lfe][${o}bl][${o}br]`,
+  `[${o}c]volume=enable='gte(t,95)':volume=0[${o}c1]`,
+  `[${o}c1][${o}oc]amix=inputs=2:normalize=0:duration=first[${o}c2]`,
+  `[${o}l][${o}r][${o}c2][${o}lfe][${o}bl][${o}br]join=inputs=6:channel_layout=5.1:` +
+    `map=0.0-FL|1.0-FR|2.0-FC|3.0-LFE|4.0-BL|5.0-BR[${o}]`,
+];
 /** Velocità diversa: il film suona `rate`/32000 volte più veloce, tono compreso. */
 const speed = (rate: number): Variant => (i, o) => [`[${i}]asetrate=${rate},aresample=${RATE}[${o}]`];
 /** Un motivo di 1,5 s ripetuto per tutto il film. */
@@ -216,6 +228,7 @@ before(async () => {
     film('donor-loop', 'donor-video.mkv', donorTracks(loop)),
     film('ref-remix', 'ref-video.mkv', [{ seeds: REMIX, language: 'eng' }]),
     film('ref-endmix', 'ref-video.mkv', [{ seeds: ENGLISH, variant: endMix, language: 'eng' }]),
+    film('ref-centerend', 'ref-video.mkv', [{ seeds: ENGLISH, variant: centerEnd, language: 'eng' }]),
     film('ref-music', 'ref-video.mkv', [{ seeds: ENGLISH, variant: music, language: 'eng' }]),
     film('donor-music', 'donor-video.mkv', donorTracks(music)),
     film('donor-stereo', 'donor-video.mkv', [
@@ -580,6 +593,55 @@ test('una finestra per gradino (#66): un gradino corto in cui anche il video sal
   const stepMs = Math.abs(w.offsetMs! - v.windows[0]!.offsetMs!);
   assert.ok(stepMs > 950 && stepMs < 1100, JSON.stringify(v.windows));
   assert.match(merge.report.reasons[0]!.message, /the video changes too/);
+});
+
+test('titoli verificati con la musica (#87): il centrale della fine è un altro, L+R no; con i titoli il confine arriva alla fine', async () => {
+  const files = [await read('ref-centerend'), await read('donor')] as const;
+  // Senza titoli riconosciuti (i video di prova sono a colori) niente verifica: il confine resta dove cambia il centrale.
+  const plain = await analyzePair(files, null, cal);
+  assert.equal(plain.measurement!.creditsCheck, null);
+  const before = plain.measurement!.boundaries!.endMs;
+  assert.ok(before > 90_000 && before <= 97_000, String(before));
+
+  // Con l'inizio dei titoli a 100 s il tratto fino alla fine si confronta su L+R: la musica è la stessa.
+  const credits = await analyzePair(files, null, cal, { creditsStartMs: 100_000 });
+  assert.equal(credits.report.decision, 'eligible', JSON.stringify(credits.report.reasons));
+  const check = credits.measurement!.creditsCheck!;
+  assert.ok(check, 'credits check');
+  assert.equal(check.fromMs, before);
+  assert.equal(check.audio.verdict, 'confirmed', JSON.stringify(check.audio.probes));
+  assert.equal(check.image, null);
+  assert.ok(check.audio.probes.every((p) => p.result === 'common'));
+  const b = credits.measurement!.boundaries!;
+  assert.ok(b.endMs >= 119_000, String(b.endMs));
+  assert.equal(b.measured!.endMs, b.endMs);
+  assert.equal(credits.report.commonMaterial!.creditsVerified, true);
+  assert.ok(credits.report.commonMaterial!.verifiedEndMs! >= 119_000);
+  assert.ok(credits.plan!.italian.endMs === null || credits.plan!.italian.endMs >= 119_000, JSON.stringify(credits.plan!.italian));
+  assert.ok(!credits.plan!.pending.includes('edgeMismatch'));
+});
+
+test('--common-end oltre il materiale misurato (#87): vale fino al punto dato, se niente in mezzo dice altro', async () => {
+  const files = [await read('ref-centerend'), await read('donor')] as const;
+  const given = await analyzePair(files, null, cal, { commonBounds: { startMs: null, endMs: 110_000 } });
+  assert.equal(given.report.decision, 'eligible', JSON.stringify(given.report.reasons));
+  const common = given.report.commonMaterial!;
+  assert.equal(common.endMs, 110_000);
+  assert.ok(common.measuredEndMs < 100_000, String(common.measuredEndMs));
+  assert.deepEqual(common.manual, { start: false, end: true });
+  assert.deepEqual(common.extendedByHand, { start: false, end: true });
+  assert.deepEqual(warnings(given).filter((w) => w.startsWith('COMMON_')), ['COMMON_BOUNDARY_EXTENDED']);
+  assert.equal(given.plan!.italian.endMs, 110_000);
+  assert.ok(!given.plan!.pending.includes('edgeMismatch'));
+
+  // Il film che continua a un altro spostamento prima del punto dato: il confine dato non vale.
+  const jump = [await read('reference'), await read('donor-cut')] as const;
+  const refused = await analyzePair(jump, null, cal, { commonBounds: { startMs: null, endMs: 110_000 } });
+  const r = refused.report.commonMaterial!;
+  assert.deepEqual(r.extendedByHand, { start: false, end: false });
+  assert.equal(r.endMs, r.measuredEndMs);
+  const ignored = refused.report.warnings.find((w) => w.code === 'COMMON_BOUNDARY_IGNORED');
+  assert.ok(ignored && /another offset/.test(ignored.message), JSON.stringify(refused.report.warnings));
 });
 
 test('confini con il video (#67): dove l\'audio della fine non correla, il video sposta il confine e la copertura basta', async () => {

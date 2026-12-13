@@ -145,6 +145,11 @@ export interface ReportMeasurement {
    * `null` se la misura non è arrivata fin lì.
    */
   credits: (CreditsMeasure & { ending: EndingReport | null }) | null;
+  /**
+   * Verifica dei titoli con la musica e le immagini (§4.6, dalla 0.37.0);
+   * `null` se non fatta. Assente nei report più vecchi.
+   */
+  creditsCheck?: Measurement['creditsCheck'];
   bytesRead: Measurement['bytesRead'];
 }
 
@@ -240,6 +245,7 @@ export function analysisSections(analysis: PairAnalysis): Pick<Report, 'roles' |
     },
     video: m.video,
     credits: m.credits && { ...m.credits, ending: analysis.ending },
+    creditsCheck: m.creditsCheck,
     bytesRead: m.bytesRead,
   };
   return { roles, measurement, checks: d.checks };
