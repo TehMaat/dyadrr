@@ -78,6 +78,8 @@ export interface ReportArguments {
   originalLanguage: string | null;
   tempDir: string | null;
   expect: string | null;
+  /** `--expect-scope` (§10, dalla 0.38.0): `all` se non indicato con `--expect`, `null` senza `--expect`. Assente nei report più vecchi. */
+  expectScope?: 'all' | 'inputs' | null;
   progress: 'json' | null;
   /** Scelte da opzione e da variabile d'ambiente; quelle chieste in un terminale stanno in `choices`. */
   choices: GivenChoices;
@@ -157,6 +159,8 @@ export type ReportPlan = Omit<Plan, 'choices' | 'warnings'>;
 
 export interface ReportExpect {
   path: string;
+  /** Che cosa si è confrontato (dalla 0.38.0): `all`, o solo le impronte degli ingressi (`inputs`). Assente nei report più vecchi. */
+  scope?: 'all' | 'inputs';
   result: 'pass' | 'fail';
   differences: string[];
 }

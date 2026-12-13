@@ -3,7 +3,7 @@ flowchart TD
   S0(["dyadrr merge a.mkv b.mkv --output final.mkv"]) --> O{"Is the final file<br/>already there?"}
   O -- "yes, without a terminal" --> O1["<code>OUTPUT_EXISTS</code> · exit 30"]:::bad
   O -- "no, or confirmed" --> A["Full analysis<br/>like <code>analyze</code>"]
-  A --> X{"<code>--expect</code><br/>report confirmed?"}
+  A --> X{"<code>--expect</code><br/>report confirmed?<br/>(with <code>--expect-scope inputs</code><br/>only the files)"}
   X -- "different" --> X1["<code>INPUT_CHANGED</code> · exit 30"]:::bad
   X -- "same, or none" --> C{"Choices needed<br/><code>--tail</code> <code>--italian</code><br/><code>--reference-italian-subs</code> <code>--edge-mismatch</code>"}
   C -- "missing, without a terminal" --> C1["<code>CHOICE_REQUIRED</code> · exit 30"]:::bad

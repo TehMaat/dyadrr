@@ -44,6 +44,7 @@ Il merge, dall'inizio alla consegna (le sezioni sotto spiegano ogni passo):
 | `--original-language <codice>` | entrambi | Lingua originale del film (sotto) | implementato |
 | `--temp-dir <cartella>` | merge | Cartella dei temporanei. Default `.dyadrr/` accanto al file finale, che si toglie quando resta vuota; deve stare sullo stesso disco e in una cartella che inizia con un punto, altrimenti `BAD_ARGUMENTS` | implementato |
 | `--expect <report>` | merge | Report di un'analisi confermata: se ingressi, ruoli, spostamento o piano sono cambiati, `INPUT_CHANGED` (sotto) | implementato |
+| `--expect-scope all\|inputs` | merge | Che cosa confronta `--expect`: tutto (default) o solo gli ingressi ([sotto](#analisi-confermata---expect)) | implementato |
 | `--progress json` | entrambi | Avanzamento su stderr, una riga JSON per evento ([Report](report.md#avanzamento)) | implementato |
 | `--inputs keep\|delete` | merge | Cosa fare dei due ingressi dopo un merge riuscito ([sotto](#ingressi-dopo-il-merge)) | implementato |
 | `--video-check off\|diagnose\|merge` | entrambi | Leggere lo spostamento del video quando i punti di conferma si contraddicono ([sotto](#controllo-del-video)) | implementato |
@@ -325,6 +326,14 @@ coppia idonea, altrimenti `BAD_ARGUMENTS`. Poi, appena ogni pezzo si conosce:
 
 Ogni differenza è `INPUT_CHANGED`; il report le elenca tutte (`expect`).
 Versione di Dyadrr e taratura non si confrontano.
+
+Con `--expect-scope inputs` (dalla 0.38.0) si confrontano solo le impronte
+del punto 1, senza `--credits-start`, `--common-start` e `--common-end`:
+segni a mano, ruoli, S e piano vengono dall'analisi che il merge fa comunque.
+Serve a chi ha cambiato i segni dopo l'analisi confermata e lascia decidere
+al merge, che rifiuta come `analyze` (TehMaat/dyadrr#89). Il default è `all`,
+tutto come sopra. Senza `--expect` è `BAD_ARGUMENTS`; il report lo scrive in
+`arguments.expectScope` e in `expect.scope`.
 
 ## Annullamento
 

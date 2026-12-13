@@ -4,6 +4,12 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-13
+
+### New
+
+- **`--expect-scope inputs`**: with `merge --expect`, compares only the fingerprints of the two inputs; the marks by hand (`--credits-start`, `--common-start`, `--common-end`), roles, offset and plan come from the analysis the merge makes anyway. For a caller that changed the marks after the confirmed analysis and lets the merge check them. The default `all` compares everything as before. The report writes it in `arguments.expectScope` and `expect.scope`; the runner takes the job key `expect-scope` (#89).
+
 ## [0.37.0] - 2026-12-13
 
 ### New

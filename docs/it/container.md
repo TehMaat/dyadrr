@@ -128,6 +128,7 @@ inputs=keep
 | `output` | un percorso | `--output` |
 | `temp-dir` | un percorso | `--temp-dir` |
 | `expect` | un percorso | `--expect` |
+| `expect-scope` | `all` o `inputs` | `--expect-scope` |
 | `original-language` | un codice di lingua | `--original-language` |
 | `tail`, `italian`, `reference-italian-subs`, `edge-mismatch`, `video-offset` | un valore della scelta | le [scelte](cli.md#scelte) |
 | `video-check` | `off`, `diagnose` o `merge` | `--video-check` ([controllo del video](cli.md#controllo-del-video)) |

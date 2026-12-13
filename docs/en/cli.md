@@ -45,6 +45,7 @@ The merge, from start to delivery (the sections below explain each step):
 | `--original-language <code>` | both | Original language of the film (below) | implemented |
 | `--temp-dir <folder>` | merge | Folder for temporary files. Default `.dyadrr/` next to the final file, removed when left empty; it must be on the same disk and in a folder starting with a dot, otherwise `BAD_ARGUMENTS` | implemented |
 | `--expect <report>` | merge | Report of a confirmed analysis: if inputs, roles, offset or plan have changed, `INPUT_CHANGED` (below) | implemented |
+| `--expect-scope all\|inputs` | merge | What `--expect` compares: everything (default) or only the inputs ([below](#confirmed-analysis---expect)) | implemented |
 | `--progress json` | both | Progress on stderr, one JSON line per event ([Report](report.md#progress)) | implemented |
 | `--inputs keep\|delete` | merge | What to do with the two inputs after a successful merge ([below](#inputs-after-the-merge)) | implemented |
 | `--video-check off\|diagnose\|merge` | both | Read the offset of the video when the checkpoints contradict each other ([below](#video-check)) | implemented |
@@ -329,6 +330,15 @@ otherwise `BAD_ARGUMENTS`. Then, as soon as each piece is known:
 
 Every difference is `INPUT_CHANGED`; the report lists them all (`expect`).
 Dyadrr version and calibration aren't compared.
+
+With `--expect-scope inputs` (since 0.38.0) only the fingerprints of point 1
+are compared, without `--credits-start`, `--common-start` and `--common-end`:
+the marks by hand, roles, S and plan come from the analysis the merge makes
+anyway. It is for a caller that changed the marks after the confirmed
+analysis and lets the merge decide, which refuses as `analyze` does
+(TehMaat/dyadrr#89). The default is `all`, everything as above. Without
+`--expect` it is `BAD_ARGUMENTS`; the report writes it in
+`arguments.expectScope` and in `expect.scope`.
 
 ## Cancellation
 
