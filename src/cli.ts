@@ -73,6 +73,7 @@ Options:
   --original-language <code>       original language of the film (eng, jpn, fr…)
   --temp-dir <dir>                 temporary files (merge; default .dyadrr/ next to the output)
   --expect <report>                confirmed analysis that the merge must match (merge)
+  --expect-scope all|inputs        what --expect compares: everything (default) or only the inputs (merge)
   --progress json                  progress on stderr, one JSON line per event
   --tail trim|keep                 Italian audio beyond the end of the reference video
   --italian all|main               Italian audio tracks to take
@@ -114,10 +115,18 @@ export interface CliEnvironment {
 
 // ---------------------------------------------------------------- argomenti
 
-const STRING_OPTIONS = ['output', 'report', 'original-language', 'temp-dir', 'expect', 'progress', 'inputs', 'video-check', 'credits-start', 'common-start', 'common-end'] as const;
+const STRING_OPTIONS = ['output', 'report', 'original-language', 'temp-dir', 'expect', 'expect-scope', 'progress', 'inputs', 'video-check', 'credits-start', 'common-start', 'common-end'] as const;
 /** Il nome di ogni scelta senza i due trattini (`edge-mismatch`). */
 const choiceOption = (name: ChoiceName) => CHOICES[name].option.slice(2);
-const MERGE_ONLY = ['output', 'temp-dir', 'expect', 'inputs'] as const;
+const MERGE_ONLY = ['output', 'temp-dir', 'expect', 'expect-scope', 'inputs'] as const;
+
+/**
+ * Che cosa confronta `--expect` (§10, dalla 0.38.0): `all`, tutto come prima; `inputs`, solo le
+ * impronte dei due ingressi. Con `inputs` segni a mano, ruoli, S e piano vengono dall'analisi
+ * che il merge fa comunque: chi chiama ha cambiato i segni e lascia decidere al merge.
+ */
+export const EXPECT_SCOPES = ['all', 'inputs'] as const;
+export type ExpectScope = (typeof EXPECT_SCOPES)[number];
 
 /**
  * Cosa fare dei due ingressi dopo un merge riuscito e verificato (§10.2).
@@ -139,6 +148,7 @@ interface Arguments {
   originalLanguage: string | null;
   tempDir: string | null;
   expect: string | null;
+  expectScope: ExpectScope | null;
   progress: 'json' | null;
   choices: RawChoices;
   inputs: string | null;
@@ -183,6 +193,11 @@ function parseArguments(argv: readonly string[]): Arguments {
   if (values.progress !== undefined && values.progress !== 'json') {
     throw badArguments(`--progress "${values.progress}" is not valid (expected json)`);
   }
+  const scope = values['expect-scope'];
+  if (scope !== undefined && !(EXPECT_SCOPES as readonly string[]).includes(scope)) {
+    throw badArguments(`--expect-scope "${scope}" is not valid (expected ${EXPECT_SCOPES.join(' or ')})`);
+  }
+  if (scope !== undefined && values.expect === undefined) throw badArguments('--expect-scope needs --expect');
   return {
     mode: command,
     files: [files[0]!, files[1]!],
@@ -191,6 +206,7 @@ function parseArguments(argv: readonly string[]): Arguments {
     originalLanguage: values['original-language'] ?? null,
     tempDir: values['temp-dir'] ?? null,
     expect: values.expect ?? null,
+    expectScope: (scope as ExpectScope | undefined) ?? null,
     progress: values.progress === 'json' ? 'json' : null,
     choices: Object.fromEntries(CHOICE_NAMES.flatMap((n) => {
       const v = values[choiceOption(n)];
@@ -303,7 +319,7 @@ interface State {
   files: [InputFile | null, InputFile | null];
   analysis: PairAnalysis | null;
   plan: Plan | null;
-  expect: { path: string; differences: string[] } | null;
+  expect: { path: string; scope: ExpectScope; differences: string[] } | null;
   build: Build | null;
   verification: Verification | null;
   delivered: boolean;
@@ -458,7 +474,7 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
     let expected: ExpectedReport | null = null;
     if (expectPath !== null) {
       expected = await readExpectedReport(expectPath);
-      state.expect = { path: expectPath, differences: [] };
+      state.expect = { path: expectPath, scope: a.expectScope ?? 'all', differences: [] };
     }
     const differ = (differences: string[]) => {
       if (differences.length === 0) return;
@@ -469,11 +485,13 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
     phase('read');
     for (const [i, file] of files.entries()) state.files[i] = await readInput(file, { calibration: cal, tools, signal });
     const inputs = state.files as [InputFile, InputFile];
+    // Con `--expect-scope inputs` solo le impronte: il resto lo decide l'analisi del merge
+    const all = state.expect?.scope === 'all';
     if (expected) {
       differ([
         ...compareFingerprints(expected, inputs),
-        ...compareCreditsStart(expected, state.creditsStartMs),
-        ...compareCommonBounds(expected, state.commonBounds),
+        ...(all ? compareCreditsStart(expected, state.creditsStartMs) : []),
+        ...(all ? compareCommonBounds(expected, state.commonBounds) : []),
       ]);
     }
 
@@ -498,7 +516,7 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
       const reference = inputs[roles.reference];
       const donor = inputs[roles.donor];
       const offsetMs = d.offset!.offsetMs;
-      if (expected) differ(compareRolesAndOffset(expected, inputs, roles, offsetMs));
+      if (expected && all) differ(compareRolesAndOffset(expected, inputs, roles, offsetMs));
 
       // Le scelte in sospeso: in un terminale si chiedono, una alla volta,
       // ricalcolando il piano dopo ogni risposta (§10).
@@ -529,7 +547,7 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
         state.plan = plan;
       }
       assertNoPendingChoices(plan.choices);
-      if (expected) differ(comparePlan(expected, plan));
+      if (expected && all) differ(comparePlan(expected, plan));
 
       // Il controllo del finale con le scelte date (§9.7): un valore di
       // --edge-mismatch può lasciare il finale senza italiano.
@@ -693,6 +711,7 @@ function assemble(x: {
     originalLanguage: args?.originalLanguage ?? null,
     tempDir: args?.tempDir == null ? null : x.at(args.tempDir),
     expect: args?.expect == null ? null : x.at(args.expect),
+    expectScope: args?.expect == null ? null : (args.expectScope ?? 'all'),
     progress: args?.progress ?? null,
     choices: state.choices,
     videoCheck: state.videoCheck,
@@ -737,6 +756,7 @@ function assemble(x: {
     plan: state.plan && planSection(state.plan),
     expect: state.expect && {
       path: state.expect.path,
+      scope: state.expect.scope,
       result: state.expect.differences.length === 0 ? 'pass' : 'fail',
       differences: state.expect.differences,
     },

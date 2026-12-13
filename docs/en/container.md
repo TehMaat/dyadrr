@@ -127,6 +127,7 @@ inputs=keep
 | `output` | a path | `--output` |
 | `temp-dir` | a path | `--temp-dir` |
 | `expect` | a path | `--expect` |
+| `expect-scope` | `all` or `inputs` | `--expect-scope` |
 | `original-language` | a language code | `--original-language` |
 | `tail`, `italian`, `reference-italian-subs`, `edge-mismatch`, `video-offset` | a value of the choice | the [choices](cli.md#choices) |
 | `video-check` | `off`, `diagnose` or `merge` | `--video-check` ([video check](cli.md#video-check)) |

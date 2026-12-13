@@ -210,7 +210,7 @@ test('merge --expect: il piano confermato, la scelta da variabile d\'ambiente, f
   assert.match(r.stderr, /^dyadrr: eligible\n$/);
   const report = r.report!;
   assert.equal(report.decision, 'eligible');
-  assert.deepEqual(report.expect, { path: p('analysis.json'), result: 'pass', differences: [] });
+  assert.deepEqual(report.expect, { path: p('analysis.json'), scope: 'all', result: 'pass', differences: [] });
   const italian = report.choices!.find((c) => c.name === 'italian')!;
   assert.deepEqual([italian.status, 'value' in italian && italian.value, 'origin' in italian && italian.origin], ['decided', 'main', 'env']);
   assert.ok(warnings(r).includes('plan:ITALIAN_TRACKS_SKIPPED'), JSON.stringify(warnings(r)));
@@ -391,6 +391,51 @@ test('INPUT_CHANGED: impronte, S, piano o scelta diversi dall\'analisi confermat
     r.format = REPORT_FORMAT + 1;
   }));
   assert.deepEqual(reasons(format), ['BAD_ARGUMENTS']);
+});
+
+test('--expect-scope inputs: solo le impronte; segni a mano, S e piano dall\'analisi del merge (#89)', async () => {
+  await analyzed();
+  const merge = (expect: string, files: [string, string], extra: string[] = []) =>
+    cli(['merge', ...files, '--output', join(outDir(), 'Film.mkv'), '--expect', expect, '--italian', 'main', ...extra]);
+
+  // Un --common-end che l'analisi confermata non aveva: con scope inputs il merge lo usa
+  const common = await merge('analysis.json', ['reference.mkv', 'donor.mkv'], ['--expect-scope', 'inputs', '--common-end', '0:55']);
+  assert.equal(common.code, 0, common.stderr);
+  assert.equal(common.report!.decision, 'eligible');
+  assert.deepEqual(common.report!.expect, { path: p('analysis.json'), scope: 'inputs', result: 'pass', differences: [] });
+  assert.equal(common.report!.arguments.expectScope, 'inputs');
+  assert.equal(common.report!.plan!.italian!.endMs, 55_000);
+
+  // Anche un piano diverso da quello confermato
+  const plan = await merge(await altered('plan-inputs.json', (r) => {
+    r.plan!.end.amountMs += 1000;
+  }), ['reference.mkv', 'donor.mkv'], ['--expect-scope', 'inputs']);
+  assert.equal(plan.code, 0, plan.stderr);
+
+  // Gli ingressi invece sì: un file che non è quello analizzato si ferma prima di misurare
+  copyFileSync(p('donor.mkv'), p('donor-scope.mkv'));
+  settle(p('donor-scope.mkv'));
+  const copy = await merge('analysis.json', ['reference.mkv', 'donor-scope.mkv'], ['--expect-scope', 'inputs']);
+  assert.deepEqual(reasons(copy), ['INPUT_CHANGED']);
+  assert.match(copy.report!.expect!.differences[0]!, /donor-scope\.mkv: not one of the confirmed inputs/);
+  assert.equal(copy.report!.measurement, null);
+
+  // all è il default, e il report lo dice
+  const all = await merge('analysis.json', ['reference.mkv', 'donor.mkv'], ['--common-end', '0:55']);
+  assert.deepEqual(reasons(all), ['INPUT_CHANGED']);
+  assert.equal(all.report!.expect!.scope, 'all');
+  assert.equal(all.report!.arguments.expectScope, 'all');
+
+  // Senza --expect, con un valore sconosciuto o con analyze: BAD_ARGUMENTS
+  const alone = await cli(['merge', 'reference.mkv', 'donor.mkv', '--output', join(outDir(), 'Film.mkv'), '--expect-scope', 'inputs', '--report', 'scope-alone.json']);
+  assert.deepEqual(reasons(alone), ['BAD_ARGUMENTS']);
+  assert.match(alone.report!.reasons[0]!.message, /--expect-scope needs --expect/);
+  const unknown = await merge('analysis.json', ['reference.mkv', 'donor.mkv'], ['--expect-scope', 'plan', '--report', 'scope-unknown.json']);
+  assert.deepEqual(reasons(unknown), ['BAD_ARGUMENTS']);
+  assert.match(unknown.report!.reasons[0]!.message, /--expect-scope "plan" is not valid \(expected all or inputs\)/);
+  const analyze = await cli(['analyze', 'reference.mkv', 'donor.mkv', '--expect-scope', 'inputs', '--report', 'scope-analyze.json']);
+  assert.deepEqual(reasons(analyze), ['BAD_ARGUMENTS']);
+  assert.match(analyze.report!.reasons[0]!.message, /--expect-scope is only for merge/);
 });
 
 test('CANCELLED: un segnale di stop durante il merge o durante l\'analisi; temporanei eliminati', async () => {
