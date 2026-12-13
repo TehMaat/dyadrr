@@ -174,6 +174,7 @@ report di prima:
 | 0.32.0 | Controllo del video: una finestra per ogni tratto dell'audio a uno spostamento, e altre solo dove un buco supererebbe `videoMaxGapMs` (prima 12 uniformi) | ha il video letto |
 | 0.33.0 | Titoli di coda riconosciuti da sottotitoli, capitoli, audio e video: la copertura sul film senza i titoli, `ENDING_WITHOUT_ITALIAN` se l'italiano si ferma prima | ha la misura (senza i titoli di coda) |
 | 0.34.0 | Titoli di coda: la fine dei sottotitoli dalle intestazioni dei blocchi quando l'indice non la ha (MakeMKV), almeno due campioni senza dialogo dopo l'ultimo dialogo, video letto più indietro finché è tutto scuro | i titoli non sono riconosciuti, o non è stata letta la fine di nessun sottotitolo |
+| 0.37.0 | Con il confine finale vicino ai titoli di coda, i titoli si verificano con la musica e, se non basta, con le immagini: confermati, il materiale in comune arriva alla fine del film | i titoli sono riconosciuti, il report non ha la verifica (`creditsCheck`) e il materiale in comune finisce più di 2 s prima della fine del film |
 
 Lo stesso vale per la taratura (`CALIBRATION_CHANGES` in `src/pairs.ts`, dalla
 0.21.0): una versione che cambia solo avvisi non rende superati i report della
@@ -187,6 +188,7 @@ prima della 4, li rende superati.
 | 7 | `weakPeakNccMin` 0,2: somiglianza minima di un picco netto a S per un punto non conclusivo | ha un punto senza corrispondenza |
 | 8 | Escono `videoWindowCount` e `videoMinWindows`: le finestre del video seguono i tratti dell'audio (una valida per ognuno) | nessuno (lo rende superato la 0.32.0) |
 | 9 | I valori dei titoli di coda e del controllo del finale (`credits…`, `endingToleranceMs`) | nessuno (lo rende superato la 0.33.0) |
+| 10 | Soglie delle immagini nella verifica dei titoli (`creditsImageNccMin`, `creditsImageMargin`) | nessuno (lo rende superato la 0.37.0) |
 
 Un report importato più vecchio ma valido entra con le sue differenze da oggi
 (`imported.differences`). Se le versioni delle coppie non sono tutte uguali,

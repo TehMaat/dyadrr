@@ -177,6 +177,16 @@ export const ANALYSIS_CHANGES: readonly AnalysisChange[] = [
     // Cambia i titoli non riconosciuti e quelli riconosciuti senza nessuna fine dei sottotitoli.
     stale: (r) => r.measurement?.credits != null && (r.measurement.credits.startMs === null || r.measurement.credits.subtitles.length === 0),
   },
+  {
+    version: '0.37.0',
+    what: 'end credits checked with the music and, if that is inconclusive, with the pictures when the common material stops near them: then it reaches the end of the film',
+    // Cambia i report con i titoli e il materiale in comune che finisce prima della fine del film.
+    stale: (r) => {
+      const credits = r.measurement?.credits;
+      const common = r.measurement?.commonMaterial;
+      return credits?.startMs != null && common != null && r.measurement!.creditsCheck === undefined && common.endMs < credits.filmEndMs - 2000;
+    },
+  },
 ];
 
 /**
@@ -236,6 +246,12 @@ export const CALIBRATION_CHANGES: readonly CalibrationChange[] = [
     version: 9,
     what: 'values of the end credits and of the ending check (creditsAgreementMs, creditsMaxMs, creditsMaxFraction, creditsCenterDb, creditsDarkLuma, creditsSceneThreshold, creditsMaxCutsPerMin, endingToleranceMs)',
     // Lo rende superato la 0.33.0 dell'analisi, che misura i titoli.
+    stale: () => false,
+  },
+  {
+    version: 10,
+    what: 'values of the check of the end credits with the pictures (creditsImageNccMin, creditsImageMargin)',
+    // Lo rende superato la 0.37.0 dell'analisi, che verifica i titoli.
     stale: () => false,
   },
 ];

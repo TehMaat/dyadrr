@@ -65,6 +65,7 @@ export const WARNING_CODES = [
   'INPUT_NOT_DELETED',
   'CREDITS_START_DIFFERS',
   'COMMON_BOUNDARY_IGNORED',
+  'COMMON_BOUNDARY_EXTENDED',
 ] as const;
 
 export type RefusalCode = (typeof REFUSAL_CODES)[number];

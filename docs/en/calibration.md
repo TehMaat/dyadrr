@@ -39,6 +39,11 @@ why **there is no option and no environment variable to change them**.
   (`credits…`, study §4.11) and of the ending check (`endingToleranceMs`, study
   §9.7), all provisional. For `dyadrr-pairs` an older report is outdated:
   0.33.0 measures the credits and changes the coverage ([Pairs](pairs.md)).
+- **Version 10 (Dyadrr 0.37.0, #87):** `creditsImageNccMin` and
+  `creditsImageMargin`, the thresholds of the pictures in the credits check
+  (study §4.6), provisional. They are used only when the music is
+  inconclusive: on their own they don't make a report of calibration 9
+  outdated (analysis 0.37.0 does, [Pairs](pairs.md)).
 
 ## Parameters
 
@@ -86,6 +91,8 @@ file and the limits in the code.
 | Scene threshold of a cut in the end credits | `creditsSceneThreshold` | `0.3` | `0.05` – `0.9` | yes | §4.11 |
 | Maximum cuts per minute in the end credits | `creditsMaxCutsPerMin` | `2` | `0` – `20` | yes | §4.11 |
 | Film without Italian before the credits beyond which `ENDING_WITHOUT_ITALIAN` fires (ms) | `endingToleranceMs` | `60000` | `0` – `600000` | yes | §9.7 |
+| Credits check with the pictures: minimum similarity of the peak | `creditsImageNccMin` | `0.6` | `0.3` – `0.99` | yes | §4.6 |
+| Credits check with the pictures: minimum drop of the similarity at least 1 s from the peak | `creditsImageMargin` | `0.1` | `0.01` – `0.5` | yes | §4.6 |
 
 `minConsistentCheckpoints`, `checkpointCount`, `maxCheckpointCount` and
 `videoMinCuts` must be integers. The maximum of `fpsRelativeTolerance` stays below 0.001, the
@@ -175,6 +182,17 @@ The end credits have their own method constants, in `src/credits.ts` (study
 | Bright stretch before the credits: keyframes in a row | 2 |
 | Credits: at least this long in the stretch read, dark for at least this fraction | 30 s; 90% |
 | Probes between the stretch read and the end of the film | 3, of 20 s |
+
+The credits check (since 0.37.0), in `src/credits-check.ts` (study §4.6):
+
+| Constant | Value |
+|---|---|
+| Music: windows on L+R, as long as the checkpoints | one a minute, at most 15; at least 2 in common (or all, if fewer) |
+| Pictures, only if the music is inconclusive: probes | 3 s of frames every 2 minutes, at most 6 |
+| Pictures: search in the donor around S | ±2.5 s |
+| Pictures: frame | 256×144, grayscale, every frame |
+| Pictures: uniform probe (black), skipped | gray deviation under 3 of 255 |
+| Pictures: width of the peak; distance of the drop | within 0.02 of the maximum; at least 1 s |
 
 ## How to change a value
 

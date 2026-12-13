@@ -112,6 +112,13 @@ export const CALIBRATION_LIMITS = {
   creditsMaxCutsPerMin: { min: 0, max: 20 },
   /** L'italiano può fermarsi al più tanto prima dei titoli (§9.7), in ms. */
   endingToleranceMs: { min: 0, max: 600_000 },
+  /**
+   * Verifica dei titoli con le immagini (§4.6, dalla taratura 10): somiglianza
+   * (NCC dei fotogrammi in grigi) minima del picco allo spostamento migliore.
+   */
+  creditsImageNccMin: { min: 0.3, max: 0.99 },
+  /** Di quanto la somiglianza deve calare ad almeno 1 s dal picco (§4.6, dalla taratura 10). */
+  creditsImageMargin: { min: 0.01, max: 0.5 },
 } as const satisfies Record<string, Limit>;
 
 export type CalibrationName = keyof typeof CALIBRATION_LIMITS;

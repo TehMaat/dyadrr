@@ -13,7 +13,7 @@ flowchart TD
   VI -- "altrimenti: lo stesso rifiuto,<br/>con il video nel messaggio" --> C1
   CP -- "ok" --> EP["<b>edge-probes</b><br/>ricerche oltre i confini;<br/>con il video costante anche tagli di scena"]
   EP --> TR["<b>transfer</b><br/>l'italiano segue la lingua di misura?"]
-  TR --> CR["<b>credits</b><br/>titoli di coda: sottotitoli, capitoli,<br/>audio e video concordano?"]
+  TR --> CR["<b>credits</b><br/>titoli di coda: sottotitoli, capitoli,<br/>audio e video concordano?<br/>vicino al confine: musica, poi immagini;<br/>un confine dato oltre lo allarga"]
   CR --> PL["<b>plan</b><br/>tagli, tracce prese, scelte in sospeso"]
   PL -- "l'italiano si ferma prima<br/>dei titoli di coda" --> E1["<code>ENDING_WITHOUT_ITALIAN</code>"]:::bad
   PL -- "ok" --> OK(["<code>eligible</code> · uscita 0<br/>report JSON con S, piano e avvisi"]):::good

@@ -12,7 +12,8 @@ import {
   trackSpan,
   type Mix,
 } from './audio.js';
-import { NO_GIVEN_BOUNDS, checkGivenBounds, restrictBounds, type GivenBounds, type Sides } from './bounds.js';
+import { NO_GIVEN_BOUNDS, checkGivenBounds, extendToGiven, restrictBounds, type ElsewhereEvidence, type GivenBeyond, type GivenBounds, type Sides } from './bounds.js';
+import { CREDITS_IMAGE_SEARCH_MS, audioProbeResult, checkCredits, compareFrames, readGrayFrames, type CreditsCheck } from './credits-check.js';
 import { findPeaks, stretch } from './correlation.js';
 import { CREDITS_STEPS, checkCreditsStart, measureCredits, type CreditsMeasure } from './credits.js';
 import {
@@ -229,6 +230,11 @@ export interface Boundaries {
    * lato ristretto prima dei punti, altrimenti quelli spostati dalle prove.
    */
   measured?: { startMs: number; endMs: number };
+  /**
+   * I confini dati oltre quelli misurati (dalla 0.37.0, TehMaat/dyadrr#87):
+   * per lato, se valgono e fin dove, o perché no; `null` se non ce n'è.
+   */
+  beyondGiven?: { start: GivenBeyond | null; end: GivenBeyond | null };
 }
 
 export interface Measurement {
@@ -262,6 +268,12 @@ export interface Measurement {
   video: VideoMeasure | null;
   /** Titoli di coda (§4.11, dalla 0.41); `null` se la misura non è arrivata fin lì. */
   credits: CreditsMeasure | null;
+  /**
+   * Verifica dei titoli con la musica e le immagini (§4.6, dalla 0.37.0);
+   * `null` se non fatta (confine lontano dai titoli, titoli non riconosciuti,
+   * confine dato, il film che continua altrove).
+   */
+  creditsCheck: CreditsCheck | null;
   /** Byte letti da ogni file (§11.2, punto 4). */
   bytesRead: { reference: number; donor: number };
 }
@@ -586,6 +598,7 @@ export async function measurePair(
     transfer: null,
     video: null,
     credits: null,
+    creditsCheck: null,
     ...fields,
     bytesRead: { reference: ref.bytes, donor: donor.bytes },
   });
@@ -1017,7 +1030,9 @@ export async function measurePair(
     { track: pair.reference, mix: 'leftRight' as const },
   ];
   const silentBetween = async (fromMs: number, toMs: number): Promise<boolean> => {
-    if (toMs - fromMs < 1) return false;
+    // Sotto i 100 ms non c'è niente da tagliare, e l'ultimo frammento
+    // dell'audio può non decodificarsi (il confine verificato fino alla fine, #87).
+    if (toMs - fromMs < 100) return false;
     const windows = await ref.read(silentSignals, fromMs, toMs);
     if (!windows) return false;
     return windows.every((w) => {
@@ -1029,31 +1044,17 @@ export async function measurePair(
   };
   // Un confine dato oltre quello della ricerca ma dentro quello spostato
   // ferma lo spostamento (§4.6, dalla 0.36.0).
-  const measured = {
-    startMs: early.applied.start ? foundStartMs : finalStart,
-    endMs: early.applied.end ? foundEndMs : finalEnd,
-  };
+  const moved = { startMs: finalStart, endMs: finalEnd };
   const late = restrictBounds({ startMs: finalStart, endMs: finalEnd }, given, early.applied);
   finalStart = late.startMs;
   finalEnd = late.endMs;
-  boundaries = {
-    startMs: finalStart,
-    endMs: finalEnd,
-    searched: { startMs, endMs },
-    given,
-    manual: { start: early.applied.start || late.applied.start, end: early.applied.end || late.applied.end },
-    measured,
-    silentBeyond: {
-      start: await silentBetween(refSpan.start, finalStart),
-      end: await silentBetween(finalEnd, refSpan.end),
-    },
-  };
+  const applied: Sides = { start: early.applied.start || late.applied.start, end: early.applied.end || late.applied.end };
 
   // 5. Controllo di trasferimento (§4.7): nel donatore, italiano contro lingua
   // di misura, al centro di intervalli uguali del materiale in comune.
   const italian = mainItalianTrack(donor.file.audio);
   if (italian === null) throw new DyadrrError('INTERNAL', 'the donor has no Italian audio track');
-  const transferAt = transferPositions(boundaries.startMs, boundaries.endMs, Lc).map((x) => x - S);
+  const transferAt = transferPositions(finalStart, finalEnd, Lc).map((x) => x - S);
   progress('transfer', 0, transferAt.length);
   const candidates = transferCandidates(measureTracks(donor.file.audio, measureLanguage), italian, pair.donor.id);
   const perTrack = (await transferProbesIn(donor, candidates, italian, transferAt, cal))
@@ -1073,8 +1074,112 @@ export async function measurePair(
   ref.bytes += credits.bytesRead.reference;
   donor.bytes += credits.bytesRead.donor;
 
+  // Le prove a un altro spostamento oltre i confini: fermano la verifica dei
+  // titoli e i confini dati oltre quelli misurati (§4.6, dalla 0.37.0).
+  const Sx = videoS ?? S;
+  const band = videoS === null ? v.toleranceMs : v.videoAudioBandMs;
+  const elsewhereAt = (offsetMs: number) => (videoS !== null ? Math.abs(offsetMs - Sx) > band : Math.abs(offsetMs - Sx) >= frameMs);
+  const evidence: ElsewhereEvidence[] = [
+    ...edgeProbes.flatMap((probe, i) => isConfident(probe.match, cal) && elsewhereAt(probe.match!.offsetMs)
+      ? [{ side: probe.side, positionMs: probe.positionMs, endMs: probeEnds[i]!, offsetMs: probe.match!.offsetMs, what: 'the film' }]
+      : []),
+    ...(video?.edges ?? []).filter((w) => w.verdict === 'elsewhere')
+      .map((w) => ({ side: w.side, positionMs: w.positionMs, endMs: w.positionMs + w.durationMs, offsetMs: w.offsetMs!, what: 'the video' })),
+  ];
+
+  // 6b. Verifica dei titoli (§4.6, dalla 0.37.0, TehMaat/dyadrr#87): con il
+  // confine finale vicino ai titoli, il tratto fino alla fine del film si
+  // confronta con la musica e, se non basta, con le immagini.
+  const filmEnd = Math.min(hi0, ref.file.video.durationMs, donor.file.video.durationMs + Sx);
+  const creditsStart = credits.startMs;
+  let creditsCheck: CreditsCheck | null = null;
+  if (
+    !applied.end && creditsStart !== null && filmEnd - finalEnd >= EDGE_WINDOW_MS &&
+    finalEnd >= creditsStart - v.endingToleranceMs &&
+    !evidence.some((e) => e.side === 'end' && e.endMs > finalEnd)
+  ) {
+    const music: Mix = hasLeftRight(pair.reference) && hasLeftRight(pair.donor) ? 'leftRight' : pair.mix;
+    const imageRead = { tools, signal: options.signal };
+    creditsCheck = await checkCredits({
+      fromMs: finalEnd,
+      toMs: filmEnd,
+      S: Sx,
+      bandMs: band,
+      audioWindowMs: Lc,
+      audio: async (x, len) => {
+        const r = await localCheckOn({ track: pair.reference, mix: music }, { track: pair.donor, mix: music }, Sx, x, len);
+        if (!r) return null;
+        return {
+          positionMs: round3(r.needle.startMs),
+          durationMs: round3(durationOf(r.needle)),
+          energyDbfs: r.energyDbfs,
+          match: r.local,
+          result: audioProbeResult(r.local, r.energyDbfs, Sx, band, cal, isConfident),
+        };
+      },
+      image: async (x, len) => {
+        const from = Math.max(0, x - Sx - CREDITS_IMAGE_SEARCH_MS);
+        const [r, d] = await Promise.all([
+          readGrayFrames(ref.file, { startMs: x, durationMs: len }, imageRead),
+          readGrayFrames(donor.file, { startMs: from, durationMs: x + len - Sx + CREDITS_IMAGE_SEARCH_MS - from }, imageRead),
+        ]);
+        ref.bytes += r.bytesRead ?? 0;
+        donor.bytes += d.bytesRead ?? 0;
+        return { positionMs: round3(x), durationMs: len, ...compareFrames(r, d, Sx, frameMs, cal) };
+      },
+      onProbe: () => progress('credits', ++creditSteps, null),
+    });
+    if (creditsCheck.endMs !== null && creditsCheck.endMs > finalEnd) finalEnd = Math.round(creditsCheck.endMs);
+    for (const probe of [...creditsCheck.audio.probes, ...(creditsCheck.image?.probes ?? [])]) {
+      const offsetMs = 'match' in probe ? probe.match?.offsetMs ?? null : probe.offsetMs;
+      if (probe.result !== 'elsewhere' || offsetMs === null) continue;
+      evidence.push({
+        side: 'end',
+        positionMs: probe.positionMs,
+        endMs: probe.positionMs + probe.durationMs,
+        offsetMs,
+        what: 'match' in probe ? 'the end credits music' : 'the end credits pictures',
+      });
+    }
+  }
+
+  // I confini misurati, senza le opzioni (dalla 0.36.0): fin dove si è cercato
+  // su un lato ristretto prima dei punti, altrimenti quelli spostati.
+  const measured = {
+    startMs: early.applied.start ? foundStartMs : moved.startMs,
+    endMs: early.applied.end ? foundEndMs : late.applied.end ? moved.endMs : finalEnd,
+  };
+  // 6c. Un confine dato oltre quello misurato (§4.6, dalla 0.37.0): il film in
+  // comune arriva fin lì, se in mezzo nessuna prova dice altro.
+  const hand = extendToGiven(
+    { startMs: finalStart, endMs: finalEnd },
+    given,
+    applied,
+    { startMs: Math.max(lo0, 0, Sx), endMs: filmEnd },
+    evidence,
+  );
+  finalStart = hand.startMs;
+  finalEnd = hand.endMs;
+  boundaries = {
+    startMs: finalStart,
+    endMs: finalEnd,
+    searched: { startMs, endMs },
+    given,
+    manual: {
+      start: applied.start || hand.beyond.start?.outcome === 'extended',
+      end: applied.end || hand.beyond.end?.outcome === 'extended',
+    },
+    beyondGiven: hand.beyond,
+    measured,
+    silentBeyond: {
+      start: await silentBetween(refSpan.start, finalStart),
+      end: await silentBetween(finalEnd, refSpan.end),
+    },
+  };
+
   return result({
     credits,
+    creditsCheck,
     anchorOffsetMs: S,
     boundaries,
     checkpoints,
@@ -1235,6 +1340,7 @@ export function decisionMeasures(m: Measurement): Omit<DecisionInput, 'files' | 
     speedRatio: m.speedRatio,
     ...(m.checkpoints ? { checkpoints: m.checkpoints } : {}),
     ...(m.boundaries && m.edgeProbes ? { commonMaterial: { ...m.boundaries, probes: m.edgeProbes } } : {}),
+    ...(m.creditsCheck ? { creditsCheck: m.creditsCheck } : {}),
     ...(m.transfer ? { transfer: m.transfer.probes, transferSameFormat: m.transfer.sameFormat } : {}),
     mainPair: m.mainPair,
     video: m.video,
