@@ -226,6 +226,7 @@ async function main() {
     screens.analyze = terminal('dyadrr analyze', [
       ...command(['dyadrr', 'analyze', DONOR, REF, '--report', 'analisi.json']),
       ...lines(n(analyze.stdout)),
+      ...lines(n(analyze.stderr.trimEnd())),
       '$ echo $?',
       String(analyze.code),
       "$ jq '{decision, roles: {reference: .roles.reference, donor: .roles.donor}, \\",
@@ -245,6 +246,7 @@ async function main() {
       '$ export DYADRR_TAIL=trim',
       ...command(['dyadrr', ...mergeArgs]),
       ...lines(n(merge.stdout)),
+      ...lines(n(merge.stderr.trimEnd())),
       '$ echo $?',
       String(merge.code),
       "$ jq -c '.decision, .output.delivered, \\",
@@ -261,6 +263,7 @@ async function main() {
     screens.refused = terminal('dyadrr analyze: rifiuto', [
       ...command(['dyadrr', ...refusedArgs]),
       ...lines(n(refused.stdout)),
+      ...lines(n(refused.stderr.trimEnd())),
       '$ echo $?',
       String(refused.code),
       "$ jq '{decision, reasons}' rifiuto.json",

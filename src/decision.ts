@@ -17,6 +17,8 @@ import {
 import type { GivenBeyond } from './bounds.js';
 import type { CreditsCheck } from './credits-check.js';
 import { uncoveredStretches, videoChange, type VideoMeasure } from './video.js';
+import * as explain from './explain.js';
+import type { Explanation } from './explain.js';
 
 // Decisione (studio §9, test 1e): una funzione pura dalle misure e dalla
 // taratura al giudizio sulla coppia. Non legge file e non lancia programmi:
@@ -200,12 +202,16 @@ export interface Check {
 export interface Reason {
   code: RefusalCode | ErrorCode;
   message: string;
+  /** Che cosa significa per il film (§12.1); solo per i rifiuti. */
+  explanation?: Explanation;
 }
 
 export interface Warning {
   code: WarningCode;
   message: string;
   value?: number;
+  /** Che cosa significa per il film (§12.1). */
+  explanation?: Explanation;
 }
 
 /**
@@ -556,24 +562,24 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
     Object.assign(check(name), fields, { result: 'pass' });
   };
   /** Fallimento bloccante: chiude il report con un rifiuto o un errore. */
-  const fail = (name: CheckName, code: RefusalCode | ErrorCode, message: string, fields: Partial<Check> = {}) => {
+  const fail = (name: CheckName, code: RefusalCode | ErrorCode, message: string, fields: Partial<Check> = {}, explanation?: Explanation) => {
     Object.assign(check(name), fields, { result: 'fail', code });
-    report.reasons.push({ code, message });
+    report.reasons.push(explanation ? { code, message, explanation } : { code, message });
     report.decision = REFUSALS.has(code) ? 'refused' : 'error';
     return report;
   };
-  const warn = (code: WarningCode, message: string, value?: number) => {
-    report.warnings.push(value === undefined ? { code, message } : { code, message, value });
+  const warn = (code: WarningCode, message: string, value: number | undefined, explanation: Explanation) => {
+    report.warnings.push({ code, message, ...(value === undefined ? {} : { value }), explanation });
   };
 
   // 1. Controlli strutturali (§9.4, punto 1).
 
   const italian = input.files.map((f) => f.audio.some(isItalian));
   if (!italian[0] && !italian[1]) {
-    return fail('roles', 'NO_ITALIAN_AUDIO', 'neither file has an Italian audio track');
+    return fail('roles', 'NO_ITALIAN_AUDIO', 'neither file has an Italian audio track', {}, explain.noItalianAudio());
   }
   if (italian[0] && italian[1]) {
-    return fail('roles', 'BOTH_ITALIAN_AUDIO', 'both files have an Italian audio track: nothing to merge');
+    return fail('roles', 'BOTH_ITALIAN_AUDIO', 'both files have an Italian audio track: nothing to merge', {}, explain.bothItalianAudio());
   }
   const donorIndex = italian[0] ? 0 : 1;
   const roles = { reference: (1 - donorIndex) as 0 | 1, donor: donorIndex as 0 | 1 };
@@ -589,6 +595,8 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'measure-language',
       'NO_COMMON_LANGUAGE',
       'no non-Italian audio language is present in both files: rip the Italian disc keeping English or the original language',
+      {},
+      explain.noCommonLanguage(),
     );
   }
   report.measureLanguage = { ...measure, originalLanguage: input.originalLanguage };
@@ -597,6 +605,8 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
     warn(
       'ORIGINAL_LANGUAGE_NOT_COMMON',
       `original language ${input.originalLanguage} is not in both files: measuring on ${measure.language}`,
+      undefined,
+      explain.originalLanguageNotCommon(input.originalLanguage, measure.language),
     );
   }
 
@@ -605,11 +615,12 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   const rPixels = rv.width * rv.height;
   const dPixels = dv.width * dv.height;
   const resolutions = `${dv.width}x${dv.height} vs ${rv.width}x${rv.height}`;
+  const betterVideo = () => explain.donorBetterVideo(`${rv.width}x${rv.height} ${rv.hdr}`, `${dv.width}x${dv.height} ${dv.hdr}`);
   if (dPixels > rPixels) {
-    return fail('video', 'DONOR_BETTER_VIDEO', `the donor video has a higher resolution (${resolutions})`);
+    return fail('video', 'DONOR_BETTER_VIDEO', `the donor video has a higher resolution (${resolutions})`, {}, betterVideo());
   }
   if (dPixels === rPixels && HDR_LEVEL[dv.hdr] > HDR_LEVEL[rv.hdr]) {
-    return fail('video', 'DONOR_BETTER_VIDEO', `the donor video has a higher HDR level (${dv.hdr} vs ${rv.hdr})`);
+    return fail('video', 'DONOR_BETTER_VIDEO', `the donor video has a higher HDR level (${dv.hdr} vs ${rv.hdr})`, {}, betterVideo());
   }
   const sameClass =
     dPixels === rPixels && HDR_LEVEL[dv.hdr] === HDR_LEVEL[rv.hdr] && dv.codec.toLowerCase() === rv.codec.toLowerCase();
@@ -622,6 +633,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'VIDEO_QUALITY_UNCERTAIN',
       `same resolution, HDR and codec, but the donor bitrate is ${Math.round(excess * 100)}% higher`,
       excess,
+      explain.videoQualityUncertain(excess),
     );
   } else {
     pass('video');
@@ -632,7 +644,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
     return fail('framerate', 'FPS_MISMATCH', `different frame rates: ${dv.fps} vs ${rv.fps}`, {
       measured: fpsDiff,
       threshold: v.fpsRelativeTolerance,
-    });
+    }, explain.differentFrameRates(rv.fps, dv.fps));
   }
   pass('framerate', { measured: fpsDiff, threshold: v.fpsRelativeTolerance });
 
@@ -667,6 +679,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
         'AMBIGUOUS_MATCH',
         'the anchors match, but not uniquely (repetitive content)',
         { ...fields, detail: `peak ratio below ${v.peakRatioMin}` },
+        explain.ambiguousMatch(),
       );
     }
     if (input.speedRatio != null) {
@@ -674,9 +687,9 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       return fail('anchor-match', code, `the files match only at a speed ratio of ${round4(input.speedRatio)}`, {
         ...fields,
         detail: `speed ratio ${round4(input.speedRatio)}`,
-      });
+      }, explain.speedRatio(code as 'FPS_MISMATCH' | 'PAL_SPEEDUP', input.speedRatio, rv.durationMs, dv.durationMs));
     }
-    return fail('anchor-match', 'NO_MATCH', 'no anchor finds a sufficiently similar match', fields);
+    return fail('anchor-match', 'NO_MATCH', 'no anchor finds a sufficiently similar match', fields, explain.noMatch(measure.language));
   }
   pass('anchor-match', { measured: accepted.ncc, threshold: v.nccMin });
   if (accepted.ncc < v.nccMin + v.measureMixDiffersBand) {
@@ -684,6 +697,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'MEASURE_MIX_DIFFERS',
       `the measure tracks are only moderately similar (NCC ${accepted.ncc}): the mixes probably differ`,
       accepted.ncc,
+      explain.measureMixDiffers(accepted.ncc, measure.language),
     );
   }
 
@@ -696,13 +710,14 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'MAIN_TRACKS_DISAGREE',
       `the main tracks (reference ${main.referenceTrackId}, donor ${main.donorTrackId}) give an offset of ${round1(main.match!.offsetMs)} ms, the measure pair ${round1(anchorS)} ms`,
       round1(main.match!.offsetMs - anchorS),
+      explain.mainTracksDisagree(main.match!.offsetMs - anchorS, cal),
     );
   }
   if (Math.abs(anchorS) > v.maxOffsetMs) {
     return fail('offset-range', 'OFFSET_TOO_LARGE', `offset ${round1(anchorS)} ms is beyond the maximum`, {
       measured: round1(anchorS),
       threshold: v.maxOffsetMs,
-    });
+    }, explain.offsetTooLarge(anchorS, v.maxOffsetMs));
   }
   pass('offset-range', { measured: round1(anchorS), threshold: v.maxOffsetMs });
 
@@ -716,6 +731,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'CHECKPOINT_CONTRADICTION',
       `confident anchors disagree by a frame or more: ${confident.map((a) => `${round1(a.offsetMs)} ms`).join(', ')}`,
       { measured: round1(Math.max(...disagreeing.map((a) => Math.abs(a.offsetMs - anchorS)))), threshold: round1(frameMs) },
+      explain.contradiction(report.contradiction, disagreeing.length, cal),
     );
   }
   const agreeing = report.anchors.filter((a) => a.outcome === 'agrees').length;
@@ -791,6 +807,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
         'DRIFT',
         `the offset drifts by ${round1(slope * 3_600_000)} ms per hour (${round1(totalMs)} ms over the measured span)`,
         { measured: round1(totalMs), threshold: tol },
+        explain.drift(round1(slope * 3_600_000), round1(totalMs)),
       );
     }
     pass('drift', { measured: round1(totalMs), threshold: tol });
@@ -844,6 +861,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'CHECKPOINT_CONTRADICTION',
       `${contradictory.length} checkpoint(s) match at another offset, a frame or more away: ${what}${videoNote}`,
       { measured: contradictory.length, threshold: 0 },
+      explain.contradiction(shape, contradictory.length, cal),
     );
   }
   const shiftedPoints = points.filter((p) => p.outcome === 'shifted');
@@ -862,6 +880,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'CHECKPOINT_UNMATCHED',
       `${unmatched.length} checkpoint(s) with content match nowhere, first at ${unmatched[0]!.positionMs} ms${videoNote}`,
       { measured: unmatched.length, threshold: 0 },
+      explain.unmatched(unmatched.length, unmatched[0]!.positionMs),
     );
   }
   pass('unmatched', {
@@ -884,6 +903,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       `the offset comes from the video, ${videoS} ms (${video!.frames} frames)${spread}` +
         `${unmatched.length > 0 ? `; ${unmatched.length} checkpoint(s) match nowhere` : ''}: the Italian audio keeps the sync it has on the donor`,
       round1(largest),
+      explain.offsetFromVideo(videoS, largest, cal),
     );
   }
 
@@ -966,6 +986,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
         'COMMON_BOUNDARY_EXTENDED',
         `${option} ${value} ms is beyond the measured common material (${measuredSpan}): ${taken} ms are taken as common without a check${limited}`,
         taken,
+        explain.commonBoundaryExtended(side, value, taken),
       );
       continue;
     }
@@ -979,6 +1000,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'COMMON_BOUNDARY_IGNORED',
       `${option} ${value} ms is outside the measured common material (${measuredSpan})${why}: the measured ${side} stays`,
       round1(value - measuredAt),
+      explain.commonBoundaryIgnored(side, value, measuredAt, outcome?.outcome === 'contradicted' || outcome?.outcome === 'no-room' ? outcome.outcome : 'outside'),
     );
   }
   // Quanto film del riferimento resta oltre il confine, per lato. Vicino al
@@ -998,6 +1020,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'CHECKPOINT_CONTRADICTION',
       `${p.what} continues at another offset (${round1(p.offsetMs)} ms) ${p.side === 'start' ? 'before the start' : 'after the end'} of the common material, ${round1(outside[p.side] / 60_000)} min from the ${p.side} of the film`,
       { measured: far.length, threshold: 0 },
+      explain.continuesFar(p.side, p.side === 'start' ? startMs : endMs, outside[p.side], p.offsetMs - S),
     );
   }
   for (const side of ['start', 'end'] as const) {
@@ -1008,6 +1031,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'EDGE_CONTINUES_ELSEWHERE',
       `${p.what} continues at another offset (${round1(p.offsetMs)} ms) ${side === 'start' ? 'before the start' : 'after the end'} of the common material, in the ${round1(outside[side] / 1000)} s ${side === 'start' ? 'before it' : 'after it'}: the Italian audio is cut at the boundary there`,
       round1(outside[side]),
+      explain.edgeContinuesElsewhere(side, side === 'start' ? startMs : endMs, outside[side], p.what),
     );
   }
   pass('edges', {
@@ -1029,6 +1053,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'SUBFRAME_JUMPS',
       `${shifts.length} measure(s) match within a frame (${round1(frameMs)} ms) of the offset but beyond the tolerance, up to ${round1(largest)} ms: in those stretches the Italian track is off by that much`,
       round1(largest),
+      explain.subframeJumps(shifts.length, largest, cal),
     );
   }
 
@@ -1066,7 +1091,14 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
     return fail('checkpoint-distribution', 'TOO_FEW_CHECKPOINTS', problems.join('; '), {
       measured: confirming.length,
       threshold: v.minConsistentCheckpoints,
-    });
+    }, explain.tooFewCheckpoints({
+      confirming: confirming.length,
+      minimum: v.minConsistentCheckpoints,
+      maxGapMs: maxGap > v.maxCheckpointGapMs ? maxGap : null,
+      missingStart: !confirming.some((p) => p.positionMs <= searched.startMs + edge),
+      missingEnd: !confirming.some((p) => p.positionMs >= searched.endMs - edge),
+      edgePercent: pct,
+    }));
   }
   if (videoS === null) pass('checkpoint-distribution', { measured: confirming.length, threshold: v.minConsistentCheckpoints });
 
@@ -1078,6 +1110,12 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'LOW_COVERAGE',
       `the common material covers ${round1(coverage * 100)}% ${of} (minimum ${round1(v.minCoverage * 100)}%)`,
       { measured: coverage, threshold: v.minCoverage, ...(creditsStart === null ? {} : { detail: 'without the end credits' }) },
+      explain.lowCoverage(
+        coverage,
+        creditsStart === null ? endMs - startMs : Math.max(0, Math.min(endMs, creditsStart) - startMs),
+        creditsStart === null ? rv.durationMs : creditsStart - input.credits!.filmStartMs,
+        creditsStart !== null,
+      ),
     );
   }
   pass('coverage', { measured: coverage, threshold: v.minCoverage, ...(creditsStart === null ? {} : { detail: 'without the end credits' }) });
@@ -1091,6 +1129,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'MANY_INCONCLUSIVE',
       `${inconclusive} of ${points.length} checkpoints are inconclusive (silence, or a similar but not unique peak at the offset)`,
       round4(inconclusiveFraction),
+      explain.manyInconclusive(inconclusive, points.length),
     );
   }
 
@@ -1103,13 +1142,14 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
   const transferTol = input.transferSameFormat === false ? v.transferCrossFormatToleranceMs : tol;
   if (transferOffset === null) {
     Object.assign(check('transfer'), { result: 'fail', code: 'ITALIAN_UNVERIFIED' });
-    warn('ITALIAN_UNVERIFIED', 'the Italian track does not correlate with the measure language in the donor');
+    warn('ITALIAN_UNVERIFIED', 'the Italian track does not correlate with the measure language in the donor', undefined, explain.italianUnverified(measure.language));
   } else if (Math.abs(transferOffset) > transferTol) {
     Object.assign(check('transfer'), { result: 'fail', code: 'ITALIAN_TRANSFER_OFFSET', measured: transferOffset, threshold: transferTol });
     warn(
       'ITALIAN_TRANSFER_OFFSET',
       `in the donor the Italian track is offset by ${transferOffset} ms from the measure language (tolerance ${transferTol} ms${input.transferSameFormat === false ? ', different formats' : ''})`,
       transferOffset,
+      explain.italianOffOnDonor(transferOffset, measure.language, cal),
     );
   } else {
     pass('transfer', { measured: transferOffset, threshold: transferTol });
@@ -1126,6 +1166,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'CREDITS_START_DIFFERS',
       `--credits-start ${given} ms is ${round1(Math.abs(given - measured) / 1000)} s from the end credits start the signals agree on (${measured} ms): the ending is checked from ${given} ms`,
       round1(given - measured),
+      explain.creditsStartDiffers(given, measured),
     );
   }
 
@@ -1190,6 +1231,7 @@ export function applyEndingCheck(report: DecisionReport, input: EndingInput, cal
       report.reasons.push({
         code: 'ENDING_WITHOUT_ITALIAN',
         message: `the Italian audio stops at ${round1(input.italianEndMs)} ms, ${minutes(missingMs)} min before the end credits start (${credits} ms): the end of the film would have no Italian`,
+        explanation: explain.endingWithoutItalian({ italianEndMs: round1(input.italianEndMs), creditsStartMs: credits, missingMs, choice: null }),
       });
       report.decision = 'refused';
       return { ...base, missingMs, result: 'fail' };
@@ -1207,6 +1249,7 @@ export function applyEndingCheck(report: DecisionReport, input: EndingInput, cal
     report.reasons.push({
       code: 'ENDING_WITHOUT_ITALIAN',
       message: `with any value of ${refused[0]!.choice} the Italian audio stops at least ${minutes(worst)} min before the end credits start (${credits} ms): the end of the film would have no Italian`,
+      explanation: explain.endingWithoutItalian({ italianEndMs: null, creditsStartMs: credits, missingMs: worst, choice: refused[0]!.choice }),
     });
     report.decision = 'refused';
     return { ...base, missingMs: worst, result: 'fail', refusedValues: refused.map(({ choice, value, missingMs }) => ({ choice, value, missingMs })) };

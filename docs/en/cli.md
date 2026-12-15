@@ -356,6 +356,14 @@ arrive through the image's init and the runner ([Container](container.md#a-job))
   `--version`).
 - **stderr:** with `--progress json`, one JSON line per event, nothing else;
   without it, the question of the choices and at the end a readable line with
-  the decision and the reason.
+  the decision and the reason. Since 0.39.0 below it, indented, the summary of
+  an eligible pair or the explanation of the reason with the advice (after
+  `->`), then the explanation of each warning ([Codes](codes.md#explanations)):
+
+  ```text
+  dyadrr: refused: CHECKPOINT_CONTRADICTION: 3 checkpoint(s) match at another offset, …
+    Between 1:02:10 and 1:04:30 the Italian file has 1 min more: from there the same frame comes 1 min later in it. Probably another edition (a longer or added scene).
+    -> Look for the same edition of the film as the better video.
+  ```
 - **Exit code:** see [Codes](codes.md#exit-codes). The caller decides only from
   the `decision` field of the report.

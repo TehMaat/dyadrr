@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { ERROR_CODES, REFUSAL_CODES, WARNING_CODES, exitCodeFor } from '../src/codes.js';
 import { CHOICES, CHOICE_NAMES } from '../src/choices.js';
 import { CALIBRATION_LIMITS, CALIBRATION_NAMES, loadCalibration } from '../src/calibration.js';
+import { ADVICE_CODES, EXPLANATION_KINDS, SUMMARY_KINDS } from '../src/explain.js';
 import { PROGRESS_PHASES, REPORT_FIELDS, REPORT_FORMAT } from '../src/report.js';
 import { INPUTS_OPTION } from '../src/cli.js';
 import { VIDEO_CHECK } from '../src/video.js';
@@ -44,12 +45,14 @@ const H = {
     choices: 'Scelte', inputs: 'Ingressi dopo il merge', video: 'Controllo del video', variables: 'Variabili della riga di comando',
     parameters: 'Parametri', yes: 'sì', formatVersion: 'Versione del formato', fields: 'Campi', progress: 'Avanzamento', phase: 'Fase',
     modules: 'Moduli', pairList: 'Elenco delle coppie', categories: 'Categorie', point3: '§15, punto 3', verdicts: 'Verdetti', summary: 'Riassunto',
+    explanations: 'Spiegazioni',
   },
   en: {
     refusals: 'Refusals', warnings: 'Warnings', cancellation: 'Cancellation', errors: 'Errors', tests: 'Tests', planned: 'planned: ',
     choices: 'Choices', inputs: 'Inputs after the merge', video: 'Video check', variables: 'Command-line variables',
     parameters: 'Parameters', yes: 'yes', formatVersion: 'Format version', fields: 'Fields', progress: 'Progress', phase: 'Phase',
     modules: 'Modules', pairList: 'Pair list', categories: 'Categories', point3: '§15, point 3', verdicts: 'Verdicts', summary: 'Summary',
+    explanations: 'Explanations',
   },
 } as const;
 
@@ -122,6 +125,25 @@ test('codes.md elenca esattamente i codici di src/codes.ts, nelle due lingue', (
       assert.equal(errors.get(code)?.[1], String(exitCodeFor('error', code)), `${lang}: exit code of ${code}`);
     }
     assert.equal(codeRows(doc, h.cancellation).get('CANCELLED')?.[1], String(exitCodeFor('cancelled')));
+  }
+});
+
+test('codes.md elenca i tipi delle spiegazioni, i consigli e i riepiloghi di src/explain.ts, nelle due lingue', () => {
+  const codes = new Set<string>([...REFUSAL_CODES, ...WARNING_CODES]);
+  for (const lang of LANGS) {
+    const rows = tableRows(read(`docs/${lang}/codes.md`), H[lang].explanations);
+    const named = (list: readonly string[]) => rows.filter((r) => list.includes(r[0]!.replace(/`/g, '')));
+    const kinds = named(EXPLANATION_KINDS);
+    assert.deepEqual(kinds.map((r) => r[0]!.replace(/`/g, '')), [...EXPLANATION_KINDS], `${lang}: explanation kinds, in order`);
+    for (const r of kinds) assert.ok(codes.has(r[1]!.replace(/`/g, '')), `${lang}: ${r[0]} with an unknown code ${r[1]}`);
+    for (const r of kinds) {
+      const advice = r[3]!.match(/`[a-z-]+`/g)?.map((x) => x.replace(/`/g, '')) ?? [];
+      for (const a of advice) assert.ok((ADVICE_CODES as readonly string[]).includes(a), `${lang}: ${r[0]} with an unknown advice ${a}`);
+    }
+    assert.deepEqual(named(ADVICE_CODES).map((r) => r[0]!.replace(/`/g, '')), [...ADVICE_CODES], `${lang}: advice codes`);
+    assert.deepEqual(named(SUMMARY_KINDS).map((r) => r[0]!.replace(/`/g, '')), [...SUMMARY_KINDS], `${lang}: summary kinds`);
+    // Ogni rifiuto e ogni avviso ha almeno un tipo di spiegazione.
+    assert.deepEqual([...new Set(kinds.map((r) => r[1]!.replace(/`/g, '')))].sort(), [...codes].sort(), `${lang}: codes without an explanation`);
   }
 });
 

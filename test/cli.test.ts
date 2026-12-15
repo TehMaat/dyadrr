@@ -207,9 +207,18 @@ test('merge --expect: il piano confermato, la scelta da variabile d\'ambiente, f
     env: { DYADRR_ITALIAN: 'main' },
   });
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stderr, /^dyadrr: eligible\n$/);
+  // Sotto la decisione il riepilogo e le spiegazioni degli avvisi (§12.1).
+  assert.equal(r.stderr, [
+    'dyadrr: eligible',
+    '  Same cut: the Italian is moved 1.5 s later; 97.5% of the film in common, 10 of 10 points agree.',
+    '  ITALIAN_TRACKS_SKIPPED: Italian track 2 ("Commento") is left out: only the main one is taken (--italian main).',
+    '',
+  ].join('\n'));
   const report = r.report!;
   assert.equal(report.decision, 'eligible');
+  assert.equal(report.summary?.kind, 'same-cut');
+  assert.equal(report.summary?.facts.offsetMs, 1500);
+  assert.ok(report.warnings.every((w) => w.explanation !== null), JSON.stringify(report.warnings));
   assert.deepEqual(report.expect, { path: p('analysis.json'), scope: 'all', result: 'pass', differences: [] });
   const italian = report.choices!.find((c) => c.name === 'italian')!;
   assert.deepEqual([italian.status, 'value' in italian && italian.value, 'origin' in italian && italian.origin], ['decided', 'main', 'env']);
@@ -450,7 +459,7 @@ test('CANCELLED: un segnale di stop durante il merge o durante l\'analisi; tempo
   });
   assert.equal(r.code, 50, r.stderr);
   assert.equal(r.report!.decision, 'cancelled');
-  assert.deepEqual(r.report!.reasons, [{ code: 'CANCELLED', message: 'cancelled: received SIGTERM' }]);
+  assert.deepEqual(r.report!.reasons, [{ code: 'CANCELLED', message: 'cancelled: received SIGTERM', explanation: null }]);
   assert.deepEqual(r.events.at(-1)?.decision, 'cancelled');
   assert.ok(!existsSync(out));
   assert.deepEqual(readdirSync(d), [], 'the temporary folder is removed');
@@ -694,7 +703,7 @@ test('processo: SIGTERM durante l\'analisi dà il report "cancelled" e l\'uscita
   assert.equal(stdout, `${p('process.json')}\n`);
   const report = JSON.parse(readFileSync(p('process.json'), 'utf8')) as Report;
   assert.equal(report.decision, 'cancelled');
-  assert.deepEqual(report.reasons, [{ code: 'CANCELLED', message: 'cancelled: received SIGTERM' }]);
+  assert.deepEqual(report.reasons, [{ code: 'CANCELLED', message: 'cancelled: received SIGTERM', explanation: null }]);
   assert.equal(report.calibration!.values.anchorWindowMs, base.values.anchorWindowMs);
   // Gli ingressi sono stati letti, con l'impronta.
   assert.deepEqual(report.inputs[0]!.fingerprint, (await readInput(p('reference.mkv'), { calibration: cal })).fingerprint);

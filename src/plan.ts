@@ -10,6 +10,8 @@ import {
 } from './choices.js';
 import { DyadrrError, type WarningCode } from './codes.js';
 import type { Warning } from './decision.js';
+import * as explain from './explain.js';
+import type { Explanation } from './explain.js';
 import { isCommentaryOrDescription, mainItalianTrack, type InputFile, type InputTrack } from './inputs.js';
 import { ITALIAN, isItalian, trackLanguage } from './languages.js';
 import { DEFAULT_TOOLS, type ToolPaths } from './tools.js';
@@ -373,8 +375,8 @@ function layout(ctx: Context, values: Partial<Record<ChoiceName, string>>): Layo
   const { film, common, cal, forced } = ctx;
   const needed = new Set<ChoiceName>();
   const warnings: Warning[] = [];
-  const warn = (code: WarningCode, message: string, value?: number) => {
-    warnings.push(value === undefined ? { code, message } : { code, message, value });
+  const warn = (code: WarningCode, message: string, value: number | undefined, explanation: Explanation) => {
+    warnings.push({ code, message, ...(value === undefined ? {} : { value }), explanation });
   };
   const value = (name: ChoiceName, isNeeded: boolean) => {
     if (isNeeded) needed.add(name);
@@ -391,7 +393,7 @@ function layout(ctx: Context, values: Partial<Record<ChoiceName, string>>): Layo
     : null;
   if (italian === 'main') {
     for (const t of ctx.italianAudio.filter((x) => x !== ctx.main)) {
-      warn('ITALIAN_TRACKS_SKIPPED', `Italian audio track ${t.id}${t.name ? ` ("${t.name}")` : ''} skipped: only the main track is taken`, t.id);
+      warn('ITALIAN_TRACKS_SKIPPED', `Italian audio track ${t.id}${t.name ? ` ("${t.name}")` : ''} skipped: only the main track is taken`, t.id, explain.italianTrackSkipped(t.id, t.name ?? null));
     }
   }
 
@@ -429,24 +431,24 @@ function layout(ctx: Context, values: Partial<Record<ChoiceName, string>>): Layo
   const italianEnd = endCut.kind === 'pending' ? null : endCut.kind === 'at' ? Math.min(naturalEnd, endCut.ms) : naturalEnd;
 
   if (edge === 'keep' && startMismatch > 0 && !forced.start) {
-    warn('INTRO_MISMATCH', `${startMismatch} ms of Italian audio kept over a different intro, before the common material`, startMismatch);
+    warn('INTRO_MISMATCH', `${startMismatch} ms of Italian audio kept over a different intro, before the common material`, startMismatch, explain.italianOverDifferentIntro(startMismatch));
   }
   if (edge === 'keep' && endMismatch > 0 && !forced.end) {
-    warn('OUTRO_MISMATCH', `${endMismatch} ms of Italian audio kept over a different ending, after the common material`, endMismatch);
+    warn('OUTRO_MISMATCH', `${endMismatch} ms of Italian audio kept over a different ending, after the common material`, endMismatch, explain.italianOverDifferentEnding(endMismatch));
   }
   if (tail === 'keep') {
-    warn('TAIL_EXCESS_KEPT', `${round3(excess)} ms of Italian audio kept after the end of the reference video`, round3(excess));
+    warn('TAIL_EXCESS_KEPT', `${round3(excess)} ms of Italian audio kept after the end of the reference video`, round3(excess), explain.italianPastVideoEnd(round3(excess)));
   }
 
   // Buchi senza italiano all'inizio e alla fine del film (§5).
   const longGap = cal.values.longGapWithoutItalianMs;
   if (italianStart !== null && italianStart - film.startMs > longGap) {
     const gap = round3(italianStart - film.startMs);
-    warn('LONG_GAP_WITHOUT_ITALIAN', `the first ${gap} ms of the film have no Italian audio`, gap);
+    warn('LONG_GAP_WITHOUT_ITALIAN', `the first ${gap} ms of the film have no Italian audio`, gap, explain.noItalianAt('start', gap));
   }
   if (italianEnd !== null && film.endMs - italianEnd > longGap) {
     const gap = round3(film.endMs - italianEnd);
-    warn('LONG_GAP_WITHOUT_ITALIAN', `the last ${gap} ms of the film have no Italian audio`, gap);
+    warn('LONG_GAP_WITHOUT_ITALIAN', `the last ${gap} ms of the film have no Italian audio`, gap, explain.noItalianAt('end', gap));
   }
 
   // Partenza brusca (§5): il livello delle tracce tagliate subito dopo il taglio.
@@ -463,6 +465,7 @@ function layout(ctx: Context, values: Partial<Record<ChoiceName, string>>): Layo
         'ABRUPT_START',
         `the Italian audio is cut at ${startCut.ms} ms while playing at ${round2(cutLevel)} dBFS: it starts abruptly`,
         round2(cutLevel),
+        explain.abruptStart(startCut.ms, round2(cutLevel)),
       );
     }
   }
@@ -470,21 +473,22 @@ function layout(ctx: Context, values: Partial<Record<ChoiceName, string>>): Layo
   // Sottotitoli (§7).
   const subs = ctx.donorSubtitles.filter((s) => s.pgs || s.text);
   for (const s of ctx.donorSubtitles.filter((x) => !x.pgs && !x.text)) {
-    warn('ITALIAN_SUBS_NOT_PGS', `Italian subtitle track ${s.id} of the donor is neither PGS nor text: dropped`, s.id);
+    warn('ITALIAN_SUBS_NOT_PGS', `Italian subtitle track ${s.id} of the donor is neither PGS nor text: dropped`, s.id, explain.italianSubsDropped(s.id));
   }
   const refSubs = value('referenceItalianSubs', ctx.referenceItalianPgs.length > 0);
   if (ctx.referenceItalianPgs.length > 0) {
     const what = refSubs === 'keep' ? 'kept after the donor ones, never default'
       : refSubs === 'drop' ? 'dropped'
       : 'kept or dropped with --reference-italian-subs';
-    warn('REFERENCE_HAS_ITALIAN_SUBS', `the reference already has ${ctx.referenceItalianPgs.length} Italian PGS track(s): ${what}`, ctx.referenceItalianPgs.length);
+    warn('REFERENCE_HAS_ITALIAN_SUBS', `the reference already has ${ctx.referenceItalianPgs.length} Italian PGS track(s): ${what}`, ctx.referenceItalianPgs.length,
+      explain.referenceHasItalianSubs(ctx.referenceItalianPgs.length, refSubs === undefined ? null : refSubs === 'keep'));
   }
   if (ctx.referenceForcedOther.length > 0 && !subs.some((s) => s.forced)) {
     const ids = ctx.referenceForcedOther.map((s) => `${s.id} (${s.language ?? 'und'})`).join(', ');
-    warn('NO_FORCED_ITALIAN_SUBS', `the reference has forced subtitles (track ${ids}) but the donor has no forced Italian subtitles`);
+    warn('NO_FORCED_ITALIAN_SUBS', `the reference has forced subtitles (track ${ids}) but the donor has no forced Italian subtitles`, undefined, explain.noForcedItalianSubs());
   }
   if (subs.some((s) => s.pgs) && ctx.sdrOnHdr) {
-    warn('SDR_SUBS_ON_HDR', 'Italian PGS from an SDR disc over an HDR video: some players show them too bright');
+    warn('SDR_SUBS_ON_HDR', 'Italian PGS from an SDR disc over an HDR video: some players show them too bright', undefined, explain.sdrSubsOnHdr());
   }
 
   return {

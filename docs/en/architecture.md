@@ -58,6 +58,7 @@ The test `test/docs.test.ts` checks that this table lists all the `.ts` and
 | `src/pairs.ts` | The real pairs of phase 1 (`runPairs`): reading of the list (`parsePairList`, `BAD_ARGUMENTS`), arguments of `analyze` (`pairArguments`), reusable reports (`reusable`), one pair at a time in its own process, with the report written here if Dyadrr doesn't write it; summary of a pair (`summarizePair`: verdict, S, points, margins of the peaks against the thresholds) and of the series (`summarizeSeries`: exit criterion of phase 1, margins of the thresholds), `summary.json` and `summary.md` ([Pairs](pairs.md)) | §15 |
 | `src/pairs-bin.ts` | The `dyadrr-pairs` process: arguments, stop signals, second signal | §15 |
 | `src/decision.ts` | Decision: pure function from the measurements and the calibration to decision, checks, reasons, warnings, final S, drift, shape of the contradiction and coverage, on the film without the end credits when recognized; ending check after the plan (`applyEndingCheck`, `ENDING_WITHOUT_ITALIAN`); `checkStructure` for the structural checks only, before measuring | §4.4–4.7, §9.3–9.4, §9.6–9.7 |
+| `src/explain.ts` | Explanations (since 0.39.0): for every refusal and warning, what it means for the film, with an advice, and the summary of an eligible pair; pure functions called where the code is given (decision, plan, build, checks, command line), with the fixed values `EXPLANATION_KINDS`, `ADVICE_CODES`, `SUMMARY_KINDS` and the lip-sync judgement (`lipSync`) | §12.1 |
 
 ## Image
 
@@ -93,6 +94,9 @@ None: the container (study §14, decision 7) is done since 0.12.0.
   (study §15, 1d).
 - `test/correlation.test.ts` tries the correlation on synthetic signals,
   without files: fractional delays, repetitive content, silence, stretching.
+- `test/explain.test.ts` tries the explanations without files: times, the
+  lip-sync thresholds, the sign of the jumps (which file has more film) and an
+  explanation on every refusal and warning of the decision.
 - `test/measure.test.ts` measures pairs of 120 s MKVs generated on the fly
   (study §15, 1a and 1b): offsets with `--sync`, endings and cuts with
   `--split` on intermediates without video, different intros, silences,
