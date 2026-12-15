@@ -44,6 +44,11 @@ questo **non esiste un'opzione né una variabile d'ambiente per cambiarle**.
   (studio §4.6), provvisori. Servono solo quando la musica non è conclusiva:
   da soli non rendono superato un report della taratura 9 (lo fa la 0.37.0
   dell'analisi, [Coppie](pairs.md)).
+- **Versione 11 (Dyadrr 0.39.0, #91):** `lipSyncUnnoticedMs`,
+  `lipSyncNoticedMs` e `sceneJumpMs`, le soglie delle spiegazioni
+  ([Codici](codes.md#spiegazioni), studio §12.1). Cambiano solo le parole
+  delle spiegazioni, mai la decisione: per `dyadrr-pairs` nessun report è
+  superato.
 
 ## Parametri
 
@@ -93,16 +98,21 @@ taratura e ai limiti del codice.
 | Film senza italiano prima dei titoli oltre cui scatta `ENDING_WITHOUT_ITALIAN` (ms) | `endingToleranceMs` | `60000` | `0` – `600000` | sì | §9.7 |
 | Verifica dei titoli con le immagini: somiglianza minima del picco | `creditsImageNccMin` | `0.6` | `0.3` – `0.99` | sì | §4.6 |
 | Verifica dei titoli con le immagini: calo minimo della somiglianza ad almeno 1 s dal picco | `creditsImageMargin` | `0.1` | `0.01` – `0.5` | sì | §4.6 |
+| Spiegazioni: uno sfasamento tra voce e labbra sotto questo non si nota (ms) | `lipSyncUnnoticedMs` | `40` | `10` – `200` | no | §12.1 |
+| Spiegazioni: uno sfasamento tra voce e labbra da qui in su si nota; in mezzo lo nota chi guarda le labbra (ms) | `lipSyncNoticedMs` | `90` | `20` – `500` | no | §12.1 |
+| Spiegazioni: un salto dello spostamento da qui in su è una scena in più o in meno, sotto è uno scivolamento (ms) | `sceneJumpMs` | `1000` | `200` – `10000` | no | §12.1 |
 
 `minConsistentCheckpoints`, `checkpointCount`, `maxCheckpointCount` e
 `videoMinCuts` devono essere interi. Il massimo di `fpsRelativeTolerance` resta sotto 0,001, la
 differenza tra 24 e 23,976.
 
-Due limiti legano due parametri, e un file che non li rispetta è
+Alcuni limiti legano due parametri, e un file che non li rispetta è
 `BAD_ARGUMENTS`:
 - `maxCheckpointCount` non sotto `checkpointCount`;
 - `minConsistentCheckpoints` non sopra `maxCheckpointCount`: nessuna coppia
   potrebbe passare;
+- `weakPeakNccMin` non sopra `nccMin`;
+- `lipSyncUnnoticedMs` sotto `lipSyncNoticedMs`.
 
 Il massimo di `forcedSubsFraction` resta sotto la metà: una traccia con metà
 dei blocchi della più grande non è "solo forzati". `longGapWithoutItalianMs`

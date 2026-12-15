@@ -6,6 +6,7 @@ import { trackSpan } from './audio.js';
 import { assertNoPendingChoices } from './choices.js';
 import { DyadrrError } from './codes.js';
 import type { Warning } from './decision.js';
+import * as explain from './explain.js';
 import type { InputFile, InputTrack, TrackType } from './inputs.js';
 import { isTextSubtitle, type Plan, type PlannedSubtitleTrack } from './plan.js';
 import { DEFAULT_TOOLS, runTool, runToolStreaming, type RunOptions, type ToolName, type ToolPaths, type ToolResult } from './tools.js';
@@ -928,6 +929,7 @@ export async function buildMerge(request: BuildRequest, options: BuildOptions = 
         code: 'SUBTITLES_DROPPED_AT_CUT',
         message: `${steps.droppedSubtitles.length} subtitle(s) on screen at a cut are lost: ${list}`,
         value: steps.droppedSubtitles.length,
+        explanation: explain.subtitlesDroppedAtCut(steps.droppedSubtitles.length, Math.min(...steps.droppedSubtitles.map((d) => d.cutMs))),
       });
     }
 
@@ -945,7 +947,7 @@ export async function buildMerge(request: BuildRequest, options: BuildOptions = 
       });
       const outcome = step.tool === 'mkvmerge' ? mkvmergeOutcome(result) : ffmpegOutcome(result);
       build.commands.push({ tool: step.tool, args: step.args, exitCode: result.exitCode, warnings: outcome.warnings, errors: outcome.errors });
-      for (const w of outcome.warnings) build.warnings.push({ code: 'MKVMERGE_WARNING', message: w });
+      for (const w of outcome.warnings) build.warnings.push({ code: 'MKVMERGE_WARNING', message: w, explanation: explain.mkvmergeWarning() });
       if (!outcome.ok) {
         const why = outcome.errors.join('; ') || result.stderr.trim() || `exit code ${result.exitCode}`;
         throw new DyadrrError(outcome.noSpace ? 'NO_SPACE' : 'MERGE_FAILED', `${step.tool} failed (exit code ${result.exitCode}): ${why}`);

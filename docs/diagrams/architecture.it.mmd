@@ -34,6 +34,7 @@ flowchart TD
     choices["choices.ts"]
     calibration["calibration.ts<br/>+ calibration.json"]
     codes["codes.ts"]
+    explain["explain.ts<br/>spiegazioni"]
   end
   bin --> cli
   rbin --> runner
@@ -44,4 +45,4 @@ flowchart TD
   inputs --> measure --> decision --> plan --> build --> verify --> report
   F --> B
   audio ~~~ credits ~~~ credcheck ~~~ bounds ~~~ video ~~~ correlation ~~~ matroska ~~~ tools
-  languages ~~~ choices ~~~ calibration ~~~ codes
+  languages ~~~ choices ~~~ calibration ~~~ codes ~~~ explain

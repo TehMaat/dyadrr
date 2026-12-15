@@ -3,6 +3,7 @@ import { discardBuild, isFlac, isTrueHd, type Build } from './build.js';
 import type { Calibration } from './calibration.js';
 import { DyadrrError } from './codes.js';
 import { transferResult, type Warning } from './decision.js';
+import * as explain from './explain.js';
 import { readInput, type InputFile, type InputTrack } from './inputs.js';
 import { trackLanguage } from './languages.js';
 import {
@@ -520,11 +521,11 @@ async function verify(request: VerifyRequest, build: Build, cal: Calibration, op
     if (offsetMs === null) {
       const message = 'in the final file the Italian track does not correlate with the measure language of the reference';
       checks.push({ name: 'transfer', result: 'fail', blocking: false, code: 'OUTPUT_TRANSFER_UNVERIFIED', details: [message] });
-      warnings.push({ code: 'OUTPUT_TRANSFER_UNVERIFIED', message });
+      warnings.push({ code: 'OUTPUT_TRANSFER_UNVERIFIED', message, explanation: explain.outputUnverified() });
     } else if (Math.abs(offsetMs) > tol) {
       const message = `in the final file the Italian track is offset by ${offsetMs} ms from the measure language of the reference (tolerance ${tol} ms)`;
       checks.push({ name: 'transfer', result: 'fail', blocking: false, code: 'OUTPUT_TRANSFER_OFFSET', details: [message] });
-      warnings.push({ code: 'OUTPUT_TRANSFER_OFFSET', message, value: offsetMs });
+      warnings.push({ code: 'OUTPUT_TRANSFER_OFFSET', message, value: offsetMs, explanation: explain.italianOffInOutput(offsetMs, cal) });
     } else {
       checks.push({ name: 'transfer', result: 'pass', blocking: false, details: [] });
     }

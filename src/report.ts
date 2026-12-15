@@ -7,6 +7,7 @@ import { CHOICES, type ChoiceName, type GivenChoices } from './choices.js';
 import { DyadrrError, type Decision, type ErrorCode, type RefusalCode } from './codes.js';
 import type { CreditsMeasure } from './credits.js';
 import type { AlternateMeasure, Check, DecisionReport, EndingReport, Match, Warning } from './decision.js';
+import type { Explanation, Summary } from './explain.js';
 import type { Fingerprint, InputFile } from './inputs.js';
 import type { MeasuredTransferProbe, Measurement, TransferCandidate, PairAnalysis, PairTrial, TrackPair } from './measure.js';
 import type { Plan, PlanChoice } from './plan.js';
@@ -39,6 +40,7 @@ export const REPORT_FIELDS = [
   'calibration',
   'decision',
   'reasons',
+  'summary',
   'inputs',
   'roles',
   'measurement',
@@ -95,6 +97,8 @@ export interface ReportArguments {
 export interface ReportReason {
   code: RefusalCode | ErrorCode | 'CANCELLED';
   message: string;
+  /** Che cosa significa per il film (§12.1, dalla 0.39.0); `null` per un errore o un annullamento. */
+  explanation: Explanation | null;
 }
 
 export interface ReportRoles {
@@ -187,7 +191,8 @@ export interface ReportInputs {
 }
 
 export type WarningSource = 'analysis' | 'plan' | 'build' | 'verify' | 'inputs';
-export type ReportWarning = Warning & { source: WarningSource };
+/** Ogni avviso ha la sua spiegazione (§12.1, dalla 0.39.0); `null` solo nei report più vecchi. */
+export type ReportWarning = Omit<Warning, 'explanation'> & { explanation: Explanation | null; source: WarningSource };
 
 export interface Report {
   format: number;
@@ -201,6 +206,8 @@ export interface Report {
   calibration: Calibration | null;
   decision: Decision;
   reasons: ReportReason[];
+  /** Il riepilogo di una coppia idonea (§12.1, dalla 0.39.0); `null` altrimenti. */
+  summary: Summary | null;
   inputs: (InputFile | null)[];
   roles: ReportRoles | null;
   measurement: ReportMeasurement | null;

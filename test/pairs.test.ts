@@ -135,7 +135,7 @@ const variant = (change: (r: Report) => void): Report => {
 /** Un rifiuto per salti, di `frames` fotogrammi ciascuno. */
 const jumps = (...frames: number[]) => variant((r) => {
   r.decision = 'refused';
-  r.reasons = [{ code: 'CHECKPOINT_CONTRADICTION', message: 'a jump' }];
+  r.reasons = [{ code: 'CHECKPOINT_CONTRADICTION', message: 'a jump', explanation: null }];
   r.measurement!.contradiction = {
     kind: frames.length === 1 ? 'single-jump' : 'multiple-jumps',
     jumps: frames.map((f, i) => ({ afterMs: i * 1000, beforeMs: i * 1000 + 500, fromOffsetMs: S, toOffsetMs: S + f * 41.7, amountMs: f * 41.7, frames: f })),
@@ -177,7 +177,7 @@ if (args[1].endsWith('hang.mkv')) {
     fs.writeFileSync(process.env.SIGNALS, String(n));
     setTimeout(() => {
       report.decision = 'cancelled';
-      report.reasons = [{ code: 'CANCELLED', message: 'cancelled: received SIGTERM' }];
+      report.reasons = [{ code: 'CANCELLED', message: 'cancelled: received SIGTERM', explanation: null }];
       fs.writeFileSync(out, JSON.stringify(report));
       process.exit(50);
     }, 300);
@@ -359,7 +359,7 @@ test('riassunto della serie: criterio di uscita, coppie uhd-bd rifiutate per sal
   // Un picco debole altrove, in una coppia da rifiutare: conta per il minimo di θ.
   pairs.push(summarizePair(spec({ id: 'noise', expected: 'refused' }), variant((r) => {
     r.decision = 'refused';
-    r.reasons = [{ code: 'CHECKPOINT_UNMATCHED', message: 'unmatched' }];
+    r.reasons = [{ code: 'CHECKPOINT_UNMATCHED', message: 'unmatched', explanation: null }];
     r.measurement!.checkpoints[0]!.local = { offsetMs: S + 700, ncc: 0.45, ratio: 1.2 };
   }), 'noise.json', false));
 
@@ -578,7 +578,7 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
   const unmatched = known((r) => {
     r.dyadrr = '0.18.1';
     r.decision = 'refused';
-    r.reasons = [{ code: 'CHECKPOINT_UNMATCHED', message: 'no match' }];
+    r.reasons = [{ code: 'CHECKPOINT_UNMATCHED', message: 'no match', explanation: null }];
     r.measurement!.checkpoints![0]!.outcome = 'unmatched';
   });
   assert.match(checkImport(unmatched, moved, current).stale!, /^Dyadrr 0\.18\.1, changed in 0\.19\.0: a similar but not unique peak/);
@@ -702,9 +702,9 @@ test('annullamento, crash e Dyadrr ucciso: un solo SIGTERM, report scritto da dy
   assert.equal(read(fake.signals), '1', 'Dyadrr receives SIGTERM once');
   assert.deepEqual(fake.calls(), ['a-crash', 'b-kill', 'c-hang']);
 
-  assert.deepEqual(json<Report>(join(results, 'a-crash.json')).reasons, [{ code: 'INTERNAL', message: 'dyadrr exited with code 3 without a report' }]);
+  assert.deepEqual(json<Report>(join(results, 'a-crash.json')).reasons, [{ code: 'INTERNAL', message: 'dyadrr exited with code 3 without a report', explanation: null }]);
   const killed = json<Report>(join(results, 'b-kill.json'));
-  assert.deepEqual(killed.reasons, [{ code: 'INTERRUPTED', message: 'the analysis was interrupted: dyadrr was killed by SIGKILL' }]);
+  assert.deepEqual(killed.reasons, [{ code: 'INTERRUPTED', message: 'the analysis was interrupted: dyadrr was killed by SIGKILL', explanation: null }]);
   assert.equal(killed.mode, 'analyze');
   assert.deepEqual(killed.arguments.files, [p('kill.mkv'), p('donor.mkv')]);
   assert.ok(!existsSync(join(results, 'd-after.json')));

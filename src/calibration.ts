@@ -119,6 +119,15 @@ export const CALIBRATION_LIMITS = {
   creditsImageNccMin: { min: 0.3, max: 0.99 },
   /** Di quanto la somiglianza deve calare ad almeno 1 s dal picco (§4.6, dalla taratura 10). */
   creditsImageMargin: { min: 0.01, max: 0.5 },
+  /**
+   * Spiegazioni (§12.1, dalla taratura 11): uno sfasamento tra voce e labbra
+   * sotto questo non si nota, in ms. Solo le parole delle spiegazioni.
+   */
+  lipSyncUnnoticedMs: { min: 10, max: 200 },
+  /** Oltre questo lo sfasamento si nota (§12.1); in mezzo lo nota chi guarda le labbra, in ms. */
+  lipSyncNoticedMs: { min: 20, max: 500 },
+  /** Un salto dello spostamento da qui in su è una scena in più o in meno, sotto è uno scivolamento (§12.1), in ms. */
+  sceneJumpMs: { min: 200, max: 10_000 },
 } as const satisfies Record<string, Limit>;
 
 export type CalibrationName = keyof typeof CALIBRATION_LIMITS;
@@ -172,6 +181,10 @@ export function parseCalibration(raw: unknown): Calibration {
     throw bad(
       `minConsistentCheckpoints = ${parsed.minConsistentCheckpoints} is above maxCheckpointCount = ${parsed.maxCheckpointCount}: no pair could pass`,
     );
+  }
+
+  if (parsed.lipSyncUnnoticedMs >= parsed.lipSyncNoticedMs) {
+    throw bad(`lipSyncUnnoticedMs = ${parsed.lipSyncUnnoticedMs} is not below lipSyncNoticedMs = ${parsed.lipSyncNoticedMs}`);
   }
 
   if (parsed.weakPeakNccMin > parsed.nccMin) {

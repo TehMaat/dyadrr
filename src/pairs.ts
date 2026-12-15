@@ -254,6 +254,12 @@ export const CALIBRATION_CHANGES: readonly CalibrationChange[] = [
     // Lo rende superato la 0.37.0 dell'analisi, che verifica i titoli.
     stale: () => false,
   },
+  {
+    version: 11,
+    what: 'thresholds of the explanations (lipSyncUnnoticedMs, lipSyncNoticedMs, sceneJumpMs)',
+    // Solo le parole delle spiegazioni: la decisione non cambia.
+    stale: () => false,
+  },
 ];
 
 /**

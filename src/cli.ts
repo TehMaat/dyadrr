@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
 import { access, rm, stat } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   buildMerge,
@@ -26,6 +26,8 @@ import { DyadrrError, exitCodeFor, type Decision, type ErrorCode } from './codes
 import type { GivenBounds } from './bounds.js';
 import { parseClockOption, parseCreditsStart } from './credits.js';
 import { applyEndingCheck, type Warning } from './decision.js';
+import * as explain from './explain.js';
+import type { Explanation, Summary } from './explain.js';
 import { readInput, type InputFile } from './inputs.js';
 import { parseOriginalLanguage } from './languages.js';
 import { analyzePair, endingInput, type MeasureProgress, type PairAnalysis } from './measure.js';
@@ -423,7 +425,7 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
 
   const state = emptyState();
   let decision: Decision = 'eligible';
-  let reasons: ReportReason[] = [];
+  let reasons: GivenReason[] = [];
   let errorCode: ErrorCode | undefined;
 
   try {
@@ -608,7 +610,11 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
         if (choice.value === 'delete' && !signal?.aborted) {
           for (const f of inputs) {
             const notDeleted = (why: string) =>
-              state.inputWarnings.push({ code: 'INPUT_NOT_DELETED', message: `${f.path}: not deleted: ${why}` });
+              state.inputWarnings.push({
+                code: 'INPUT_NOT_DELETED',
+                message: `${f.path}: not deleted: ${why}`,
+                explanation: explain.inputNotDeleted(basename(f.path)),
+              });
             try {
               const st = await stat(f.path);
               if (st.size !== f.fingerprint.size || st.mtime.toISOString() !== f.fingerprint.modifiedAt) {
@@ -655,7 +661,7 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
   }
   io.stdout(`${written}\n`);
   if (progressJson) emit({ event: 'end', decision, exitCode });
-  else io.stderr(`dyadrr: ${decision}${reasons[0] ? `: ${reasons[0].code}: ${reasons[0].message}` : ''}\n`);
+  else io.stderr(outcomeLines(report));
   return exitCode;
 }
 
@@ -690,6 +696,45 @@ export async function writeOutcomeReport(
   return outcome.decision === 'error' ? exitCodeFor('error', outcome.code) : exitCodeFor('cancelled');
 }
 
+/**
+ * La riga finale senza `--progress json`: decisione e motivo, poi, rientrati,
+ * il riepilogo o la spiegazione con il consiglio e le spiegazioni degli
+ * avvisi (§11.3, §12.1).
+ */
+export function outcomeLines(report: Pick<Report, 'decision' | 'reasons' | 'summary' | 'warnings'>): string {
+  const reason = report.reasons[0];
+  const lines = [`dyadrr: ${report.decision}${reason ? `: ${reason.code}: ${reason.message}` : ''}`];
+  if (report.summary) lines.push(`  ${report.summary.text}`);
+  if (reason?.explanation) {
+    lines.push(`  ${reason.explanation.text}`);
+    if (reason.explanation.advice) lines.push(`  -> ${reason.explanation.advice.text}`);
+  }
+  const seen = new Set<string>();
+  for (const w of report.warnings) {
+    const text = `  ${w.code}: ${w.explanation?.text ?? w.message}`;
+    if (!seen.has(text)) lines.push(text);
+    seen.add(text);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+/** Un motivo prima del report: la spiegazione c'è solo per i rifiuti (§12.1). */
+type GivenReason = Omit<ReportReason, 'explanation'> & { explanation?: Explanation | null };
+
+/** Il riepilogo di una coppia idonea (§12.1), dal report della decisione. */
+function summaryOf(state: State): Summary | null {
+  const d = state.analysis?.report;
+  if (!d?.offset || !d.commonMaterial) return null;
+  return explain.summary({
+    source: d.offset.source,
+    offsetMs: d.offset.offsetMs,
+    coverage: d.commonMaterial.coverage,
+    confirming: d.checkpoints.filter((c) => c.outcome === 'consistent' || c.outcome === 'shifted').length,
+    checkpoints: d.checkpoints.length,
+    creditsExcluded: d.commonMaterial.creditsExcluded,
+  });
+}
+
 function assemble(x: {
   args: Arguments | null;
   mode: Mode | null;
@@ -699,7 +744,7 @@ function assemble(x: {
   startedAt: Date;
   state: State;
   decision: Decision;
-  reasons: ReportReason[];
+  reasons: GivenReason[];
   at: (p: string) => string;
 }): Report {
   const { args, state } = x;
@@ -720,12 +765,14 @@ function assemble(x: {
     commonEndMs: state.commonBounds.endMs,
   };
   const sections = state.analysis ? analysisSections(state.analysis) : { roles: null, measurement: null, checks: [] };
+  const sourced = (list: readonly Warning[] | undefined, source: ReportWarning['source']): ReportWarning[] =>
+    (list ?? []).map((w) => ({ ...w, explanation: w.explanation ?? null, source }));
   const warnings: ReportWarning[] = [
-    ...(state.analysis?.report.warnings ?? []).map((w) => ({ ...w, source: 'analysis' as const })),
-    ...(state.plan?.warnings ?? []).map((w) => ({ ...w, source: 'plan' as const })),
-    ...(state.build?.warnings ?? []).map((w) => ({ ...w, source: 'build' as const })),
-    ...(state.verification?.warnings ?? []).map((w) => ({ ...w, source: 'verify' as const })),
-    ...state.inputWarnings.map((w) => ({ ...w, source: 'inputs' as const })),
+    ...sourced(state.analysis?.report.warnings, 'analysis'),
+    ...sourced(state.plan?.warnings, 'plan'),
+    ...sourced(state.build?.warnings, 'build'),
+    ...sourced(state.verification?.warnings, 'verify'),
+    ...sourced(state.inputWarnings, 'inputs'),
   ];
   const output = state.build
     ? {
@@ -749,7 +796,8 @@ function assemble(x: {
     arguments: argumentsSection,
     calibration: state.calibration,
     decision: x.decision,
-    reasons: x.reasons,
+    reasons: x.reasons.map((r) => ({ ...r, explanation: r.explanation ?? null })),
+    summary: x.decision === 'eligible' ? summaryOf(state) : null,
     inputs: state.files,
     ...sections,
     choices: state.plan?.choices ?? null,

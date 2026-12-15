@@ -44,6 +44,11 @@ why **there is no option and no environment variable to change them**.
   (study §4.6), provisional. They are used only when the music is
   inconclusive: on their own they don't make a report of calibration 9
   outdated (analysis 0.37.0 does, [Pairs](pairs.md)).
+- **Version 11 (Dyadrr 0.39.0, #91):** `lipSyncUnnoticedMs`,
+  `lipSyncNoticedMs` and `sceneJumpMs`, the thresholds of the explanations
+  ([Codes](codes.md#explanations), study §12.1). They change only the words of
+  the explanations, never the decision: for `dyadrr-pairs` no report is
+  outdated.
 
 ## Parameters
 
@@ -93,16 +98,21 @@ file and the limits in the code.
 | Film without Italian before the credits beyond which `ENDING_WITHOUT_ITALIAN` fires (ms) | `endingToleranceMs` | `60000` | `0` – `600000` | yes | §9.7 |
 | Credits check with the pictures: minimum similarity of the peak | `creditsImageNccMin` | `0.6` | `0.3` – `0.99` | yes | §4.6 |
 | Credits check with the pictures: minimum drop of the similarity at least 1 s from the peak | `creditsImageMargin` | `0.1` | `0.01` – `0.5` | yes | §4.6 |
+| Explanations: an offset between voice and lips below this is not noticeable (ms) | `lipSyncUnnoticedMs` | `40` | `10` – `200` | no | §12.1 |
+| Explanations: an offset between voice and lips from this on is noticeable; in between, to someone watching the lips (ms) | `lipSyncNoticedMs` | `90` | `20` – `500` | no | §12.1 |
+| Explanations: a jump of the offset from this on is a scene more or less, below it a slip (ms) | `sceneJumpMs` | `1000` | `200` – `10000` | no | §12.1 |
 
 `minConsistentCheckpoints`, `checkpointCount`, `maxCheckpointCount` and
 `videoMinCuts` must be integers. The maximum of `fpsRelativeTolerance` stays below 0.001, the
 difference between 24 and 23.976.
 
-Two limits tie two parameters, and a file that doesn't respect them is
+Some limits tie two parameters, and a file that doesn't respect them is
 `BAD_ARGUMENTS`:
 - `maxCheckpointCount` not below `checkpointCount`;
 - `minConsistentCheckpoints` not above `maxCheckpointCount`: no pair could
   pass;
+- `weakPeakNccMin` not above `nccMin`;
+- `lipSyncUnnoticedMs` below `lipSyncNoticedMs`.
 
 The maximum of `forcedSubsFraction` stays below half: a track with half the
 blocks of the largest one isn't "forced only". `longGapWithoutItalianMs` is

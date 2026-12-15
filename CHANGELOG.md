@@ -4,6 +4,17 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-15
+
+### New
+
+- **Explanations**: every refusal and every warning now also says what it means for the film, in plain words and with times in h:mm:ss on the better video, and, where something can be done, an advice. For example, instead of only "a single jump of −60000 ms (1440 frames) between 3730000 and 3870000 ms": "Between 1:02:10 and 1:04:30 the Italian file has 1 min more: from there the same frame comes 1 min later in it. Probably another edition", with "Look for the same edition of the film as the better video". Offsets in ms say whether they show on the lips (below 40 ms not noticeable, from 90 ms noticeable). An eligible pair gets a summary ("Same cut: the Italian is moved 1.2 s later; 98% of the film in common, 42 of 44 points agree"). In the report `explanation` on `reasons` and `warnings`, with a fixed `kind`, the numbers in `facts` and `advice`, and the new `summary` field; the final lines of the command line print them (#91).
+
+### Upgrade notes
+
+- Calibration version 11: `lipSyncUnnoticedMs` (40 ms), `lipSyncNoticedMs` (90 ms) and `sceneJumpMs` (1 s), the thresholds of the explanations. They change only the words, never the decision: no `dyadrr-pairs` report becomes stale (#91).
+- Without `--progress json`, stderr now has a few indented lines under the final line. The report format stays 1: `explanation` and `summary` are new fields (#91).
+
 ## [0.38.0] - 2026-12-13
 
 ### New

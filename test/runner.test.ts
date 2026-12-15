@@ -160,7 +160,7 @@ test('runner: un job alla volta dal più vecchio, .log, .json e .exit; .cancel; 
   assert.equal(read(file('a-parse', 'log')), '');
   const a = report(file('a-parse', 'json'));
   assert.equal(a.decision, 'error');
-  assert.deepEqual(a.reasons, [{ code: 'BAD_ARGUMENTS', message: 'job: unknown command "analyse": analyze or merge' }]);
+  assert.deepEqual(a.reasons, [{ code: 'BAD_ARGUMENTS', message: 'job: unknown command "analyse": analyze or merge', explanation: null }]);
   assert.equal(a.mode, null);
   assert.deepEqual(a.arguments.files, [join(data, 'watch/reference.mkv'), join(data, 'watch/donor.mkv')]);
 
@@ -184,7 +184,7 @@ test('runner: un job alla volta dal più vecchio, .log, .json e .exit; .cancel; 
   assert.equal(read(file('c-cancel', 'exit')), '50\n');
   const c = report(file('c-cancel', 'json'));
   assert.equal(c.decision, 'cancelled');
-  assert.deepEqual(c.reasons, [{ code: 'CANCELLED', message: 'cancelled: received SIGTERM' }]);
+  assert.deepEqual(c.reasons, [{ code: 'CANCELLED', message: 'cancelled: received SIGTERM', explanation: null }]);
   assert.ok(c.inputs.every((i) => i !== null), 'the inputs were read');
   const events = read(file('c-cancel', 'log')).trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
   assert.deepEqual(events[0], { event: 'phase', phase: 'read', elapsedMs: events[0]!.elapsedMs });
@@ -193,7 +193,7 @@ test('runner: un job alla volta dal più vecchio, .log, .json e .exit; .cancel; 
   // Annullato prima di cominciare.
   await until('d-early.exit', () => existsSync(file('d-early', 'exit')));
   assert.equal(read(file('d-early', 'exit')), '50\n');
-  assert.deepEqual(report(file('d-early', 'json')).reasons, [{ code: 'CANCELLED', message: 'cancelled: cancelled before it started' }]);
+  assert.deepEqual(report(file('d-early', 'json')).reasons, [{ code: 'CANCELLED', message: 'cancelled: cancelled before it started', explanation: null }]);
   assert.equal(report(file('d-early', 'json')).mode, 'analyze');
   assert.equal(read(file('d-early', 'log')), '');
 
@@ -271,7 +271,7 @@ process.exit(30);
   assert.equal(read(file('a-seeding', 'exit')), '30\n');
   const a = report(file('a-seeding', 'json'));
   assert.equal(a.decision, 'error');
-  assert.deepEqual(a.reasons, [{ code: 'INPUT_UNREADABLE', message: why }]);
+  assert.deepEqual(a.reasons, [{ code: 'INPUT_UNREADABLE', message: why, explanation: null }]);
   assert.equal(a.mode, 'merge');
   assert.deepEqual(a.arguments.files, [join(data, 'watch/Film (2).mkv'), join(data, 'seeding/Film/Film.mkv')]);
   assert.equal(read(file('a-seeding', 'log')), '');
@@ -299,7 +299,7 @@ process.exit(30);
     'mounted: watch (rw), downloads (ro), seeding (ro)');
   assert.equal(mountedLine(await mountedFolders(join(dir, 'nowhere'))), 'mounted: none');
   assert.equal(jobLine({ command: 'analyze', inputs: [] }), 'analyze');
-  assert.equal(exitLine(20, { decision: 'refused', reasons: [{ code: 'NO_MATCH', message: 'no match' }] }), 'exit code 20');
+  assert.equal(exitLine(20, { decision: 'refused', reasons: [{ code: 'NO_MATCH', message: 'no match', explanation: null }] }), 'exit code 20');
   assert.equal(exitLine(40, null), 'exit code 40');
 });
 
@@ -384,11 +384,11 @@ setInterval(() => {}, 1000);
 
   assert.equal(read(file('e-kill', 'exit')), '40\n');
   assert.deepEqual(report(file('e-kill', 'json')).reasons, [
-    { code: 'INTERRUPTED', message: 'the job was interrupted: dyadrr was killed by SIGKILL' },
+    { code: 'INTERRUPTED', message: 'the job was interrupted: dyadrr was killed by SIGKILL', explanation: null },
   ]);
   assert.match(read(file('e-kill', 'log')), /^\{"event":"phase","phase":"read","elapsedMs":0\}\n$/);
   assert.equal(read(file('f-exit', 'exit')), '40\n');
-  assert.deepEqual(report(file('f-exit', 'json')).reasons, [{ code: 'INTERNAL', message: 'dyadrr exited with code 3 without a report' }]);
+  assert.deepEqual(report(file('f-exit', 'json')).reasons, [{ code: 'INTERNAL', message: 'dyadrr exited with code 3 without a report', explanation: null }]);
 
   // .cancel e stop del runner insieme: un solo SIGTERM, e il lavoro si chiude.
   writeFileSync(file('g-wait', 'cancel'), '');

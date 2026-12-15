@@ -104,6 +104,84 @@ Non cambiano la decisione: finiscono nel report.
 | `COMMON_BOUNDARY_EXTENDED` | Dalla 0.37.0: un confine dato con `--common-start` o `--common-end` oltre il materiale in comune misurato lo allarga fin lì (o fin dove i due file hanno film in comune). Il valore sono i ms presi come materiale in comune senza una verifica ([CLI](cli.md#confini-del-materiale-in-comune)) |
 | `OUTPUT_TRANSFER_UNVERIFIED` | Nel file finale l'italiano non correla con la lingua di misura del riferimento: l'allineamento non si è potuto verificare di nuovo |
 
+## Spiegazioni
+
+Dalla 0.39.0 ogni rifiuto e ogni avviso ha una `explanation`, e una coppia idonea un `summary` (studio §12.1, [Report](report.md#campi)): `kind` (un valore fisso), `text` (la frase, in inglese), `facts` (i numeri della frase; istanti sulla linea del tempo del video di riferimento e durate, in ms) e `advice` (`{ code, text }`, oppure `null`). Chi legge il report scrive la frase nella sua lingua da `kind` e `facts`. Errori e annullamenti non ne hanno: il loro messaggio dice già che cosa fare.
+
+Dove un avviso dice di quanti ms l'italiano è fuori, `facts.lipSync` dice se si nota: `unnoticed` sotto [`lipSyncUnnoticedMs`](calibration.md) (40 ms), `noticeable` sotto [`lipSyncNoticedMs`](calibration.md) (90 ms), `noticed` da lì in su. Per i salti, S = posizione nel riferimento − posizione nel donatore: se dopo un punto S cala, lì il file italiano ha del film in più.
+
+| Tipo | Codice | Dati | Consiglio | Dice |
+|---|---|---|---|---|
+| `no-italian-audio` | `NO_ITALIAN_AUDIO` | — | `fix-language-tag` | Nessuna traccia con il tag italiano: forse un tag sbagliato |
+| `both-italian-audio` | `BOTH_ITALIAN_AUDIO` | — | — | Entrambi i file hanno già l'italiano |
+| `no-common-language` | `NO_COMMON_LANGUAGE` | — | `keep-original-language` | Nessun'altra lingua in comune su cui misurare |
+| `donor-better-video` | `DONOR_BETTER_VIDEO` | `referenceVideo`, `donorVideo` | — | Il file italiano ha già il video migliore |
+| `different-frame-rates` | `FPS_MISMATCH` | `referenceFps`, `donorFps`, `slipMsPerHour` | `look-for-other-edition` | Framerate diversi: di quanto l'italiano scivolerebbe all'ora |
+| `different-speed` | `FPS_MISMATCH` | `ratio`, `fasterPercent`, `faster` (`reference` o `donor`), `referenceDurationMs`, `donorDurationMs`, `slipMsPerHour` | `look-for-other-edition` | Velocità poco diverse, dal rapporto misurato |
+| `pal-speedup` | `PAL_SPEEDUP` | `ratio`, `fasterPercent`, `faster`, `referenceDurationMs`, `donorDurationMs` | `look-for-other-edition` | Master PAL: quale file va più veloce e di quanto |
+| `ambiguous-match` | `AMBIGUOUS_MATCH` | — | — | L'audio si somiglia in più posti allo stesso modo |
+| `no-match` | `NO_MATCH` | `language` | `check-same-film` | Niente si somiglia: un altro film, o un altro mix |
+| `offset-too-large` | `OFFSET_TOO_LARGE` | `offsetMs`, `maxOffsetMs`, `later` (`reference` o `donor`) | — | In quale file il film parte più tardi, e di quanto |
+| `donor-has-more` | `CHECKPOINT_CONTRADICTION` | `afterMs`, `beforeMs`, `amountMs`, `frames` | `look-for-other-edition` | Un salto da `sceneJumpMs` in su con S che cala: tra i due istanti il file italiano ha `amountMs` in più, e lo stesso fotogramma vi arriva tanto più tardi |
+| `reference-has-more` | `CHECKPOINT_CONTRADICTION` | `afterMs`, `beforeMs`, `amountMs`, `frames` | `look-for-other-edition` | Un salto da `sceneJumpMs` in su con S che cresce: il video migliore ha `amountMs` che il file italiano non ha |
+| `small-shift` | `CHECKPOINT_CONTRADICTION` | `afterMs`, `beforeMs`, `amountMs`, `frames` | `try-video-check-merge` | Un salto sotto `sceneJumpMs`: uno scivolamento di pochi fotogrammi, non una scena |
+| `several-cuts` | `CHECKPOINT_CONTRADICTION` | `jumps`, `atMs` (elenco), `donorMoreMs`, `referenceMoreMs` | `look-for-other-edition` | Più salti, almeno uno da `sceneJumpMs`: quanto film in più ha ogni file in tutto |
+| `small-shifts` | `CHECKPOINT_CONTRADICTION` | `jumps`, `atMs` (elenco), `donorMoreMs`, `referenceMoreMs`, `largestMs` | `try-video-check-merge` | Più salti, tutti sotto `sceneJumpMs` |
+| `erratic-offset` | `CHECKPOINT_CONTRADICTION` | `points` | `try-video-check-merge` | Lo spostamento salta avanti e indietro senza un disegno (forma `noise`) |
+| `different-opening` | `CHECKPOINT_CONTRADICTION` | `side`, `boundaryMs`, `outsideMs`, `deltaMs` | `set-common-start` | Prima di un confine iniziale lontano dal bordo il film è a un altro spostamento |
+| `different-ending` | `CHECKPOINT_CONTRADICTION` | `side`, `boundaryMs`, `outsideMs`, `deltaMs` | `set-common-end` | Dopo un confine finale lontano dal bordo il film è a un altro spostamento |
+| `reference-only-material` | `CHECKPOINT_UNMATCHED` | `count`, `firstAtMs` | `try-video-check-merge` | Il video migliore ha dell'audio che nel file italiano non c'è |
+| `drift` | `DRIFT` | `msPerHourAbs`, `totalMs` | `look-for-other-edition` | Di quanto l'italiano scivola all'ora e alla fine |
+| `too-few-checkpoints` | `TOO_FEW_CHECKPOINTS` | `confirming`, `minimum`, `maxGapMs`, `missingStart`, `missingEnd`, `edgePercent` | `try-video-check-merge` | In quale parte del film niente conferma lo spostamento |
+| `low-coverage` | `LOW_COVERAGE` | `coverage`, `commonMs`, `filmMs`, `creditsExcluded` | `set-credits-start` senza titoli riconosciuti, altrimenti `look-for-other-edition` | Quanto film hanno in comune i due file |
+| `ending-without-italian` | `ENDING_WITHOUT_ITALIAN` | `italianEndMs` (`null` con la fine in sospeso), `creditsStartMs`, `missingMs`, `choice` | `set-credits-start` | Dove si ferma l'italiano, e quanto prima dei titoli di coda |
+| `original-language-not-common` | `ORIGINAL_LANGUAGE_NOT_COMMON` | `originalLanguage`, `language` | — | Su quale lingua si misura invece |
+| `video-quality-uncertain` | `VIDEO_QUALITY_UNCERTAIN` | `excess` | — | Il video tenuto potrebbe non essere il migliore |
+| `measure-mix-differs` | `MEASURE_MIX_DIFFERS` | `ncc`, `language` | — | Mix diversi: lo spostamento tiene, con meno margine |
+| `main-tracks-disagree` | `MAIN_TRACKS_DISAGREE` | `differenceMs`, `lipSync` | — | Le tracce principali danno un altro spostamento: di quanto, e se si nota |
+| `offset-from-video` | `VIDEO_OFFSET` | `offsetMs`, `largestMs`, `lipSync` | — | Lo spostamento viene dalle immagini |
+| `common-boundary-extended` | `COMMON_BOUNDARY_EXTENDED` | `side`, `givenMs`, `uncheckedMs` | — | Quanto film si prende in comune senza verifica |
+| `common-boundary-ignored` | `COMMON_BOUNDARY_IGNORED` | `side`, `givenMs`, `measuredMs`, `why` (`contradicted`, `no-room`, `outside`) | — | Perché un confine dato a mano non vale |
+| `italian-cut-at-start` | `EDGE_CONTINUES_ELSEWHERE` | `side`, `boundaryMs`, `outsideMs`, `what` | — | Vicino all'inizio i file sono diversi: l'italiano comincia al confine |
+| `italian-cut-at-end` | `EDGE_CONTINUES_ELSEWHERE` | `side`, `boundaryMs`, `outsideMs`, `what` | — | Vicino alla fine i file sono diversi: l'italiano si ferma al confine, e quanto ne resta senza |
+| `subframe-jumps` | `SUBFRAME_JUMPS` | `count`, `largestMs`, `lipSync` | — | In quanti tratti l'italiano è fuori, di quanto, e se si nota |
+| `many-inconclusive` | `MANY_INCONCLUSIVE` | `count`, `total` | — | Il controllo copre meno film del solito |
+| `italian-unverified` | `ITALIAN_UNVERIFIED` | `language` | — | Il sincrono dell'italiano sul suo disco si prende sulla fiducia |
+| `italian-off-on-donor` | `ITALIAN_TRANSFER_OFFSET` | `offsetMs`, `language`, `lipSync` | — | Già sul disco italiano l'italiano è fuori: di quanto, e se si nota |
+| `credits-start-differs` | `CREDITS_START_DIFFERS` | `givenMs`, `measuredMs` | — | L'inizio dei titoli dato è lontano da quello trovato |
+| `italian-track-skipped` | `ITALIAN_TRACKS_SKIPPED` | `trackId`, `name` | — | Quale traccia italiana resta fuori |
+| `italian-over-different-intro` | `INTRO_MISMATCH` | `durationMs` | — | Quanto italiano resta fuori sincrono su un'intro diversa |
+| `italian-over-different-ending` | `OUTRO_MISMATCH` | `durationMs` | — | Quanto italiano resta fuori sincrono su un finale diverso |
+| `italian-past-video-end` | `TAIL_EXCESS_KEPT` | `durationMs` | — | Quanto italiano continua dopo il video |
+| `no-italian-at-start` | `LONG_GAP_WITHOUT_ITALIAN` | `durationMs` | — | Quanto inizio del film resta senza italiano |
+| `no-italian-at-end` | `LONG_GAP_WITHOUT_ITALIAN` | `durationMs` | — | Quanta fine del film resta senza italiano |
+| `abrupt-start` | `ABRUPT_START` | `atMs`, `levelDbfs` | — | Dove l'italiano comincia nel mezzo di un suono |
+| `italian-subs-dropped` | `ITALIAN_SUBS_NOT_PGS` | `trackId` | — | Quale traccia di sottotitoli italiani resta fuori |
+| `reference-has-italian-subs` | `REFERENCE_HAS_ITALIAN_SUBS` | `count`, `kept` (`null` finché la scelta è in sospeso) | — | Il video migliore ha già sottotitoli italiani: tenuti o tolti |
+| `no-forced-italian-subs` | `NO_FORCED_ITALIAN_SUBS` | — | — | Le battute in lingua straniera non avranno sottotitoli italiani |
+| `sdr-subs-on-hdr` | `SDR_SUBS_ON_HDR` | — | — | Sottotitoli forse troppo luminosi |
+| `subtitles-dropped-at-cut` | `SUBTITLES_DROPPED_AT_CUT` | `count`, `firstAtMs` | — | Quanti sottotitoli si perdono ai tagli, e dove |
+| `mkvmerge-warning` | `MKVMERGE_WARNING` | — | — | mkvmerge è andato avanti: il messaggio tecnico dice che cosa |
+| `italian-off-in-output` | `OUTPUT_TRANSFER_OFFSET` | `offsetMs`, `lipSync` | — | Nel file finale l'italiano è fuori: di quanto, e se si nota |
+| `output-unverified` | `OUTPUT_TRANSFER_UNVERIFIED` | — | — | Manca la verifica dopo il merge |
+| `input-not-deleted` | `INPUT_NOT_DELETED` | `file` | — | Quale ingresso resta dov'è |
+
+| Consiglio | Che cosa fare |
+|---|---|
+| `fix-language-tag` | Correggere il tag della lingua con mkvpropedit e analizzare di nuovo |
+| `keep-original-language` | Rifare il rip del disco italiano tenendo l'inglese o la lingua originale |
+| `look-for-other-edition` | Cercare la stessa edizione del film del video migliore |
+| `check-same-film` | Controllare che i due file siano lo stesso film |
+| `try-video-check-merge` | Provare `--video-check merge` ([CLI](cli.md#controllo-del-video)) |
+| `set-common-start` | Segnare l'inizio del film in comune con `--common-start` ([CLI](cli.md#confini-del-materiale-in-comune)) |
+| `set-common-end` | Segnare la fine del film in comune con `--common-end` ([CLI](cli.md#confini-del-materiale-in-comune)) |
+| `set-credits-start` | Segnare l'inizio dei titoli di coda con `--credits-start` ([CLI](cli.md#inizio-dei-titoli-di-coda)) |
+
+| Riepilogo | Dice |
+|---|---|
+| `same-cut` | S dall'audio: di quanto e in che verso si sposta l'italiano, copertura, punti che confermano |
+| `same-picture` | S dal video (`--video-check merge`): di quanto e in che verso si sposta l'italiano, copertura |
+
 ## Codici di uscita
 
 Numeri che Node non usa mai da solo (Node usa 1, 3–7, 9, 10, 12–14 e i valori

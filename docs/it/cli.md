@@ -351,6 +351,14 @@ l'init dell'immagine e il runner ([Container](container.md#un-lavoro)).
   `--help` e `--version`).
 - **stderr:** con `--progress json`, una riga JSON per evento, nient'altro;
   senza, la domanda delle scelte e alla fine una riga leggibile con la
-  decisione e il motivo.
+  decisione e il motivo. Dalla 0.39.0 sotto, rientrati, il riepilogo di una
+  coppia idonea o la spiegazione del motivo con il consiglio (dopo `->`), poi
+  la spiegazione di ogni avviso, in inglese ([Codici](codes.md#spiegazioni)):
+
+  ```text
+  dyadrr: refused: CHECKPOINT_CONTRADICTION: 3 checkpoint(s) match at another offset, …
+    Between 1:02:10 and 1:04:30 the Italian file has 1 min more: from there the same frame comes 1 min later in it. Probably another edition (a longer or added scene).
+    -> Look for the same edition of the film as the better video.
+  ```
 - **Codice di uscita:** vedi [Codici](codes.md#codici-di-uscita). Chi
   chiama decide solo dal campo `decision` del report.

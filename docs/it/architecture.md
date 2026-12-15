@@ -59,6 +59,7 @@ Il test `test/docs.test.ts` controlla che questa tabella elenchi tutti i file
 | `src/pairs.ts` | Le coppie reali della fase 1 (`runPairs`): lettura dell'elenco (`parsePairList`, `BAD_ARGUMENTS`), argomenti di `analyze` (`pairArguments`), report riusabili (`reusable`), una coppia alla volta nel suo processo, con il report scritto qui se Dyadrr non lo scrive; riassunto di una coppia (`summarizePair`: verdetto, S, punti, margini dei picchi rispetto alle soglie) e della serie (`summarizeSeries`: criterio di uscita della fase 1, margini delle soglie), `summary.json` e `summary.md` ([Coppie](pairs.md)) | §15 |
 | `src/pairs-bin.ts` | Il processo `dyadrr-pairs`: argomenti, segnali di stop, secondo segnale | §15 |
 | `src/decision.ts` | Decisione: funzione pura dalle misure e dalla taratura a decisione, controlli, motivi, avvisi, S definitivo, deriva, forma della contraddizione e copertura, sul film senza i titoli di coda se riconosciuti; controllo del finale dopo il piano (`applyEndingCheck`, `ENDING_WITHOUT_ITALIAN`); `checkStructure` per i soli controlli strutturali, prima di misurare | §4.4–4.7, §9.3–9.4, §9.6–9.7 |
+| `src/explain.ts` | Spiegazioni (dalla 0.39.0): per ogni rifiuto e avviso che cosa significa per il film, con un consiglio, e il riepilogo di una coppia idonea; funzioni pure chiamate dove nasce il codice (decisione, piano, costruzione, verifiche, riga di comando), con i valori fissi `EXPLANATION_KINDS`, `ADVICE_CODES`, `SUMMARY_KINDS` e il giudizio sullo sfasamento labiale (`lipSync`) | §12.1 |
 
 ## Immagine
 
@@ -94,6 +95,9 @@ Nessuno: il container (studio §14, decisione 7) è fatto dalla 0.12.0.
   TrueHD e DTS (studio §15, 1d).
 - `test/correlation.test.ts` prova la correlazione su segnali sintetici, senza
   file: ritardi con il decimale, contenuto ripetitivo, silenzio, stiramento.
+- `test/explain.test.ts` prova le spiegazioni senza file: tempi, soglie dello
+  sfasamento labiale, segno dei salti (quale file ha del film in più) e una
+  spiegazione su ogni rifiuto e avviso della decisione.
 - `test/measure.test.ts` misura coppie di MKV di 120 s generati al volo
   (studio §15, 1a e 1b): spostamenti con `--sync`, code e tagli con `--split`
   su intermedi senza video, intro diverse, silenzi, remix, velocità diverse,
