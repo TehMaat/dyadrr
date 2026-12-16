@@ -72,6 +72,13 @@ export interface VideoStretch {
   audioOffsetMs: number | null;
   /** Inizio di ogni punto del tratto, in ordine. */
   points: number[];
+  /**
+   * Il tratto ha punti contraddittori o senza corrispondenza (dalla 0.40.0,
+   * TehMaat/dyadrr#93): solo lì serve una finestra valida, perché è lì che
+   * l'audio non basta. Un tratto di punti coerenti o spostati sotto il
+   * fotogramma conferma già S. Assente (report di prima) vale come `true`.
+   */
+  blocking?: boolean;
 }
 
 export type VideoResult = 'constant' | 'changes' | 'insufficient';
@@ -218,13 +225,14 @@ export function matchCuts(
  * corrispondenza; i non conclusivi non si passano. Un tratto finisce quando un
  * punto si allontana dal primo del tratto più della tolleranza, come nella
  * forma della contraddizione (§4.5, punto 6), o cambia tra picco e nessuna
- * corrispondenza.
+ * corrispondenza. `blocking` dice se il punto è contraddittorio o senza
+ * corrispondenza (assente: sì); il tratto blocca se blocca uno dei suoi punti.
  */
 export function videoStretches(
-  points: readonly { positionMs: number; offsetMs: number | null }[],
+  points: readonly { positionMs: number; offsetMs: number | null; blocking?: boolean }[],
   toleranceMs: number,
 ): VideoStretch[] {
-  const runs: { positionMs: number; offsetMs: number | null }[][] = [];
+  const runs: { positionMs: number; offsetMs: number | null; blocking?: boolean }[][] = [];
   for (const p of [...points].sort((a, b) => a.positionMs - b.positionMs)) {
     const run = runs[runs.length - 1];
     const first = run?.[0];
@@ -239,6 +247,7 @@ export function videoStretches(
     endMs: run[run.length - 1]!.positionMs,
     audioOffsetMs: run[0]!.offsetMs === null ? null : round1(median(run.map((p) => p.offsetMs!))),
     points: run.map((p) => p.positionMs),
+    blocking: run.some((p) => p.blocking ?? true),
   }));
 }
 
@@ -321,9 +330,20 @@ export function videoResult(
   return { ...base, result: 'constant', offsetMs, frames: Math.round((offsetMs * fps) / 1000) };
 }
 
-/** I tratti dell'audio senza una finestra valida (§4.10). */
+/**
+ * Gli indici dei tratti dell'audio che bloccano e non hanno una finestra
+ * valida (§4.10): quelli in cui il video non si conosce dove servirebbe. Un
+ * tratto che non blocca non conta (dalla 0.40.0, TehMaat/dyadrr#93): i titoli
+ * di coda senza tagli, con l'audio a S, non rifiutano più.
+ */
+export function uncoveredStretchIndexes(video: Pick<VideoMeasure, 'stretches' | 'windows'>): number[] {
+  return video.stretches.flatMap((s, i) =>
+    s.blocking !== false && !video.windows.some((w) => w.stretch === i && w.offsetMs !== null) ? [i] : []);
+}
+
+/** Quanti tratti dell'audio che bloccano sono senza una finestra valida (§4.10). */
 export function uncoveredStretches(video: Pick<VideoMeasure, 'stretches' | 'windows'>): number {
-  return video.stretches.filter((_, i) => !video.windows.some((w) => w.stretch === i && w.offsetMs !== null)).length;
+  return uncoveredStretchIndexes(video).length;
 }
 
 /** Le finestre che cambiano spostamento, per il messaggio: la prima valida e la prima che se ne scosta. */

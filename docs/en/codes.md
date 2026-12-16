@@ -124,15 +124,15 @@ Where a warning says how many ms the Italian is off, `facts.lipSync` says whethe
 | `offset-too-large` | `OFFSET_TOO_LARGE` | `offsetMs`, `maxOffsetMs`, `later` (`reference` or `donor`) | — | In which file the film starts later, and by how much |
 | `donor-has-more` | `CHECKPOINT_CONTRADICTION` | `afterMs`, `beforeMs`, `amountMs`, `frames` | `look-for-other-edition` | One jump of `sceneJumpMs` or more with S falling: between the two instants the Italian file has `amountMs` more, and the same frame comes that much later in it |
 | `reference-has-more` | `CHECKPOINT_CONTRADICTION` | `afterMs`, `beforeMs`, `amountMs`, `frames` | `look-for-other-edition` | One jump of `sceneJumpMs` or more with S rising: the better video has `amountMs` the Italian file lacks |
-| `small-shift` | `CHECKPOINT_CONTRADICTION` | `afterMs`, `beforeMs`, `amountMs`, `frames` | `try-video-check-merge` | One jump under `sceneJumpMs`: a slip of a few frames, not a scene |
+| `small-shift` | `CHECKPOINT_CONTRADICTION` | `afterMs`, `beforeMs`, `amountMs`, `frames` | by the video check, below | One jump under `sceneJumpMs`: a slip of a few frames, not a scene |
 | `several-cuts` | `CHECKPOINT_CONTRADICTION` | `jumps`, `atMs` (list), `donorMoreMs`, `referenceMoreMs` | `look-for-other-edition` | Several jumps, at least one of `sceneJumpMs`: how much more film each file has in all |
-| `small-shifts` | `CHECKPOINT_CONTRADICTION` | `jumps`, `atMs` (list), `donorMoreMs`, `referenceMoreMs`, `largestMs` | `try-video-check-merge` | Several jumps, all under `sceneJumpMs` |
-| `erratic-offset` | `CHECKPOINT_CONTRADICTION` | `points` | `try-video-check-merge` | The offset jumps back and forth with no pattern (shape `noise`) |
+| `small-shifts` | `CHECKPOINT_CONTRADICTION` | `jumps`, `atMs` (list), `donorMoreMs`, `referenceMoreMs`, `largestMs` | by the video check, below | Several jumps, all under `sceneJumpMs` |
+| `erratic-offset` | `CHECKPOINT_CONTRADICTION` | `points` | by the video check, below | The offset jumps back and forth with no pattern (shape `noise`) |
 | `different-opening` | `CHECKPOINT_CONTRADICTION` | `side`, `boundaryMs`, `outsideMs`, `deltaMs` | `set-common-start` | Before a start boundary far from the border the film is at another offset |
 | `different-ending` | `CHECKPOINT_CONTRADICTION` | `side`, `boundaryMs`, `outsideMs`, `deltaMs` | `set-common-end` | After an end boundary far from the border the film is at another offset |
-| `reference-only-material` | `CHECKPOINT_UNMATCHED` | `count`, `firstAtMs` | `try-video-check-merge` | The better video has audio that is nowhere in the Italian file |
+| `reference-only-material` | `CHECKPOINT_UNMATCHED` | `count`, `firstAtMs` | by the video check, below | The better video has audio that is nowhere in the Italian file |
 | `drift` | `DRIFT` | `msPerHourAbs`, `totalMs` | `look-for-other-edition` | How much the Italian slides per hour and by the end |
-| `too-few-checkpoints` | `TOO_FEW_CHECKPOINTS` | `confirming`, `minimum`, `maxGapMs`, `missingStart`, `missingEnd`, `edgePercent` | `try-video-check-merge` | Which part of the film has nothing that confirms the offset |
+| `too-few-checkpoints` | `TOO_FEW_CHECKPOINTS` | `confirming`, `minimum`, `maxGapMs`, `missingStart`, `missingEnd`, `edgePercent` | — | Which part of the film has nothing that confirms the offset |
 | `low-coverage` | `LOW_COVERAGE` | `coverage`, `commonMs`, `filmMs`, `creditsExcluded` | `set-credits-start` without recognized credits, otherwise `look-for-other-edition` | How much of the film the two files have in common |
 | `ending-without-italian` | `ENDING_WITHOUT_ITALIAN` | `italianEndMs` (`null` with a pending end), `creditsStartMs`, `missingMs`, `choice` | `set-credits-start` | Where the Italian stops, and how long before the end credits |
 | `original-language-not-common` | `ORIGINAL_LANGUAGE_NOT_COMMON` | `originalLanguage`, `language` | — | Which language the offset is measured on instead |
@@ -166,6 +166,8 @@ Where a warning says how many ms the Italian is off, `facts.lipSync` says whethe
 | `output-unverified` | `OUTPUT_TRANSFER_UNVERIFIED` | — | — | The check after the merge is missing |
 | `input-not-deleted` | `INPUT_NOT_DELETED` | `file` | — | Which input stays where it is |
 
+Where the video check could settle a contradiction or unmatched checkpoints (`small-shift`, `small-shifts`, `erratic-offset`, `reference-only-material`), the advice depends on what the check did (TehMaat/dyadrr#94): `try-video-check-merge` when the video was not read, or with `diagnose` and a constant video within the band; `look-for-other-edition` when the video changes, or is constant but beyond the band; `common-end-before-credits` when the video has too few scene cuts only in the last stretch of the audio; none otherwise. The anchors and `too-few-checkpoints` have no advice there: the video is not read for them.
+
 | Advice | What to do |
 |---|---|
 | `fix-language-tag` | Fix the language tag with mkvpropedit and analyze again |
@@ -173,6 +175,7 @@ Where a warning says how many ms the Italian is off, `facts.lipSync` says whethe
 | `look-for-other-edition` | Look for the same edition of the film as the better video |
 | `check-same-film` | Check that the two files are the same film |
 | `try-video-check-merge` | Try `--video-check merge` ([CLI](cli.md#video-check)) |
+| `common-end-before-credits` | The picture has too few scene cuts at the end: if those are the end credits, mark the end of the film in common before them with `--common-end` ([CLI](cli.md#common-material-boundaries)) |
 | `set-common-start` | Mark the start of the film in common with `--common-start` ([CLI](cli.md#common-material-boundaries)) |
 | `set-common-end` | Mark the end of the film in common with `--common-end` ([CLI](cli.md#common-material-boundaries)) |
 | `set-credits-start` | Mark the start of the end credits with `--credits-start` ([CLI](cli.md#end-credits-start)) |

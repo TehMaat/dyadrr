@@ -71,6 +71,7 @@ export const ADVICE_CODES = [
   'look-for-other-edition',
   'check-same-film',
   'try-video-check-merge',
+  'common-end-before-credits',
   'set-common-start',
   'set-common-end',
   'set-credits-start',
@@ -166,6 +167,8 @@ const ADVICE_TEXT: Readonly<Record<AdviceCode, string>> = {
   'look-for-other-edition': 'Look for the same edition of the film as the better video.',
   'check-same-film': 'Check that the two files are the same film.',
   'try-video-check-merge': 'Try --video-check merge: if the picture has a single offset, the merge can follow it.',
+  'common-end-before-credits':
+    'The picture has too few scene cuts at the end to check the offset there: if those are the end credits, mark where the film in common ends before them with --common-end.',
   'set-common-start': 'If the opening really differs, mark where the film in common starts with --common-start.',
   'set-common-end': 'If the ending really differs, mark where the film in common ends with --common-end.',
   'set-credits-start': 'If the end credits start elsewhere, mark where with --credits-start.',
@@ -261,6 +264,15 @@ interface JumpFacts {
 }
 
 /**
+ * Il consiglio dove il video potrebbe decidere (TehMaat/dyadrr#94): un salto
+ * piccolo, rumore, punti senza corrispondenza. Dipende da che cosa ha già
+ * fatto il controllo del video, che la decisione sceglie (`videoAdvice` di
+ * `decision.ts`): `try-video-check-merge` se non si è letto, un altro
+ * consiglio o nessuno se si è letto, o se lì non si leggerebbe.
+ */
+export type VideoAdvice = AdviceCode | null;
+
+/**
  * La forma della contraddizione detta per il film. S = riferimento − donatore:
  * se dopo un punto S cala, nel donatore lo stesso fotogramma arriva più tardi,
  * cioè l'italiano ha del film in più; se cresce, ce l'ha il riferimento.
@@ -269,6 +281,7 @@ export function contradiction(
   shape: { kind: 'single-jump' | 'multiple-jumps' | 'noise'; jumps: JumpFacts[] } | null,
   points: number,
   cal: Calibration,
+  video: VideoAdvice = 'try-video-check-merge',
 ): Explanation {
   const scene = cal.values.sceneJumpMs;
   if (shape === null || shape.kind === 'noise' || shape.jumps.length === 0) {
@@ -276,7 +289,7 @@ export function contradiction(
       'erratic-offset',
       `The offset jumps back and forth with no pattern (${points} point(s) away from it): more likely a different mix of the audio than a different cut.`,
       { points },
-      'try-video-check-merge',
+      video,
     );
   }
   if (shape.kind === 'single-jump') {
@@ -288,7 +301,7 @@ export function contradiction(
         'small-shift',
         `${where} the Italian slips by ${Math.abs(j.frames)} frame(s) (${duration(j.amountMs)}): a retouched cut or a splice in the master, not a scene.`,
         facts,
-        'try-video-check-merge',
+        video,
       );
     }
     if (j.amountMs < 0) {
@@ -317,7 +330,7 @@ export function contradiction(
       'small-shifts',
       `The Italian slips ${shape.jumps.length} times along the film (at ${where}), by up to ${duration(largest)}: retouched cuts or splices in the master, not scenes.`,
       { ...facts, largestMs: largest },
-      'try-video-check-merge',
+      video,
     );
   }
   const parts = [
@@ -351,12 +364,12 @@ export function continuesFar(side: 'start' | 'end', boundaryMs: number, outsideM
   );
 }
 
-export const unmatched = (count: number, firstAtMs: number) =>
+export const unmatched = (count: number, firstAtMs: number, video: VideoAdvice = 'try-video-check-merge') =>
   make(
     'reference-only-material',
     `At ${clock(firstAtMs)}${count > 1 ? ` (and in ${count - 1} more point(s))` : ''} the better video has audio that is nowhere in the Italian file: a scene the Italian lacks, or different music.`,
     { count, firstAtMs },
-    'try-video-check-merge',
+    video,
   );
 
 export const drift = (msPerHour: number, totalMs: number) =>
@@ -382,11 +395,13 @@ export function tooFewCheckpoints(x: {
     ...(x.missingEnd ? [`nothing confirms it in the last ${x.edgePercent}%`] : []),
   ];
   const text = parts.join('; ');
+  // Nessun consiglio (TehMaat/dyadrr#94): il video si legge solo con punti che
+  // bloccano, e con quelli la coppia si ferma prima; con il video costante la
+  // distribuzione non si controlla. Qui `--video-check` non cambia niente.
   return make(
     'too-few-checkpoints',
     `${text.charAt(0).toUpperCase()}${text.slice(1)}: too much silence or music to trust the alignment.`,
     x,
-    'try-video-check-merge',
   );
 }
 

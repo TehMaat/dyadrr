@@ -518,7 +518,16 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
     differences: ANALYSIS_CHANGES.filter((c) => !c.stale(old)).map((c) => `${c.version}: ${c.what}`),
     stale: null,
   });
-  assert.equal(checkImport(old, moved, current).differences.length, 21);
+  assert.equal(checkImport(old, moved, current).differences.length, 22);
+  // Dalla 0.40.0 i tratti che bloccano (#93): solo i report con il video letto e `insufficient`.
+  const blocking = ANALYSIS_CHANGES.find((c) => c.version === '0.40.0')!;
+  assert.equal(blocking.stale(old), false);
+  const withVideo = (result: string) => known((r) => {
+    (r.measurement as unknown as { video: unknown }).video = { mode: 'merge', result, stretches: [], windows: [], edges: [] };
+  });
+  assert.equal(blocking.stale(withVideo('insufficient')), true);
+  assert.equal(blocking.stale(withVideo('constant')), false);
+  assert.equal(blocking.stale(withVideo('changes')), false);
   // Dalla 0.37.0 i titoli verificati (#87): i report con i titoli e il materiale in comune che finisce prima della fine del film.
   const verified = ANALYSIS_CHANGES.find((c) => c.version === '0.37.0')!;
   assert.equal(verified.stale(old), false);

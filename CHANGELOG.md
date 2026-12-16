@@ -4,6 +4,17 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-16
+
+### Fixed
+
+- **Video check**: with `--video-check merge` a constant video no longer turns `insufficient` because a stretch of the audio has no scene cuts when that stretch has no contradictory or unmatched checkpoints: there the audio already confirms the offset. End credits without cuts, with the last checkpoint in them, refused a pair whose picture was at the same offset in every window. In the report each entry of `measurement.video.stretches` has `blocking` (#93).
+- **Explanations**: the advice "Try --video-check merge" now depends on what the video check did: it stays when the video wasn't read, or with `diagnose` and a constant video within the band; it becomes `look-for-other-edition` when the video changes or is beyond the band, the new `common-end-before-credits` when the video has too few scene cuts in the last stretch of the audio, and none otherwise. Disagreeing anchors and `TOO_FEW_CHECKPOINTS` have no advice about the video any more: the video is never read for them (#94).
+
+### Upgrade notes
+
+- `dyadrr-pairs`: reports with the video read and `insufficient` are `stale` and must be measured again (#93).
+
 ## [0.39.0] - 2026-12-15
 
 ### New

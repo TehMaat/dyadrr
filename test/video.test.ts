@@ -11,6 +11,7 @@ import {
   parseSceneCuts,
   readSceneCuts,
   stretchWindowPositions,
+  uncoveredStretchIndexes,
   uncoveredStretches,
   videoGap,
   videoResult,
@@ -75,6 +76,13 @@ test('videoStretches: un tratto per gradino dell\'audio, i punti senza corrispon
   assert.deepEqual(stretches.map((s) => [s.startMs / 60_000, s.endMs / 60_000, s.audioOffsetMs, s.points.length]), [
     [5, 11, -2017, 3], [18, 28, -2050, 3], [32, 32, -2083, 1], [35, 42, -2070.5, 2], [55, 60, null, 2], [70, 75, -1981, 2],
   ]);
+  // Un tratto blocca se blocca uno dei suoi punti; senza l'indicazione blocca (#93).
+  const flagged = videoStretches([
+    { ...pt(5, -2017), blocking: false }, { ...pt(8, -2016), blocking: false },
+    { ...pt(18, -2050), blocking: false }, { ...pt(23, -2049), blocking: true },
+    pt(55, null),
+  ], 10);
+  assert.deepEqual(flagged.map((s) => s.blocking), [false, true, true]);
   // In ordine di posizione, qualunque sia l'ordine dato; nessun punto, nessun tratto.
   assert.deepEqual(videoStretches([pt(20, -5), pt(10, 0)], 10).map((s) => s.points), [[600_000, 1_200_000]]);
   assert.deepEqual(videoStretches([], 10), []);
@@ -129,6 +137,17 @@ test('videoResult: costante, che cambia, o tagli insufficienti; una finestra val
   assert.deepEqual([missing.result, uncoveredStretches(missing)], ['insufficient', 1]);
   // Ogni tratto ha la sua finestra, ma senza quella del buco massimo restano più di 30 min scoperti.
   assert.equal(videoResult('merge', at([3253, 3253, null, 3253]), stretches, common, FPS, cal).result, 'insufficient');
+
+  // Un tratto che non blocca (punti coerenti o spostati sotto il fotogramma)
+  // non ha bisogno di una finestra valida: i titoli di coda senza tagli (#93).
+  // Un film di 95 min: dopo la finestra del buco massimo restano 29 min, sotto i 30.
+  const credits = stretches.map((s, i) => ({ ...s, blocking: i !== 2 }));
+  const film = { startMs: 0, endMs: 5_700_000 };
+  const quiet = videoResult('merge', at([3253, 3253, 3253, null]), credits, film, FPS, cal);
+  assert.deepEqual([quiet.result, quiet.offsetMs, uncoveredStretches(quiet)], ['constant', 3253, 0]);
+  // Lo stesso con il tratto che blocca: il video lì non si conosce.
+  assert.equal(videoResult('merge', at([3253, 3253, 3253, null]), stretches, film, FPS, cal).result, 'insufficient');
+  assert.deepEqual(uncoveredStretchIndexes(videoResult('merge', at([3253, null, 3253, null]), credits, film, FPS, cal)), [1]);
 });
 
 test('videoGap: il tratto più lungo senza una finestra valida, se supera il buco massimo (#66)', () => {
