@@ -187,6 +187,12 @@ export const ANALYSIS_CHANGES: readonly AnalysisChange[] = [
       return credits?.startMs != null && common != null && r.measurement!.creditsCheck === undefined && common.endMs < credits.filmEndMs - 2000;
     },
   },
+  {
+    version: '0.40.0',
+    what: 'video check: a valid window is needed only in the stretches of the audio with contradictory or unmatched checkpoints (end credits without scene cuts no longer leave the video insufficient)',
+    // Cambia solo il video `insufficient`: può diventare costante.
+    stale: (r) => r.measurement?.video?.result === 'insufficient',
+  },
 ];
 
 /**

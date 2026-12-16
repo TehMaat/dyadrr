@@ -554,6 +554,8 @@ test('VIDEO_OFFSET: l\'audio salta di 100 ms, il video no; diagnose lascia il ri
   const jumpMs = v.stretches[1]!.audioOffsetMs! - v.stretches[0]!.audioOffsetMs!;
   assert.ok(jumpMs > 40 && jumpMs < 150, JSON.stringify(v.stretches));
   assert.deepEqual(v.windows.map((w) => w.stretch), [0, 1]);
+  // Blocca solo il tratto dopo il salto, contraddittorio rispetto all'ancora (#93).
+  assert.deepEqual(v.stretches.map((s) => s.blocking), [false, true], JSON.stringify(v.stretches));
   assert.ok(v.windows.every((w) => w.matched >= 3 && w.offsetMs !== null && Math.abs(w.offsetMs) <= 1), JSON.stringify(v.windows));
   assert.ok(phases.includes('video'));
   assert.equal(diagnose.measurement!.transfer, null);

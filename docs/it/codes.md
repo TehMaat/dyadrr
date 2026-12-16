@@ -124,15 +124,15 @@ Dove un avviso dice di quanti ms l'italiano è fuori, `facts.lipSync` dice se si
 | `offset-too-large` | `OFFSET_TOO_LARGE` | `offsetMs`, `maxOffsetMs`, `later` (`reference` o `donor`) | — | In quale file il film parte più tardi, e di quanto |
 | `donor-has-more` | `CHECKPOINT_CONTRADICTION` | `afterMs`, `beforeMs`, `amountMs`, `frames` | `look-for-other-edition` | Un salto da `sceneJumpMs` in su con S che cala: tra i due istanti il file italiano ha `amountMs` in più, e lo stesso fotogramma vi arriva tanto più tardi |
 | `reference-has-more` | `CHECKPOINT_CONTRADICTION` | `afterMs`, `beforeMs`, `amountMs`, `frames` | `look-for-other-edition` | Un salto da `sceneJumpMs` in su con S che cresce: il video migliore ha `amountMs` che il file italiano non ha |
-| `small-shift` | `CHECKPOINT_CONTRADICTION` | `afterMs`, `beforeMs`, `amountMs`, `frames` | `try-video-check-merge` | Un salto sotto `sceneJumpMs`: uno scivolamento di pochi fotogrammi, non una scena |
+| `small-shift` | `CHECKPOINT_CONTRADICTION` | `afterMs`, `beforeMs`, `amountMs`, `frames` | dal controllo del video, sotto | Un salto sotto `sceneJumpMs`: uno scivolamento di pochi fotogrammi, non una scena |
 | `several-cuts` | `CHECKPOINT_CONTRADICTION` | `jumps`, `atMs` (elenco), `donorMoreMs`, `referenceMoreMs` | `look-for-other-edition` | Più salti, almeno uno da `sceneJumpMs`: quanto film in più ha ogni file in tutto |
-| `small-shifts` | `CHECKPOINT_CONTRADICTION` | `jumps`, `atMs` (elenco), `donorMoreMs`, `referenceMoreMs`, `largestMs` | `try-video-check-merge` | Più salti, tutti sotto `sceneJumpMs` |
-| `erratic-offset` | `CHECKPOINT_CONTRADICTION` | `points` | `try-video-check-merge` | Lo spostamento salta avanti e indietro senza un disegno (forma `noise`) |
+| `small-shifts` | `CHECKPOINT_CONTRADICTION` | `jumps`, `atMs` (elenco), `donorMoreMs`, `referenceMoreMs`, `largestMs` | dal controllo del video, sotto | Più salti, tutti sotto `sceneJumpMs` |
+| `erratic-offset` | `CHECKPOINT_CONTRADICTION` | `points` | dal controllo del video, sotto | Lo spostamento salta avanti e indietro senza un disegno (forma `noise`) |
 | `different-opening` | `CHECKPOINT_CONTRADICTION` | `side`, `boundaryMs`, `outsideMs`, `deltaMs` | `set-common-start` | Prima di un confine iniziale lontano dal bordo il film è a un altro spostamento |
 | `different-ending` | `CHECKPOINT_CONTRADICTION` | `side`, `boundaryMs`, `outsideMs`, `deltaMs` | `set-common-end` | Dopo un confine finale lontano dal bordo il film è a un altro spostamento |
-| `reference-only-material` | `CHECKPOINT_UNMATCHED` | `count`, `firstAtMs` | `try-video-check-merge` | Il video migliore ha dell'audio che nel file italiano non c'è |
+| `reference-only-material` | `CHECKPOINT_UNMATCHED` | `count`, `firstAtMs` | dal controllo del video, sotto | Il video migliore ha dell'audio che nel file italiano non c'è |
 | `drift` | `DRIFT` | `msPerHourAbs`, `totalMs` | `look-for-other-edition` | Di quanto l'italiano scivola all'ora e alla fine |
-| `too-few-checkpoints` | `TOO_FEW_CHECKPOINTS` | `confirming`, `minimum`, `maxGapMs`, `missingStart`, `missingEnd`, `edgePercent` | `try-video-check-merge` | In quale parte del film niente conferma lo spostamento |
+| `too-few-checkpoints` | `TOO_FEW_CHECKPOINTS` | `confirming`, `minimum`, `maxGapMs`, `missingStart`, `missingEnd`, `edgePercent` | — | In quale parte del film niente conferma lo spostamento |
 | `low-coverage` | `LOW_COVERAGE` | `coverage`, `commonMs`, `filmMs`, `creditsExcluded` | `set-credits-start` senza titoli riconosciuti, altrimenti `look-for-other-edition` | Quanto film hanno in comune i due file |
 | `ending-without-italian` | `ENDING_WITHOUT_ITALIAN` | `italianEndMs` (`null` con la fine in sospeso), `creditsStartMs`, `missingMs`, `choice` | `set-credits-start` | Dove si ferma l'italiano, e quanto prima dei titoli di coda |
 | `original-language-not-common` | `ORIGINAL_LANGUAGE_NOT_COMMON` | `originalLanguage`, `language` | — | Su quale lingua si misura invece |
@@ -166,6 +166,8 @@ Dove un avviso dice di quanti ms l'italiano è fuori, `facts.lipSync` dice se si
 | `output-unverified` | `OUTPUT_TRANSFER_UNVERIFIED` | — | — | Manca la verifica dopo il merge |
 | `input-not-deleted` | `INPUT_NOT_DELETED` | `file` | — | Quale ingresso resta dov'è |
 
+Dove il controllo del video potrebbe decidere una contraddizione o dei punti senza corrispondenza (`small-shift`, `small-shifts`, `erratic-offset`, `reference-only-material`), il consiglio dipende da che cosa ha fatto il controllo (TehMaat/dyadrr#94): `try-video-check-merge` se il video non si è letto, o con `diagnose` e il video costante entro la fascia; `look-for-other-edition` se il video cambia, o è costante ma oltre la fascia; `common-end-before-credits` se il video ha pochi tagli di scena solo nell'ultimo tratto dell'audio; nessuno negli altri casi. Le ancore e `too-few-checkpoints` lì non hanno consiglio: per loro il video non si legge.
+
 | Consiglio | Che cosa fare |
 |---|---|
 | `fix-language-tag` | Correggere il tag della lingua con mkvpropedit e analizzare di nuovo |
@@ -173,6 +175,7 @@ Dove un avviso dice di quanti ms l'italiano è fuori, `facts.lipSync` dice se si
 | `look-for-other-edition` | Cercare la stessa edizione del film del video migliore |
 | `check-same-film` | Controllare che i due file siano lo stesso film |
 | `try-video-check-merge` | Provare `--video-check merge` ([CLI](cli.md#controllo-del-video)) |
+| `common-end-before-credits` | Il video ha pochi tagli di scena alla fine: se sono i titoli di coda, segnare la fine del film in comune prima di loro con `--common-end` ([CLI](cli.md#confini-del-materiale-in-comune)) |
 | `set-common-start` | Segnare l'inizio del film in comune con `--common-start` ([CLI](cli.md#confini-del-materiale-in-comune)) |
 | `set-common-end` | Segnare la fine del film in comune con `--common-end` ([CLI](cli.md#confini-del-materiale-in-comune)) |
 | `set-credits-start` | Segnare l'inizio dei titoli di coda con `--credits-start` ([CLI](cli.md#inizio-dei-titoli-di-coda)) |

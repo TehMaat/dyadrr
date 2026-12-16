@@ -363,6 +363,8 @@ test('CHECKPOINT_CONTRADICTION: da un fotogramma in su, anche dallo S definitivo
   // Un fotogramma intero a metà film: rifiuto, come prima.
   const one = decide(base({ checkpoints: positions().map((p) => point(p, p < DURATION / 2 ? S : S + frame)) }), cal);
   assert.deepEqual(reasons(one), ['CHECKPOINT_CONTRADICTION']);
+  // Senza il video letto, il consiglio è di provarlo (#94).
+  assert.equal(one.reasons[0]!.explanation?.advice?.code, 'try-video-check-merge');
   // Appena sotto un fotogramma dallo S delle ancore ma non da quello definitivo:
   // l'italiano lì sarebbe a un fotogramma o più, quindi è contraddittorio.
   const pos = positions();
@@ -376,6 +378,9 @@ test('CHECKPOINT_CONTRADICTION: da un fotogramma in su, anche dallo S definitivo
   const anchors = decide(base({ anchors: [anchor(0.15), anchor(0.25, S + frame + 1)] }), cal);
   assert.deepEqual(anchors.anchors.map((a) => a.outcome), ['accepted', 'disagrees']);
   assert.deepEqual(reasons(anchors), ['CHECKPOINT_CONTRADICTION']);
+  // Per le ancore il video non si legge: nessun consiglio su --video-check (#94).
+  assert.equal(anchors.reasons[0]!.explanation?.kind, 'small-shift');
+  assert.equal(anchors.reasons[0]!.explanation?.advice, null);
 });
 
 test('CHECKPOINT_CONTRADICTION: il film continua a un altro spostamento oltre il confine, lontano dal bordo', () => {
@@ -629,6 +634,9 @@ test('TOO_FEW_CHECKPOINTS: meno di 20 punti coerenti', () => {
   assert.equal(r.decision, 'refused');
   assert.deepEqual(reasons(r), ['TOO_FEW_CHECKPOINTS']);
   assert.match(r.reasons[0]!.message, /15 consistent checkpoints/);
+  // Il video non si leggerebbe: nessun consiglio (#94).
+  assert.equal(r.reasons[0]!.explanation?.kind, 'too-few-checkpoints');
+  assert.equal(r.reasons[0]!.explanation?.advice, null);
 });
 
 test('TOO_FEW_CHECKPOINTS: un buco oltre 15 minuti tra punti coerenti', () => {
@@ -790,17 +798,23 @@ test('confini con il video (#67): le finestre in comune contano per il tratto ve
 test('CHECKPOINT_CONTRADICTION: con il video il rifiuto resta in diagnose, se il video cambia o ha pochi tagli, e oltre la fascia', () => {
   const input = (video: VideoMeasure, offsetAt = reels) => base({ anchors: reelAnchors, checkpoints: series(offsetAt), video });
 
+  const advice = (r: ReturnType<typeof decide>) => r.reasons[0]!.explanation?.advice?.code ?? null;
   const diagnose = decide(input(videoOf('diagnose')), cal);
   assert.deepEqual(reasons(diagnose), ['CHECKPOINT_CONTRADICTION']);
+  // Costante entro la fascia in diagnose: con merge passerebbe (#94).
+  assert.equal(advice(diagnose), 'try-video-check-merge');
   assert.match(diagnose.reasons[0]!.message, new RegExp(`the video is at a constant ${VS} ms \\(27 frames\\) in 12 windows: the measure tracks are between -1[0-9.]+ and \\+11[0-9.]+ ms from it$`));
 
   const changes = decide(input(videoOf('merge', (p) => (p < DURATION / 2 ? VS : VS + 2000 / FPS))), cal);
   assert.deepEqual(reasons(changes), ['CHECKPOINT_CONTRADICTION']);
   assert.match(changes.reasons[0]!.message, /the video changes too \(\d+ ms, then \d+(\.\d)? ms from \d+(\.\d)? min\)$/);
+  assert.equal(advice(changes), 'look-for-other-edition');
 
   const few = decide(input(videoOf('merge', (p) => (p < DURATION / 3 ? VS : null))), cal);
   assert.deepEqual(reasons(few), ['CHECKPOINT_CONTRADICTION']);
   assert.match(few.reasons[0]!.message, /too few scene cuts to measure the video \(4 valid windows of 12\)$/);
+  // Merge è già attivo e i tagli mancano a metà film: niente da provare (#94).
+  assert.equal(advice(few), null);
   // Un tratto dell'audio senza una finestra valida (#66): il video lì non si conosce.
   const stretch = (startMs: number, endMs: number) => ({ startMs, endMs, audioOffsetMs: VS, points: [startMs, endMs] });
   const windows = windowsAt(() => VS).map((w, i) => (i === 0 ? { ...w, stretch: 0 } : w));
@@ -808,11 +822,17 @@ test('CHECKPOINT_CONTRADICTION: con il video il rifiuto resta in diagnose, se il
   assert.equal(uncovered.result, 'insufficient');
   const missing = decide(input(uncovered), cal);
   assert.match(missing.reasons[0]!.message, /\(12 valid windows of 12, 1 of 2 stretches of the audio without one\)$/);
+  // Senza tagli nell'ultimo tratto: forse i titoli di coda (#94).
+  assert.equal(advice(missing), 'common-end-before-credits');
+  // Lo stesso tratto senza punti che bloccano non conta: il video è costante (#93).
+  const quiet = videoResult('merge', windows, [stretch(START, END / 2), { ...stretch(END / 2, END), blocking: false }], { startMs: START, endMs: END }, FPS, cal);
+  assert.equal(quiet.result, 'constant');
 
   // Un rullo a 300 ms dal video: oltre la fascia di ±200 ms.
   const far = decide(input(videoOf('merge'), (p) => (p > DURATION * 0.9 ? VS + 300 : reels(p))), cal);
   assert.deepEqual(reasons(far), ['CHECKPOINT_CONTRADICTION']);
   assert.match(far.reasons[0]!.message, /beyond the ±200 ms band$/);
+  assert.equal(advice(far), 'look-for-other-edition');
   assert.equal(far.offset?.source, 'audio');
 });
 

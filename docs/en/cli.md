@@ -287,9 +287,13 @@ Dyadrr reads the scene cuts of the two files and measures it (study §4.10).
   usually 2–4 windows (it used to be 12 every time). The stretches are in
   `measurement.video.stretches`, and each window gives its own (`stretch`).
 - **Result** (`measurement.video.result`): `constant` (the windows agree
-  within half a frame, every stretch has a valid window and no gap exceeds
-  30 min), `changes` (the video changes: the contradiction is real),
-  `insufficient` (too few cuts, or a stretch without a valid window). With `changes` or `insufficient` the refusal stays in every mode.
+  within half a frame, every stretch with contradictory or unmatched points
+  has a valid window and no gap exceeds 30 min), `changes` (the video
+  changes: the contradiction is real), `insufficient` (too few cuts, or such
+  a stretch without a valid window). Since 0.40.0 a stretch whose points are
+  all consistent or shifted below a frame (`blocking` `false`) doesn't need a
+  valid window: there the audio already confirms the offset, and end credits
+  without scene cuts no longer leave the video `insufficient` (TehMaat/dyadrr#93). With `changes` or `insufficient` the refusal stays in every mode.
 - **`diagnose`:** the code stays `CHECKPOINT_CONTRADICTION` or
   `CHECKPOINT_UNMATCHED`, and the message adds the video, for example
   `…: noise; the video is at a constant 3253 ms (78 frames) in 10 windows: the measure tracks are between -16 and +121 ms from it`.

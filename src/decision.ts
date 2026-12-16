@@ -16,7 +16,7 @@ import {
 } from './languages.js';
 import type { GivenBeyond } from './bounds.js';
 import type { CreditsCheck } from './credits-check.js';
-import { uncoveredStretches, videoChange, type VideoMeasure } from './video.js';
+import { uncoveredStretchIndexes, uncoveredStretches, videoChange, type VideoMeasure } from './video.js';
 import * as explain from './explain.js';
 import type { Explanation } from './explain.js';
 
@@ -731,7 +731,8 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'CHECKPOINT_CONTRADICTION',
       `confident anchors disagree by a frame or more: ${confident.map((a) => `${round1(a.offsetMs)} ms`).join(', ')}`,
       { measured: round1(Math.max(...disagreeing.map((a) => Math.abs(a.offsetMs - anchorS)))), threshold: round1(frameMs) },
-      explain.contradiction(report.contradiction, disagreeing.length, cal),
+      // Il video non si legge per le ancore (§4.10): nessun consiglio su --video-check (#94).
+      explain.contradiction(report.contradiction, disagreeing.length, cal, null),
     );
   }
   const agreeing = report.anchors.filter((a) => a.outcome === 'agrees').length;
@@ -845,6 +846,20 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
     return `; too few scene cuts to measure the video (${valid} valid windows of ${video.windows.length}${stretches})`;
   })();
 
+  // Il consiglio dove il video potrebbe decidere (TehMaat/dyadrr#94): provare
+  // `merge` solo se il video non si è letto, o se in `diagnose` è costante
+  // entro la fascia; un video che cambia o oltre la fascia dice un'altra
+  // edizione; con pochi tagli solo nell'ultimo tratto, i titoli di coda.
+  const videoAdvice: explain.VideoAdvice = (() => {
+    if (!video) return 'try-video-check-merge';
+    if (video.result === 'changes') return 'look-for-other-edition';
+    if (video.result === 'constant') {
+      return video.mode === 'diagnose' && deviations.every((d) => Math.abs(d) <= band) ? 'try-video-check-merge' : 'look-for-other-edition';
+    }
+    const last = video.stretches.length - 1;
+    return uncoveredStretchIndexes(video).includes(last) ? 'common-end-before-credits' : null;
+  })();
+
   if (contradictory.length > 0) {
     report.contradiction = contradictionShape(matched, tol, rv.fps);
   }
@@ -861,7 +876,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'CHECKPOINT_CONTRADICTION',
       `${contradictory.length} checkpoint(s) match at another offset, a frame or more away: ${what}${videoNote}`,
       { measured: contradictory.length, threshold: 0 },
-      explain.contradiction(shape, contradictory.length, cal),
+      explain.contradiction(shape, contradictory.length, cal, videoAdvice),
     );
   }
   const shiftedPoints = points.filter((p) => p.outcome === 'shifted');
@@ -880,7 +895,7 @@ function evaluate(input: DecisionInput, cal: Calibration, structureOnly: boolean
       'CHECKPOINT_UNMATCHED',
       `${unmatched.length} checkpoint(s) with content match nowhere, first at ${unmatched[0]!.positionMs} ms${videoNote}`,
       { measured: unmatched.length, threshold: 0 },
-      explain.unmatched(unmatched.length, unmatched[0]!.positionMs),
+      explain.unmatched(unmatched.length, unmatched[0]!.positionMs, videoAdvice),
     );
   }
   pass('unmatched', {

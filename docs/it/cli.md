@@ -283,9 +283,14 @@ legge i tagli di scena dei due file e lo misura (studio §4.10).
   finestre (prima erano sempre 12). I tratti sono in
   `measurement.video.stretches`, e ogni finestra dice il suo (`stretch`).
 - **Esito** (`measurement.video.result`): `constant` (le finestre concordano
-  entro mezzo fotogramma, ogni tratto ha una finestra valida e nessun buco
-  supera 30 min), `changes` (il video cambia: la contraddizione è vera),
-  `insufficient` (tagli troppo pochi, o un tratto senza finestra valida). Con `changes` o `insufficient` il rifiuto resta in ogni modo.
+  entro mezzo fotogramma, ogni tratto con punti contraddittori o senza
+  corrispondenza ha una finestra valida e nessun buco supera 30 min),
+  `changes` (il video cambia: la contraddizione è vera), `insufficient`
+  (tagli troppo pochi, o un tratto così senza finestra valida). Dalla 0.40.0
+  un tratto con tutti i punti coerenti o spostati sotto il fotogramma
+  (`blocking` `false`) non ha bisogno di una finestra valida: lì l'audio
+  conferma già lo spostamento, e i titoli di coda senza tagli di scena non
+  lasciano più il video `insufficient` (TehMaat/dyadrr#93). Con `changes` o `insufficient` il rifiuto resta in ogni modo.
 - **`diagnose`:** il codice resta `CHECKPOINT_CONTRADICTION` o
   `CHECKPOINT_UNMATCHED`, e il messaggio aggiunge il video, per esempio
   `…: noise; the video is at a constant 3253 ms (78 frames) in 10 windows: the measure tracks are between -16 and +121 ms from it`.

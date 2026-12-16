@@ -915,12 +915,18 @@ export async function measurePair(
     // Una finestra per tratto dell'audio (dalla 0.40, TehMaat/dyadrr#66): il
     // video deve restare fermo in ogni gradino. I tagli del donatore si
     // cercano vicino allo spostamento del tratto; per i punti senza
-    // corrispondenza, vicino a quello dell'ancora.
+    // corrispondenza, vicino a quello dell'ancora. Si leggono tutti i tratti,
+    // ma solo quelli che bloccano devono avere una finestra valida (#93).
     const stretches = videoStretches(
       checkpoints.flatMap((c) => {
         const peak = checkpointPeak(c, S, frameMs, cal);
         if (peak === 'inconclusive') return [];
-        return [{ positionMs: c.positionMs, offsetMs: peak === 'unmatched' ? null : peak.match.offsetMs }];
+        const o = outcome(c);
+        return [{
+          positionMs: c.positionMs,
+          offsetMs: peak === 'unmatched' ? null : peak.match.offsetMs,
+          blocking: o === 'contradictory' || o === 'unmatched',
+        }];
       }),
       tol,
     );
