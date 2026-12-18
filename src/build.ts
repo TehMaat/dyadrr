@@ -598,6 +598,48 @@ export function textOnScreen(packets: readonly Packet[], atMs: number): number |
   return on.length === 0 ? null : Math.min(...on.map((p) => p.ptsMs));
 }
 
+/**
+ * La durata di un'unità TrueHD: 1/1200 s nella famiglia dei 48 kHz,
+ * 1/1102,5 s in quella dei 44,1 kHz (40 campioni a 48 o a 44,1 kHz, 80 al
+ * doppio, …).
+ */
+export function trueHdFrameMs(sampleRate: number): number {
+  return sampleRate % 44_100 === 0 ? 1000 / 1102.5 : 1000 / 1200;
+}
+
+/** Un pacchetto come lo dà ffprobe: senza `ptsMs` se ffmpeg non gli ha dato un tempo. */
+export interface RawPacket {
+  ptsMs: number | null;
+  durationMs: number | null;
+  data: Buffer;
+}
+
+/**
+ * I tempi dei pacchetti (§6.5). In un blocco Matroska con più fotogrammi
+ * (lacing) e senza durata, ffmpeg dà un tempo solo al primo: con `frameMs`
+ * (TrueHD, dove ogni unità dura uguale) gli altri prendono il tempo del primo
+ * più `frameMs` per ogni fotogramma prima, come fa mkvmerge, al microsecondo.
+ * Senza `frameMs` i pacchetti senza tempo si scartano, e così quelli prima del
+ * primo con il tempo.
+ */
+export function timePackets(packets: readonly RawPacket[], frameMs: number | null): Packet[] {
+  const out: Packet[] = [];
+  let base: number | null = null;
+  let since = 0;
+  for (const p of packets) {
+    if (p.ptsMs !== null) {
+      base = p.ptsMs;
+      since = 0;
+      out.push({ ptsMs: p.ptsMs, durationMs: p.durationMs, data: p.data });
+      continue;
+    }
+    since++;
+    if (base === null || frameMs === null) continue;
+    out.push({ ptsMs: Math.round((base + since * frameMs) * 1000) / 1000, durationMs: p.durationMs, data: p.data });
+  }
+  return out;
+}
+
 async function probePackets(donor: InputFile, track: InputTrack, fromMs: number, toMs: number, tools: ToolPaths, run: RunOptions): Promise<Packet[]> {
   if (track.streamIndex === null) {
     throw new DyadrrError('INPUT_UNREADABLE', `${donor.path}: track ${track.id} has no ffprobe stream to read`);
@@ -606,19 +648,19 @@ async function probePackets(donor: InputFile, track: InputTrack, fromMs: number,
   const result = await runTool(tools, 'ffprobe', [
     '-v', 'error', '-select_streams', String(track.streamIndex),
     '-read_intervals', `${seconds(fromMs)}%${seconds(toMs)}`,
-    '-show_entries', 'packet=pts_time,duration_time,data', '-show_data', '-of', 'json', donor.path,
+    '-show_entries', 'packet=pts_time,duration_time,data:stream=sample_rate', '-show_data', '-of', 'json', donor.path,
   ], run);
-  const ms = (seconds: string) => Math.round(Number(seconds) * 1e6) / 1000;
+  const ms = (seconds: string | undefined) => seconds === undefined || seconds === 'N/A' ? null : Math.round(Number(seconds) * 1e6) / 1000;
   try {
     if (result.exitCode !== 0) throw new Error();
-    const json = JSON.parse(result.stdout) as { packets?: { pts_time?: string; duration_time?: string; data?: string }[] };
-    return (json.packets ?? [])
-      .filter((p) => p.pts_time !== undefined && p.pts_time !== 'N/A')
-      .map((p) => ({
-        ptsMs: ms(p.pts_time!),
-        durationMs: p.duration_time === undefined || p.duration_time === 'N/A' ? null : ms(p.duration_time),
-        data: hexDumpBytes(p.data ?? ''),
-      }));
+    const json = JSON.parse(result.stdout) as {
+      packets?: { pts_time?: string; duration_time?: string; data?: string }[];
+      streams?: { sample_rate?: string }[];
+    };
+    // Nel JSON di ffprobe un tempo che manca non c'è proprio, non è "N/A".
+    const raw = (json.packets ?? []).map((p) => ({ ptsMs: ms(p.pts_time), durationMs: ms(p.duration_time), data: hexDumpBytes(p.data ?? '') }));
+    const rate = Number(json.streams?.[0]?.sample_rate);
+    return timePackets(raw, isTrueHd(track) && rate > 0 ? trueHdFrameMs(rate) : null);
   } catch {
     throw new DyadrrError('INPUT_UNREADABLE', `${donor.path}: ffprobe failed on track ${track.id} (exit code ${result.exitCode}): ${result.stderr.trim()}`);
   }

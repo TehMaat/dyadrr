@@ -9,11 +9,14 @@ import {
   commitBuild,
   firstTrueHdSync,
   hexDumpBytes,
+  isTrueHdSync,
   mkvmergeOutcome,
   removeStaleJobs,
   splitTimestamp,
   subtitleOnScreen,
   textOnScreen,
+  timePackets,
+  trueHdFrameMs,
   type Build,
 } from '../src/build.js';
 import { loadCalibration } from '../src/calibration.js';
@@ -24,6 +27,7 @@ import { planMerge, startCuts, type Plan } from '../src/plan.js';
 import { DEFAULT_TOOLS } from '../src/tools.js';
 import { verifyBuild } from '../src/verify.js';
 import { run, runAsync, settle, tempDir } from './helpers/mkv.js';
+import { laceTrack } from './helpers/lacing.js';
 import { writeSup } from './helpers/pgs.js';
 
 // Costruzione su MKV veri, generati al volo (studio §6, §7; §15, 1a). Il
@@ -32,7 +36,8 @@ import { writeSup } from './helpers/pgs.js';
 // audio italiano in AC3, TrueHD e FLAC, audio inglese, un PGS italiano
 // "Forzati" non compresso e uno completo compresso, e capitoli suoi. Un
 // secondo donatore ha gli stessi sottotitoli in testo: SubRip "Forzati"
-// compresso e SSA/ASS completo. Tutto dura 30 s. Il piano si calcola con
+// compresso e SSA/ASS completo. Un terzo è il primo con il TrueHD a gruppi di
+// 7 fotogrammi per blocco, senza durata (lacing), come certi remux. Tutto dura 30 s. Il piano si calcola con
 // `planMerge` da uno S e da confini dati, senza misurare.
 
 const SECONDS = 30;
@@ -43,6 +48,7 @@ const p = (name: string) => join(dir, name);
 let reference: InputFile;
 let donor: InputFile;
 let textDonor: InputFile;
+let lacedDonor: InputFile;
 
 /** Sottotitoli completi e forced del donatore, in secondi. */
 const FULL: [number, number][] = [[2, 4], [5, 7], [10, 12], [15, 17], [20, 22], [24.5, 27.5]];
@@ -107,6 +113,10 @@ before(async () => {
   reference = await readInput(settle(p('reference.mkv')), { calibration: cal });
   donor = await readInput(settle(p('donor.mkv')), { calibration: cal });
   textDonor = await readInput(settle(p('text-donor.mkv')), { calibration: cal });
+  // Il TrueHD è la traccia 2 di mkvmerge, la 3 in Matroska. Le sue unità di
+  // sincronizzazione sono una ogni 16: con gruppi di 7 cadono quasi sempre a metà blocco.
+  laceTrack(p('donor.mkv'), p('laced-donor.mkv'), 3, 7);
+  lacedDonor = await readInput(settle(p('laced-donor.mkv')), { calibration: cal });
 });
 
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -221,6 +231,18 @@ test('comandi: tempi di --split, dump di ffprobe, punti di sincronizzazione True
   assert.equal(textOnScreen(cues, 6000), 5000);
   assert.equal(textOnScreen(cues, 8000), 5500);
   assert.equal(textOnScreen(cues, 9500), null);
+});
+
+test('tempi dei pacchetti: i fotogrammi senza tempo di un blocco con il lacing prendono quello del primo più le unità TrueHD', () => {
+  assert.equal(trueHdFrameMs(48_000), 1000 / 1200);
+  assert.equal(trueHdFrameMs(96_000), 1000 / 1200);
+  assert.equal(trueHdFrameMs(44_100), 1000 / 1102.5);
+  const data = Buffer.alloc(0);
+  const raw = [null, 1000, null, null, null, null, null, null, 1006, null].map((ptsMs) => ({ ptsMs, durationMs: null, data }));
+  // Al microsecondo, come mkvmerge: la sesta unità dopo il primo cade esattamente a 5 ms.
+  assert.deepEqual(timePackets(raw, 1000 / 1200).map((x) => x.ptsMs), [1000, 1000.833, 1001.667, 1002.5, 1003.333, 1004.167, 1005, 1006, 1006.833]);
+  // Senza la durata di un fotogramma (non TrueHD) restano solo quelli con il tempo.
+  assert.deepEqual(timePackets(raw, null).map((x) => x.ptsMs), [1000, 1006]);
 });
 
 test('esito di mkvmerge: 0 e 1 riusciti con gli avvisi, 2 fallito; il disco pieno è NO_SPACE, non MERGE_FAILED', () => {
@@ -339,6 +361,47 @@ test('SUBTITLES_DROPPED_AT_CUT: con S < 0 si taglia all\'inizio del film; TrueHD
   assert.ok(times.every((t, i) => Math.abs(t - shifted[i]!) <= 1), `${times.slice(0, 20)} / ${shifted.slice(0, 20)}`);
   // Del sottotitolo 5–7 s resta solo il blocco che lo toglie, a 1,5 s; poi 10–12 s a 4,5 s.
   assert.deepEqual(blockTimes(out, 6).slice(0, 2), [1500, 4500]);
+});
+
+test('TrueHD con il lacing: il punto di sincronizzazione a metà blocco si trova, e il taglio cade lì', async () => {
+  assert.equal(lacedDonor.tracks[2]!.codec, 'TrueHD');
+  // I pacchetti del donatore riscritto tra 5 e 8 s: ffprobe dà il tempo solo
+  // al primo fotogramma di ogni blocco.
+  const json = JSON.parse(run('ffprobe', [
+    '-v', 'error', '-select_streams', '2', '-read_intervals', '5%8', '-show_entries', 'packet=pts_time,data', '-show_data', '-of', 'json', lacedDonor.path,
+  ])) as { packets: { pts_time?: string; data: string }[] };
+  const raw = json.packets.map((x) => ({ ptsMs: x.pts_time === undefined ? null : Math.round(Number(x.pts_time) * 1e6) / 1000, durationMs: null, data: hexDumpBytes(x.data) }));
+  assert.ok(raw.filter((x) => x.ptsMs === null).length > raw.length / 2);
+  const timed = timePackets(raw, 1000 / 1200);
+  const lead = raw.length - timed.length;
+  // Ogni punto di sincronizzazione con la sua posizione nel blocco.
+  const syncs = timed.flatMap((x, i) => {
+    if (!isTrueHdSync(x.data)) return [];
+    let k = 0;
+    while (raw[lead + i - k]!.ptsMs === null) k++;
+    return [{ atMs: x.ptsMs, k }];
+  });
+  // Uno subito dopo il primo fotogramma del blocco, dove il taglio al
+  // millisecondo cade sul fotogramma prima, e uno più avanti nel blocco.
+  const cases = [syncs.find((x) => x.k === 1 && x.atMs > 5500)!, syncs.find((x) => x.k >= 3 && x.atMs > 6500)!];
+  for (const { atMs } of cases) {
+    const cutDonor = Math.floor(atMs) - 5;
+    // Senza i tempi calcolati il punto sarebbe un altro, o nessuno.
+    assert.notEqual(firstTrueHdSync(timePackets(raw, null), cutDonor), atMs);
+    assert.equal(firstTrueHdSync(timed, cutDonor), atMs);
+
+    const pl = plan(-cutDonor, { italian: 'all', referenceItalianSubs: 'drop' }, undefined, lacedDonor);
+    const out = join(outDir(), 'Film.mkv');
+    const build = await buildMerge({ reference, donor: lacedDonor, plan: pl, output: out });
+    const expected = build.tracks[2]!.expectedStartMs!;
+    assert.equal(expected, Math.floor(atMs) - cutDonor);
+    await verified(pl, build);
+    await commitBuild(build);
+    // Il primo blocco TrueHD del file finale è quel punto di sincronizzazione, entro il millisecondo.
+    const thd = firstBlocks(out).get(2)!;
+    assert.equal(thd.key, true);
+    assert.ok(Math.abs(thd.ms - (atMs - cutDonor)) <= 1, `${thd.ms} / ${atMs - cutDonor}`);
+  }
 });
 
 test('--edge-mismatch drop: tagli sui confini, anche prima della fine del video; i sottotitoli a cavallo si perdono', async () => {
