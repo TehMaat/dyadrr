@@ -4,6 +4,12 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.40.1] - 2026-12-18
+
+### Fixed
+
+- **Build**: a TrueHD Italian track that has to be cut at the start no longer stops the merge with `INPUT_UNREADABLE` ("no sync point within 1000 ms after the cut") when the file packs several TrueHD frames in one block (lacing), as some remuxes not made with MakeMKV do. ffmpeg gives a time only to the first frame of each block, and the sync points in the middle of a block were skipped; now they get the time of the block plus 1/1200 s for each frame before them, the same time mkvmerge gives them (#97).
+
 ## [0.40.0] - 2026-12-16
 
 ### Fixed
