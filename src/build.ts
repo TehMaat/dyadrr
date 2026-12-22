@@ -8,7 +8,8 @@ import { DyadrrError } from './codes.js';
 import type { Warning } from './decision.js';
 import * as explain from './explain.js';
 import type { InputFile, InputTrack, TrackType } from './inputs.js';
-import { isTextSubtitle, type Plan, type PlannedSubtitleTrack } from './plan.js';
+import { isTextSubtitle, type ExtraTrack, type Plan } from './plan.js';
+import { droppedReference } from './selection.js';
 import { DEFAULT_TOOLS, runTool, runToolStreaming, type RunOptions, type ToolName, type ToolPaths, type ToolResult } from './tools.js';
 
 // Costruzione del file finale (studio §6, §7, §13): dal piano ai comandi di
@@ -69,7 +70,7 @@ export interface FinalTrack {
   /** Solo sottotitoli: `none` per il testo e per i PGS non compressi nell'originale, altrimenti zlib, quella di mkvmerge. */
   compression: 'none' | 'zlib' | null;
   /**
-   * Solo audio italiano: inizio e fine attesi, sulla linea del tempo del
+   * Solo audio del donatore: inizio e fine attesi, sulla linea del tempo del
    * riferimento, entro un pacchetto del codec (§9.5). Per i sottotitoli non si sa:
    * dipende da dove cadono i sottotitoli.
    */
@@ -206,8 +207,30 @@ export interface Build {
 export const isTrueHd = (t: Pick<InputTrack, 'codec' | 'codecId'>) => t.codecId === 'A_TRUEHD' || /truehd/i.test(t.codec);
 export const isFlac = (t: Pick<InputTrack, 'codec' | 'codecId'>) => t.codecId === 'A_FLAC' || /^flac$/i.test(t.codec);
 
-/** Le tracce italiane prese, nell'ordine del file finale (§6.2). */
-function takenTracks(donor: InputFile, plan: Plan) {
+/** Tagli al millisecondo di una traccia (`--sync` e `--split` vogliono ms interi). */
+interface TrackCuts {
+  startCutMs: number | null;
+  endCutMs: number | null;
+  /**
+   * Una coda tagliata prima della fine del video (code diverse con `drop`):
+   * un sottotitolo a schermo nel taglio vi resterebbe fino alla fine del video.
+   */
+  endBeforeVideo: boolean;
+}
+
+/** Una traccia da prendere dal donatore, con i suoi tagli. */
+interface Taken {
+  track: InputTrack;
+  main: boolean;
+  /** Solo sottotitoli: PGS, e forced con la regola di §7 (per una traccia in più, il flag dell'originale). */
+  cls: { pgs: boolean; forced: boolean; commentary: boolean } | null;
+  /** Non italiana, presa con `--donor-tracks` (§8.1): mai predefinita, in coda al suo tipo. */
+  extra: boolean;
+  cuts: TrackCuts;
+}
+
+/** Le tracce prese dal donatore, nell'ordine del file finale (§6.2, §8.1). */
+function takenTracks(donor: InputFile, plan: Plan): { audio: Taken[]; subs: Taken[] } {
   const byId = (id: number) => {
     const t = donor.tracks.find((x) => x.id === id);
     if (!t) throw new DyadrrError('INTERNAL', `build: track ${id} of the plan is not in the donor`);
@@ -216,22 +239,28 @@ function takenTracks(donor: InputFile, plan: Plan) {
   // Prima la principale, poi le altre nell'ordine del donatore.
   const audioPlan = plan.audio.filter((a) => a.taken);
   const audio = [...audioPlan.filter((a) => a.role === 'main'), ...audioPlan.filter((a) => a.role !== 'main')]
-    .map((a) => ({ track: byId(a.id), main: a.role === 'main' }));
+    .map((a): Taken => ({ track: byId(a.id), main: a.role === 'main', cls: null, extra: false, cuts: cuts(plan) }));
   // Prima i forced, poi i completi.
   const subsPlan = plan.subtitles.filter((s) => s.taken);
   const subs = [...subsPlan.filter((s) => s.forced), ...subsPlan.filter((s) => !s.forced)]
-    .map((s) => ({ track: byId(s.id), cls: s }));
-  return { audio, subs };
+    .map((s): Taken => ({ track: byId(s.id), main: false, cls: s, extra: false, cuts: cuts(plan) }));
+  // Poi quelle in più, nell'ordine del donatore, ognuna con i suoi tagli.
+  const extra = (x: ExtraTrack, cls: (t: InputTrack) => Taken['cls']): Taken => {
+    const track = byId(x.id);
+    return { track, main: false, cls: cls(track), extra: true, cuts: cuts(plan, x) };
+  };
+  return {
+    audio: [...audio, ...(plan.selection?.audio ?? []).map((x) => extra(x, () => null))],
+    subs: [...subs, ...(plan.selection?.subtitles ?? []).map((x) => extra(x, (t) => ({ pgs: x.pgs, forced: t.forced, commentary: t.commentary })))],
+  };
 }
 
-/** Tagli al millisecondo (`--sync` e `--split` vogliono ms interi). */
-function cuts(plan: Plan) {
-  const startCutMs = plan.start.cutMs === null ? null : Math.round(plan.start.cutMs);
-  const endCutMs = plan.end.cutMs === null ? null : Math.round(plan.end.cutMs);
-  // Una coda tagliata prima della fine del video (code diverse con `drop`):
-  // un sottotitolo a schermo nel taglio vi resterebbe fino alla fine del video.
-  const endBeforeVideo = endCutMs !== null && endCutMs < Math.round(plan.film.endMs);
-  return { startCutMs, endCutMs, endBeforeVideo };
+/** I tagli dell'italiano, o quelli di una traccia in più. */
+function cuts(plan: Plan, extra?: ExtraTrack): TrackCuts {
+  const ms = (x: number | null) => (x === null ? null : Math.round(x));
+  const startCutMs = ms(extra ? extra.cutStartMs : plan.start.cutMs);
+  const endCutMs = ms(extra ? extra.cutEndMs : plan.end.cutMs);
+  return { startCutMs, endCutMs, endBeforeVideo: endCutMs !== null && endCutMs < Math.round(plan.film.endMs) };
 }
 
 /**
@@ -277,9 +306,7 @@ export function planBuild(
   assertNoPendingChoices(plan.choices);
   const S = plan.offsetMs;
   if (!Number.isInteger(S)) throw new DyadrrError('INTERNAL', `build: the offset ${S} ms is not an integer`);
-  const { startCutMs, endCutMs, endBeforeVideo } = cuts(plan);
   const { audio, subs } = takenTracks(donor, plan);
-  const cutDonor = startCutMs === null ? null : startCutMs - S;
 
   // Tracce dell'intermedio: prima l'audio, poi i sottotitoli, nell'ordine finale. Nel
   // primo intermedio l'ID di una traccia è la sua posizione.
@@ -287,7 +314,8 @@ export function planBuild(
     track: InputTrack;
     kind: 'audio' | 'subs';
     main: boolean;
-    cls: PlannedSubtitleTrack | null;
+    cls: Taken['cls'];
+    extra: boolean;
     /** Spostamenti delle due passate. */
     first: number;
     second: number;
@@ -297,9 +325,10 @@ export function planBuild(
   }
   const dropped: DroppedSubtitle[] = [];
   const items: Item[] = [
-    ...audio.map((a) => ({ ...a, kind: 'audio' as const, cls: null })),
-    ...subs.map((p) => ({ ...p, kind: 'subs' as const, main: false })),
-  ].map(({ track, kind, main, cls }): Item => {
+    ...audio.map((a) => ({ ...a, kind: 'audio' as const })),
+    ...subs.map((p) => ({ ...p, kind: 'subs' as const })),
+  ].map(({ track, kind, main, cls, extra, cuts: { startCutMs, endCutMs, endBeforeVideo } }): Item => {
+    const cutDonor = startCutMs === null ? null : startCutMs - S;
     const span = trackSpan(donor, track);
     const cut = cutAtStart(donor, track, cutDonor);
     // Dove riparte la traccia, nel donatore: il taglio, o per TrueHD il
@@ -335,7 +364,7 @@ export function planBuild(
       if (atStart) dropped.push({ trackId: track.id, edge: 'start', cutMs: startCutMs!, subtitleStartMs: atStart.startMs + S });
     }
     const expectedStartMs = kind === 'subs' ? null : from !== null ? from + S : span.start + S;
-    return { track, kind, main, cls, first, second, endMs, expectedStartMs };
+    return { track, kind, main, cls, extra, first, second, endMs, expectedStartMs };
   });
 
   const steps: BuildStep[] = [];
@@ -391,14 +420,15 @@ export function planBuild(
   // (mkvmerge non sa dividere le tracce FLAC). Ogni gruppo è un file.
   interface Part { file: string; members: number[] }
   const parts: Part[] = [];
-  if (endCutMs === null) {
+  if (items.every((x) => x.endMs === null)) {
     parts.push({ file: current, members: items.map((_, i) => i) });
   } else {
-    const flac = items.map((x, i) => ({ x, i })).filter(({ x }) => x.kind === 'audio' && isFlac(x.track));
-    const groups = new Map<number, number[]>();
+    // Una traccia in più può non avere il taglio finale (§8.1): il suo gruppo si copia senza `--split`, FLAC compreso.
+    const groups = new Map<number | null, number[]>();
+    const flac = new Map<number, number[]>();
     items.forEach((x, i) => {
-      if (x.kind === 'audio' && isFlac(x.track)) return;
-      groups.set(x.endMs!, [...(groups.get(x.endMs!) ?? []), i]);
+      if (x.kind === 'audio' && isFlac(x.track) && x.endMs !== null) flac.set(x.endMs, [...(flac.get(x.endMs) ?? []), i]);
+      else groups.set(x.endMs, [...(groups.get(x.endMs) ?? []), i]);
     });
     const pending: BuildStep[] = [];
     [...groups].forEach(([at, members], g) => {
@@ -411,17 +441,17 @@ export function planBuild(
         done: [],
         args: [
           ...MKVMERGE_COMMON, '-o', file, '--title', '',
-          '--split', `parts:00:00:00.000-${splitTimestamp(at)}`,
+          ...(at === null ? [] : ['--split', `parts:00:00:00.000-${splitTimestamp(at)}`]),
           ...selection(members.map((i) => ({ kind: items[i]!.kind, id: i }))),
           ...compression(members.map((i) => ({ track: items[i]!.track, id: i }))),
           current,
         ],
       });
     });
-    if (flac.length > 0) {
+    [...flac].forEach(([at, members], g) => {
       // `-copyts`: senza, ffmpeg riporterebbe la traccia a zero e perderebbe lo spostamento.
-      const file = join(jobDir, 'italian-end-flac.mka');
-      parts.push({ file, members: flac.map(({ i }) => i) });
+      const file = join(jobDir, g === 0 ? 'italian-end-flac.mka' : `italian-end-flac-${g + 1}.mka`);
+      parts.push({ file, members });
       pending.push({
         phase: 'intermediate',
         tool: 'ffmpeg',
@@ -429,24 +459,23 @@ export function planBuild(
         done: [],
         args: [
           '-v', 'error', '-nostdin', '-y', '-copyts', '-i', current,
-          ...flac.flatMap(({ i }) => ['-map', `0:${i}`]),
-          '-map_chapters', '-1', '-c', 'copy', '-to', (endCutMs / 1000).toFixed(3), '-f', 'matroska', file,
+          ...members.flatMap((i) => ['-map', `0:${i}`]),
+          '-map_chapters', '-1', '-c', 'copy', '-to', (at / 1000).toFixed(3), '-f', 'matroska', file,
         ],
       });
-    }
+    });
     pending[pending.length - 1]!.done.push(current);
     steps.push(...pending);
   }
 
   // 4. Unione finale (§6.2).
   // I PGS italiani del riferimento tenuti restano dopo quelli del donatore, mai predefiniti (§7).
-  const droppedReference = plan.referenceItalianSubtitles.filter((s) => s.kept === false).map((s) => s.id);
   for (const s of plan.referenceItalianSubtitles) {
     if (s.kept === null) throw new DyadrrError('INTERNAL', 'build: --reference-italian-subs is still pending');
   }
-  const refTracks = reference.tracks.filter((t) => !droppedReference.includes(t.id));
-  const refSubtitles = reference.tracks.filter((t) => t.type === 'subtitles');
-  const defaultSubs = items.find((x) => x.kind === 'subs' && x.cls!.forced && !x.cls!.commentary)?.track.id ?? null;
+  const droppedIds = droppedReference(plan);
+  const refTracks = reference.tracks.filter((t) => !droppedIds.includes(t.id));
+  const defaultSubs = items.find((x) => x.kind === 'subs' && !x.extra && x.cls!.forced && !x.cls!.commentary)?.track.id ?? null;
 
   const out = join(jobDir, outputName);
   const args: string[] = [...MKVMERGE_COMMON, '-o', out];
@@ -456,11 +485,13 @@ export function planBuild(
     args.push(...flag('--forced-display-flag', t.id, t.forced));
     if (t.type === 'subtitles' && uncompressed(t)) args.push('--compression', `${t.id}:none`);
   }
-  if (droppedReference.length > 0) {
-    args.push(...(droppedReference.length === refSubtitles.length
-      ? ['--no-subtitles']
-      : ['--subtitle-tracks', `!${droppedReference.join(',')}`]));
-  }
+  const without = (type: TrackType, option: string, none: string) => {
+    const all = reference.tracks.filter((t) => t.type === type);
+    const out = all.filter((t) => droppedIds.includes(t.id));
+    if (out.length > 0) args.push(...(out.length === all.length ? [none] : [option, `!${out.map((t) => t.id).join(',')}`]));
+  };
+  without('audio', '--audio-tracks', '--no-audio');
+  without('subtitles', '--subtitle-tracks', '--no-subtitles');
   args.push(reference.path);
   // Intermedi: niente capitoli né tag; default l'audio principale e il primo sottotitolo forced.
   const where = new Map<number, string>();
@@ -477,7 +508,8 @@ export function planBuild(
   });
 
   // Ordine (§6.2): video, audio italiano, audio del riferimento, sottotitoli
-  // italiani (forced, poi completi), sottotitoli del riferimento.
+  // italiani (forced, poi completi), sottotitoli del riferimento. Le tracce in
+  // più (§8.1) in coda al loro tipo: quelle di sempre restano dove sono.
   const finalTrack = (source: TrackSource, t: InputTrack, extra: Partial<FinalTrack> = {}): FinalTrack => ({
     source,
     sourceTrackId: t.id,
@@ -500,9 +532,9 @@ export function planBuild(
       tracks.push(finalTrack('reference', t, { default: type === 'video' && t.id === reference.video.trackId }));
     }
   };
-  const addItalian = (kind: Item['kind']) => {
+  const addDonor = (kind: Item['kind'], extra: boolean) => {
     items.forEach((x, i) => {
-      if (x.kind !== kind) return;
+      if (x.kind !== kind || x.extra !== extra) return;
       order.push(where.get(i)!);
       const end = x.track.endMs ?? trackSpan(donor, x.track).end;
       tracks.push(finalTrack('donor', x.track, {
@@ -514,12 +546,15 @@ export function planBuild(
     });
   };
   addReference('video');
-  addItalian('audio');
+  addDonor('audio', false);
   addReference('audio');
-  addItalian('subs');
+  addDonor('audio', true);
+  addDonor('subs', false);
   addReference('subtitles');
+  addDonor('subs', true);
   args.push('--track-order', order.join(','));
   steps.push({ phase: 'merge', tool: 'mkvmerge', output: out, done: parts.map((p) => p.file), args });
+  const { startCutMs, endCutMs } = cuts(plan);
   return { startCutMs, endCutMs, steps, file: out, tracks, droppedSubtitles: dropped };
 }
 
@@ -679,13 +714,13 @@ export async function readCutFacts(donor: InputFile, plan: Plan, options: { tool
   const tools = options.tools ?? DEFAULT_TOOLS;
   const run = { signal: options.signal };
   const S = plan.offsetMs;
-  const { startCutMs, endCutMs, endBeforeVideo } = cuts(plan);
   const { audio, subs } = takenTracks(donor, plan);
-  const cutDonor = startCutMs === null ? null : startCutMs - S;
+  const inDonor = (startCutMs: number | null) => (startCutMs === null ? null : startCutMs - S);
   const trueHdSyncMs = new Map<number, number>();
   const subtitlesAtCuts: SubtitleAtCut[] = [];
 
-  for (const { track } of audio) {
+  for (const { track, cuts: { startCutMs } } of audio) {
+    const cutDonor = inDonor(startCutMs);
     if (!isTrueHd(track) || !cutAtStart(donor, track, cutDonor)) continue;
     const packets = await probePackets(donor, track, cutDonor! - TRUEHD_SYNC_SEARCH_MS, cutDonor! + TRUEHD_SYNC_SEARCH_MS, tools, run);
     const at = firstTrueHdSync(packets, cutDonor!);
@@ -695,15 +730,16 @@ export async function readCutFacts(donor: InputFile, plan: Plan, options: { tool
     trueHdSyncMs.set(track.id, at);
   }
 
-  const edges: { edge: 'start' | 'end'; atMs: number }[] = [];
-  if (cutDonor !== null) edges.push({ edge: 'start', atMs: cutDonor });
-  if (endBeforeVideo) edges.push({ edge: 'end', atMs: endCutMs! - S });
-  for (const { track, cls } of subs) {
+  for (const { track, cls, cuts: { startCutMs, endCutMs, endBeforeVideo } } of subs) {
+    const cutDonor = inDonor(startCutMs);
+    const edges: { edge: 'start' | 'end'; atMs: number }[] = [];
+    if (cutDonor !== null) edges.push({ edge: 'start', atMs: cutDonor });
+    if (endBeforeVideo) edges.push({ edge: 'end', atMs: endCutMs! - S });
     for (const { edge, atMs } of edges) {
       if (edge === 'start' && !cutAtStart(donor, track, cutDonor)) continue;
-      if (edge === 'end' && !cls.pgs) continue;
+      if (edge === 'end' && !cls!.pgs) continue;
       const packets = await probePackets(donor, track, atMs - SUBTITLE_LOOKBACK_MS, atMs, tools, run);
-      const start = cls.pgs ? subtitleOnScreen(packets, atMs) : textOnScreen(packets, atMs);
+      const start = cls!.pgs ? subtitleOnScreen(packets, atMs) : textOnScreen(packets, atMs);
       if (start !== null) subtitlesAtCuts.push({ trackId: track.id, edge, startMs: start });
     }
   }
@@ -714,18 +750,18 @@ export async function readCutFacts(donor: InputFile, plan: Plan, options: { tool
 
 export interface SpaceRequirement {
   requiredBytes: number;
-  /** Le tracce italiane prese, dai tag statistici o, se mancano, la dimensione intera del donatore. */
+  /** Le tracce prese dal donatore, dai tag statistici o, se mancano, la dimensione intera del donatore. */
   italianBytes: number;
   italianEstimated: boolean;
 }
 
 /**
  * Spazio libero necessario sul disco del file finale (§13): il riferimento,
- * le tracce italiane due volte (gli intermedi e il file finale) e un margine.
+ * le tracce del donatore due volte (gli intermedi e il file finale) e un margine.
  */
 export function requiredSpace(reference: InputFile, donor: InputFile, plan: Plan): SpaceRequirement {
-  const ids = [...plan.audio.filter((a) => a.taken).map((a) => a.id), ...plan.subtitles.filter((s) => s.taken).map((s) => s.id)];
-  const sizes = ids.map((id) => donor.tracks.find((t) => t.id === id)?.statistics?.bytes ?? null);
+  const { audio, subs } = takenTracks(donor, plan);
+  const sizes = [...audio, ...subs].map(({ track }) => track.statistics?.bytes ?? null);
   const estimated = sizes.some((b) => b === null);
   const italianBytes = estimated ? donor.fingerprint.size : sizes.reduce<number>((sum, b) => sum + b!, 0);
   return {

@@ -16,6 +16,7 @@ import { loadCalibration, type Calibration } from './calibration.js';
 import {
   CHOICES,
   CHOICE_NAMES,
+  PRUDENT_CHOICES,
   assertNoPendingChoices,
   readGivenChoices,
   type ChoiceName,
@@ -55,6 +56,7 @@ import {
   type ReportReason,
   type ReportWarning,
 } from './report.js';
+import { NO_SELECTION, parseTrackList, type TrackSelection } from './selection.js';
 import { DEFAULT_TOOLS, checkTools, type ToolPaths, type ToolVersions } from './tools.js';
 import { VIDEO_CHECK, type VideoCheckMode } from './video.js';
 import { VerifyFailedError, verifyBuild, type Verification } from './verify.js';
@@ -85,6 +87,8 @@ Options:
   --video-offset accept            merge at the offset of the video (when the analysis says so)
   --video-check off|diagnose|merge read the video when the checkpoints contradict (default off)
   --inputs keep|delete             the two inputs after a verified merge (merge; default: ask, else keep)
+  --donor-tracks <id,id,...>       audio and subtitle tracks to take from the file with the Italian audio (merge)
+  --reference-tracks <id,...>|none audio and subtitle tracks to keep of the file with the better video (merge)
   --credits-start <h:mm:ss>        where the end credits of the reference video start, instead of the measured start
   --common-start <h:mm:ss>         where the common material starts, within the measured one
   --common-end <h:mm:ss>           where the common material ends, within the measured one
@@ -117,10 +121,10 @@ export interface CliEnvironment {
 
 // ---------------------------------------------------------------- argomenti
 
-const STRING_OPTIONS = ['output', 'report', 'original-language', 'temp-dir', 'expect', 'expect-scope', 'progress', 'inputs', 'video-check', 'credits-start', 'common-start', 'common-end'] as const;
+const STRING_OPTIONS = ['output', 'report', 'original-language', 'temp-dir', 'expect', 'expect-scope', 'progress', 'inputs', 'video-check', 'donor-tracks', 'reference-tracks', 'credits-start', 'common-start', 'common-end'] as const;
 /** Il nome di ogni scelta senza i due trattini (`edge-mismatch`). */
 const choiceOption = (name: ChoiceName) => CHOICES[name].option.slice(2);
-const MERGE_ONLY = ['output', 'temp-dir', 'expect', 'expect-scope', 'inputs'] as const;
+const MERGE_ONLY = ['output', 'temp-dir', 'expect', 'expect-scope', 'inputs', 'donor-tracks', 'reference-tracks'] as const;
 
 /**
  * Che cosa confronta `--expect` (§10, dalla 0.38.0): `all`, tutto come prima; `inputs`, solo le
@@ -155,6 +159,8 @@ interface Arguments {
   choices: RawChoices;
   inputs: string | null;
   videoCheck: string | null;
+  donorTracks: string | null;
+  referenceTracks: string | null;
   creditsStart: string | null;
   commonStart: string | null;
   commonEnd: string | null;
@@ -216,6 +222,8 @@ function parseArguments(argv: readonly string[]): Arguments {
     })),
     inputs: values.inputs ?? null,
     videoCheck: values['video-check'] ?? null,
+    donorTracks: values['donor-tracks'] ?? null,
+    referenceTracks: values['reference-tracks'] ?? null,
     creditsStart: values['credits-start'] ?? null,
     commonStart: values['common-start'] ?? null,
     commonEnd: values['common-end'] ?? null,
@@ -331,6 +339,7 @@ interface State {
   videoCheck: ReportArguments['videoCheck'];
   creditsStartMs: number | null;
   commonBounds: GivenBounds;
+  selection: TrackSelection;
 }
 
 const emptyState = (): State => ({
@@ -350,6 +359,7 @@ const emptyState = (): State => ({
   videoCheck: { value: 'off', origin: 'default' },
   creditsStartMs: null,
   commonBounds: { startMs: null, endMs: null },
+  selection: NO_SELECTION,
 });
 
 const inputChanged = (differences: string[]) =>
@@ -444,6 +454,10 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
       startMs: a.commonStart === null ? null : parseClockOption('--common-start', a.commonStart),
       endMs: a.commonEnd === null ? null : parseClockOption('--common-end', a.commonEnd),
     };
+    state.selection = {
+      donor: a.donorTracks === null ? null : parseTrackList('--donor-tracks', a.donorTracks),
+      reference: a.referenceTracks === null ? null : parseTrackList('--reference-tracks', a.referenceTracks, true),
+    };
     const inputsChoice = a.mode === 'merge' ? readInputsChoice(a.inputs, io.env) : null;
     const tools = io.tools ?? DEFAULT_TOOLS;
     state.tools = await checkTools(tools);
@@ -505,6 +519,7 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
       videoCheck: state.videoCheck.value,
       creditsStartMs: state.creditsStartMs,
       commonBounds: state.commonBounds,
+      selection: state.selection,
     });
     state.analysis = analysis;
     state.plan = analysis.plan;
@@ -524,6 +539,25 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
       // ricalcolando il piano dopo ogni risposta (§10).
       let plan = analysis.plan!;
       const given: GivenChoices = { ...state.choices };
+      const planWith = (choices: GivenChoices, selection: TrackSelection) => {
+        const common = { ...analysis.measurement!.boundaries!, continuesElsewhere: analysis.report.commonMaterial?.continuesElsewhere };
+        return planPair(reference, donor, offsetMs, common, choices, cal, { tools, signal, offsetFromVideo: d.offset!.source === 'video', selection });
+      };
+
+      // Con un'analisi confermata, una scelta nata solo dall'elenco delle
+      // tracce non era nel report: non ferma il merge, vale il valore prudente (§8.1).
+      while (expected && state.selection.donor) {
+        const born = (Object.keys(PRUDENT_CHOICES) as (keyof typeof PRUDENT_CHOICES)[]).filter((n) => plan.pending.includes(n));
+        if (born.length === 0) break;
+        const confirmed = expected.choices.find((c) => c.name === 'italian');
+        const italian = given.italian ?? (confirmed && 'value' in confirmed ? { value: confirmed.value as 'all' | 'main', origin: confirmed.origin } : undefined);
+        const without = await planWith({ ...given, ...(italian ? { italian } : {}) }, { donor: null, reference: state.selection.reference });
+        const name = born.find((n) => !without.choices.find((c) => c.name === n)!.needed);
+        if (name === undefined) break;
+        (given as Record<string, unknown>)[name] = { value: PRUDENT_CHOICES[name], origin: 'default' };
+        plan = await planWith(given, state.selection);
+        state.plan = plan;
+      }
       while (ask) {
         const name = PROMPT_ORDER.find((n) => plan.pending.includes(n));
         if (name === undefined) break;
@@ -544,8 +578,7 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
         } while (answer !== null && !values.includes(answer));
         if (answer === null) break;
         (given as Record<string, unknown>)[name] = { value: answer, origin: 'prompt' };
-        const common = { ...analysis.measurement!.boundaries!, continuesElsewhere: analysis.report.commonMaterial?.continuesElsewhere };
-        plan = await planPair(reference, donor, offsetMs, common, given, cal, { tools, signal, offsetFromVideo: d.offset!.source === 'video' });
+        plan = await planWith(given, state.selection);
         state.plan = plan;
       }
       assertNoPendingChoices(plan.choices);
@@ -763,6 +796,8 @@ function assemble(x: {
     creditsStartMs: state.creditsStartMs,
     commonStartMs: state.commonBounds.startMs,
     commonEndMs: state.commonBounds.endMs,
+    donorTracks: state.selection.donor,
+    referenceTracks: state.selection.reference,
   };
   const sections = state.analysis ? analysisSections(state.analysis) : { roles: null, measurement: null, checks: [] };
   const sourced = (list: readonly Warning[] | undefined, source: ReportWarning['source']): ReportWarning[] =>

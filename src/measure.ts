@@ -40,6 +40,7 @@ import {
 import { isCommentaryOrDescription, mainItalianTrack, type InputFile, type InputTrack } from './inputs.js';
 import { trackLanguage } from './languages.js';
 import { planPair, type Plan } from './plan.js';
+import { checkSelection, type TrackSelection } from './selection.js';
 import { DEFAULT_TOOLS, type ToolPaths } from './tools.js';
 import {
   VIDEO_SEARCH_MS,
@@ -1388,6 +1389,8 @@ export interface PairAnalysis {
 export interface AnalyzeOptions extends MeasureOptions {
   /** Scelte indicate da opzione o variabile d'ambiente; quelle che mancano restano in sospeso. */
   choices?: GivenChoices;
+  /** Tracce scelte una per una nel merge (§8.1): si controllano prima di misurare, e il piano è quello dell'italiano scelto. */
+  selection?: TrackSelection;
 }
 
 /**
@@ -1408,6 +1411,7 @@ export async function analyzePair(
   // --credits-start, --common-start e --common-end dentro il video del riferimento, prima di leggere gigabyte.
   if (options.creditsStartMs != null) checkCreditsStart(options.creditsStartMs, files[roles.reference]);
   if (options.commonBounds) checkGivenBounds(options.commonBounds, files[roles.reference]);
+  if (options.selection) checkSelection(options.selection, files[roles.reference], files[roles.donor]);
   const measurement = await measurePair(files, roles, structure.measureLanguage!.language, cal, options);
   const report = decide({ files, originalLanguage, ...decisionMeasures(measurement) }, cal);
   if (report.decision !== 'eligible') return { report, measurement, plan: null, ending: null };

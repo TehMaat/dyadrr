@@ -14,6 +14,7 @@ import * as explain from './explain.js';
 import type { Explanation } from './explain.js';
 import { isCommentaryOrDescription, mainItalianTrack, type InputFile, type InputTrack } from './inputs.js';
 import { ITALIAN, isItalian, trackLanguage } from './languages.js';
+import type { TrackSelection } from './selection.js';
 import { DEFAULT_TOOLS, type ToolPaths } from './tools.js';
 
 // Piano di inizio e fine (studio §5, §7, §8, §10.1): dallo S definitivo e dai
@@ -81,6 +82,8 @@ export interface PlanInput {
   cutLevels?: readonly CutLevel[];
   /** S viene dal video (§4.10, §9.6): serve la conferma `--video-offset`. */
   offsetFromVideo?: boolean;
+  /** Tracce scelte una per una (§8.1), già controllate (`checkSelection`). */
+  selection?: TrackSelection;
 }
 
 /**
@@ -161,6 +164,39 @@ export interface ReferenceItalianSubtitle extends SubtitleClass {
   kept: boolean | null;
 }
 
+/**
+ * Una traccia non italiana presa dal donatore con `--donor-tracks` (§8.1):
+ * stesso S e stessi tagli dell'italiano. Tempi sulla linea del tempo del
+ * riferimento; `null` se dipendono da una scelta in sospeso.
+ */
+export interface ExtraTrack {
+  id: number;
+  language: string | null;
+  name: string | null;
+  startMs: number | null;
+  endMs: number | null;
+  /** Punti di taglio di questa traccia; `null` se lì non si taglia. */
+  cutStartMs: number | null;
+  cutEndMs: number | null;
+  /** Fine della traccia prima del taglio. */
+  sourceEndMs: number;
+}
+
+export interface ExtraSubtitle extends ExtraTrack {
+  pgs: boolean;
+  text: boolean;
+}
+
+/** Le tracce scelte una per una (§8.1), con quello che ne viene oltre all'italiano. */
+export interface PlannedSelection extends TrackSelection {
+  /** Audio non italiano preso dal donatore, nell'ordine del donatore. */
+  audio: ExtraTrack[];
+  /** Sottotitoli non italiani presi dal donatore, nell'ordine del donatore. */
+  subtitles: ExtraSubtitle[];
+  /** Tracce audio e sottotitoli del riferimento che `--reference-tracks` non elenca. */
+  referenceDropped: number[];
+}
+
 /** Quello che succede con un valore di una scelta (§10.1). */
 export interface ChoiceEffect {
   value: string;
@@ -189,6 +225,8 @@ export interface Plan {
   audio: PlannedAudioTrack[];
   subtitles: PlannedSubtitleTrack[];
   referenceItalianSubtitles: ReferenceItalianSubtitle[];
+  /** Tracce scelte una per una (§8.1, dalla 0.41.0); `null` senza `--donor-tracks` e `--reference-tracks`. */
+  selection: PlannedSelection | null;
   /** Tutte le scelte, con l'effetto di ogni valore per quelle necessarie. */
   choices: PlanChoice[];
   /** Scelte necessarie in sospeso: il merge le chiede, o si ferma con `CHOICE_REQUIRED`. */
@@ -279,9 +317,21 @@ interface Timeline {
   /** Lati con il taglio al confine imposto (decisione 10). */
   forced: { start: boolean; end: boolean };
   italianAudio: InputTrack[];
+  /** Le tracce tra cui si decide: tutte quelle italiane, o quelle di `--donor-tracks` (§8.1). */
+  eligible: InputTrack[];
   main: InputTrack;
   /** Inizio e fine di ogni traccia audio italiana, sulla linea del tempo del riferimento. */
   extents: Map<number, { start: number; end: number }>;
+}
+
+/**
+ * Inizio e fine di una traccia del donatore sulla linea del tempo del
+ * riferimento. La fine è quella dell'ultimo pacchetto, se è stata letta in
+ * coda; altrimenti dai tag statistici.
+ */
+function extent(donor: PlanFile, t: InputTrack, S: number): { start: number; end: number } {
+  const span = trackSpan(donor, t);
+  return { start: round3(span.start + S), end: round3((t.endMs ?? span.end) + S) };
 }
 
 /** Il film, il materiale in comune e le tracce audio italiane, sulla linea del tempo del riferimento. */
@@ -290,13 +340,11 @@ function timeline(input: Omit<PlanInput, 'choices' | 'cutLevels'>): Timeline {
   const refVideo = reference.tracks.find((t) => t.id === reference.video.trackId);
   const filmStart = refVideo?.startMs ?? reference.startTimeMs ?? 0;
   const italianAudio = donor.tracks.filter((t) => t.type === 'audio' && isItalian(t));
-  const main = mainItalianTrack(italianAudio);
+  const chosen = input.selection?.donor;
+  const eligible = chosen ? italianAudio.filter((t) => chosen.includes(t.id)) : italianAudio;
+  const main = mainItalianTrack(eligible);
   if (main === null) throw new DyadrrError('INTERNAL', 'plan: the donor has no Italian audio track');
-  // La fine è quella dell'ultimo pacchetto, se è stata letta in coda; altrimenti dai tag statistici.
-  const extents = new Map(italianAudio.map((t) => {
-    const span = trackSpan(donor, t);
-    return [t.id, { start: round3(span.start + S), end: round3((t.endMs ?? span.end) + S) }];
-  }));
+  const extents = new Map(italianAudio.map((t) => [t.id, extent(donor, t, S)]));
   return {
     S,
     film: { startMs: filmStart, endMs: round3(filmStart + reference.video.durationMs) },
@@ -311,6 +359,7 @@ function timeline(input: Omit<PlanInput, 'choices' | 'cutLevels'>): Timeline {
         !!input.commonMaterial.manual?.end,
     },
     italianAudio,
+    eligible,
     main,
     extents,
   };
@@ -324,6 +373,7 @@ interface Context extends Timeline {
   sdrOnHdr: boolean;
   levels: readonly CutLevel[];
   offsetFromVideo: boolean;
+  selection: TrackSelection;
 }
 
 function context(input: PlanInput, cal: Calibration): Context {
@@ -337,6 +387,7 @@ function context(input: PlanInput, cal: Calibration): Context {
     sdrOnHdr: input.donor.video.hdr === 'SDR' && input.reference.video.hdr !== 'SDR',
     levels: input.cutLevels ?? [],
     offsetFromVideo: input.offsetFromVideo ?? false,
+    selection: input.selection ?? { donor: null, reference: null },
   };
 }
 
@@ -360,7 +411,8 @@ interface Layout {
   italianStart: number | null;
   italianEnd: number | null;
   cutLevel: number | null;
-  referenceSubtitlesKept: boolean | null;
+  /** PGS italiani del riferimento tenuti; `null` con `--reference-italian-subs` in sospeso. */
+  referenceSubtitlesKept: number[] | null;
   warnings: Warning[];
 }
 
@@ -386,9 +438,11 @@ function layout(ctx: Context, values: Partial<Record<ChoiceName, string>>): Layo
   // Merge allo spostamento del video (§10.1): solo una conferma, non cambia il piano.
   value('videoOffset', ctx.offsetFromVideo);
 
-  // Tracce audio (§8): con una sola traccia italiana non c'è niente da scegliere.
-  const italian = value('italian', ctx.italianAudio.length > 1);
-  const taken = ctx.italianAudio.length === 1 || italian === 'all' ? ctx.italianAudio
+  // Tracce audio (§8): con una sola traccia italiana, o con --donor-tracks (§8.1), non c'è niente da scegliere.
+  const donorChosen = ctx.selection.donor;
+  const referenceChosen = ctx.selection.reference;
+  const italian = value('italian', !donorChosen && ctx.italianAudio.length > 1);
+  const taken = donorChosen || ctx.italianAudio.length === 1 || italian === 'all' ? ctx.eligible
     : italian === 'main' ? [ctx.main]
     : null;
   if (italian === 'main') {
@@ -471,20 +525,23 @@ function layout(ctx: Context, values: Partial<Record<ChoiceName, string>>): Layo
   }
 
   // Sottotitoli (§7).
-  const subs = ctx.donorSubtitles.filter((s) => s.pgs || s.text);
-  for (const s of ctx.donorSubtitles.filter((x) => !x.pgs && !x.text)) {
+  const usable = ctx.donorSubtitles.filter((s) => s.pgs || s.text);
+  const subs = usable.filter((s) => !donorChosen || donorChosen.includes(s.id));
+  // Una traccia esclusa con --donor-tracks è una scelta, non una perdita da segnalare (§8.1).
+  for (const s of donorChosen ? [] : ctx.donorSubtitles.filter((x) => !x.pgs && !x.text)) {
     warn('ITALIAN_SUBS_NOT_PGS', `Italian subtitle track ${s.id} of the donor is neither PGS nor text: dropped`, s.id, explain.italianSubsDropped(s.id));
   }
-  const refSubs = value('referenceItalianSubs', ctx.referenceItalianPgs.length > 0);
-  if (ctx.referenceItalianPgs.length > 0) {
+  const refSubs = value('referenceItalianSubs', !referenceChosen && ctx.referenceItalianPgs.length > 0);
+  if (!referenceChosen && ctx.referenceItalianPgs.length > 0) {
     const what = refSubs === 'keep' ? 'kept after the donor ones, never default'
       : refSubs === 'drop' ? 'dropped'
       : 'kept or dropped with --reference-italian-subs';
     warn('REFERENCE_HAS_ITALIAN_SUBS', `the reference already has ${ctx.referenceItalianPgs.length} Italian PGS track(s): ${what}`, ctx.referenceItalianPgs.length,
       explain.referenceHasItalianSubs(ctx.referenceItalianPgs.length, refSubs === undefined ? null : refSubs === 'keep'));
   }
-  if (ctx.referenceForcedOther.length > 0 && !subs.some((s) => s.forced)) {
-    const ids = ctx.referenceForcedOther.map((s) => `${s.id} (${s.language ?? 'und'})`).join(', ');
+  const forcedOther = ctx.referenceForcedOther.filter((s) => !referenceChosen || referenceChosen.includes(s.id));
+  if (forcedOther.length > 0 && !usable.some((s) => s.forced)) {
+    const ids = forcedOther.map((s) => `${s.id} (${s.language ?? 'und'})`).join(', ');
     warn('NO_FORCED_ITALIAN_SUBS', `the reference has forced subtitles (track ${ids}) but the donor has no forced Italian subtitles`, undefined, explain.noForcedItalianSubs());
   }
   if (subs.some((s) => s.pgs) && ctx.sdrOnHdr) {
@@ -504,7 +561,8 @@ function layout(ctx: Context, values: Partial<Record<ChoiceName, string>>): Layo
     italianStart,
     italianEnd,
     cutLevel: cutLevel === null ? null : round2(cutLevel),
-    referenceSubtitlesKept: refSubs === undefined ? (ctx.referenceItalianPgs.length > 0 ? null : false) : refSubs === 'keep',
+    referenceSubtitlesKept: needed.has('referenceItalianSubs') && refSubs === undefined ? null
+      : ctx.referenceItalianPgs.map((s) => s.id).filter((id) => (referenceChosen ? referenceChosen.includes(id) : refSubs === 'keep')),
     warnings,
   };
 }
@@ -531,8 +589,54 @@ export function startCuts(input: Omit<PlanInput, 'choices' | 'cutLevels'>): { at
   const ctx = timeline(input);
   const points = [...new Set([ctx.film.startMs, ctx.common.startMs])];
   return points
-    .map((ms) => ({ atMs: ms, trackIds: ctx.italianAudio.filter((t) => crosses(ctx, t, ms)).map((t) => t.id) }))
+    .map((ms) => ({ atMs: ms, trackIds: ctx.eligible.filter((t) => crosses(ctx, t, ms)).map((t) => t.id) }))
     .filter((c) => c.trackIds.length > 0);
+}
+
+/**
+ * Inizio, fine e tagli di una traccia in più (§8.1). Dove l'italiano si
+ * taglia, si taglia lì anche lei; dove l'italiano non ha niente da tagliare ma
+ * lei va oltre, valgono le stesse regole con il valore prudente della scelta,
+ * salvo un `keep` dato a mano. Non cambia il piano e non chiede niente.
+ */
+function extraTrack(ctx: Context, top: Layout, given: Partial<Record<ChoiceName, string>>, donor: PlanFile, t: InputTrack): ExtraTrack {
+  const { film, common, forced } = ctx;
+  const { start, end } = extent(donor, t, ctx.S);
+  const beyondStart = mismatch(common.startMs - Math.max(start, film.startMs)) > 0 && given.edgeMismatch !== 'keep';
+  const beyondEnd = mismatch(Math.min(end, film.endMs) - common.endMs) > 0 && given.edgeMismatch !== 'keep';
+  const startAt = cutMs(top.startCut) ?? (forced.start || beyondStart ? common.startMs : film.startMs);
+  const endAt = cutMs(top.endCut) ?? (
+    forced.end || beyondEnd ? common.endMs
+    : end - film.endMs > PLAN_PRECISION_MS && given.tail !== 'keep' ? film.endMs
+    : null);
+  const cutStartMs = top.startCut.kind !== 'pending' && start < startAt ? startAt : null;
+  const cutEndMs = top.endCut.kind !== 'pending' && endAt !== null && end > endAt ? endAt : null;
+  return {
+    id: t.id,
+    language: trackLanguage(t),
+    name: t.name,
+    startMs: top.startCut.kind === 'pending' ? null : cutStartMs ?? start,
+    endMs: top.endCut.kind === 'pending' ? null : cutEndMs ?? end,
+    cutStartMs,
+    cutEndMs,
+    sourceEndMs: end,
+  };
+}
+
+/** Quello che viene dagli elenchi di tracce, oltre all'italiano (§8.1); `null` senza elenchi. */
+function plannedSelection(ctx: Context, top: Layout, given: Partial<Record<ChoiceName, string>>, input: PlanInput): PlannedSelection | null {
+  const { donor, reference } = ctx.selection;
+  if (!donor && !reference) return null;
+  const extra = (type: InputTrack['type']) =>
+    input.donor.tracks.filter((t) => t.type === type && !isItalian(t) && donor?.includes(t.id));
+  return {
+    donor,
+    reference,
+    audio: extra('audio').map((t) => extraTrack(ctx, top, given, input.donor, t)),
+    subtitles: extra('subtitles').map((t) => ({ ...extraTrack(ctx, top, given, input.donor, t), pgs: isPgs(t), text: isTextSubtitle(t) })),
+    referenceDropped: reference === null ? []
+      : input.reference.tracks.filter((t) => t.type !== 'video' && !reference.includes(t.id)).map((t) => t.id),
+  };
 }
 
 /**
@@ -560,8 +664,7 @@ export function planMerge(input: PlanInput, cal: Calibration): Plan {
         italianStartMs: l.italianStart,
         italianEndMs: l.italianEnd,
         audioTrackIds: l.taken?.map((t) => t.id) ?? null,
-        referenceSubtitleTrackIds: l.referenceSubtitlesKept === null ? null
-          : l.referenceSubtitlesKept ? ctx.referenceItalianPgs.map((s) => s.id) : [],
+        referenceSubtitleTrackIds: l.referenceSubtitlesKept,
         warnings: l.warnings.map((w) => w.code),
       };
     }),
@@ -608,8 +711,9 @@ export function planMerge(input: PlanInput, cal: Calibration): Plan {
       taken: top.taken === null ? null : top.taken.includes(t),
       ...trackTime(t),
     })),
-    subtitles: ctx.donorSubtitles.map((s) => ({ ...s, taken: s.pgs || s.text })),
-    referenceItalianSubtitles: ctx.referenceItalianPgs.map((s) => ({ ...s, kept: top.referenceSubtitlesKept })),
+    subtitles: ctx.donorSubtitles.map((s) => ({ ...s, taken: (s.pgs || s.text) && (ctx.selection.donor?.includes(s.id) ?? true) })),
+    referenceItalianSubtitles: ctx.referenceItalianPgs.map((s) => ({ ...s, kept: top.referenceSubtitlesKept?.includes(s.id) ?? null })),
+    selection: plannedSelection(ctx, top, given, input),
     choices,
     pending: states.filter((s) => s.status === 'pending').map((s) => s.name),
     warnings: top.warnings,
@@ -622,6 +726,8 @@ export interface PlanOptions {
   signal?: AbortSignal;
   /** S viene dal video: il piano chiede `--video-offset` (§10.1). */
   offsetFromVideo?: boolean;
+  /** Tracce scelte una per una (§8.1). */
+  selection?: TrackSelection;
 }
 
 /**
@@ -641,7 +747,7 @@ export async function planPair(
   cal: Calibration,
   options: PlanOptions = {},
 ): Promise<Plan> {
-  const input = { reference, donor, offsetMs, commonMaterial, choices, offsetFromVideo: options.offsetFromVideo ?? false };
+  const input = { reference, donor, offsetMs, commonMaterial, choices, offsetFromVideo: options.offsetFromVideo ?? false, selection: options.selection };
   const levels: CutLevel[] = [];
   for (const cut of startCuts(input)) {
     const from = cut.atMs - offsetMs;

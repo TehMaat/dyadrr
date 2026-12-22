@@ -36,7 +36,14 @@ export const CHOICES = {
 
 export type ChoiceName = keyof typeof CHOICES;
 export type ChoiceValue<N extends ChoiceName> = (typeof CHOICES)[N]['values'][number];
-export type ChoiceOrigin = 'option' | 'env' | 'prompt';
+/** `default` (dalla 0.41.0): il valore prudente di una scelta nata solo dall'elenco delle tracce (§8.1). */
+export type ChoiceOrigin = 'option' | 'env' | 'prompt' | 'default';
+
+/**
+ * I valori prudenti (§8.1): l'italiano fuori dal film in comune si toglie. Solo
+ * le scelte che un elenco di tracce può far nascere.
+ */
+export const PRUDENT_CHOICES = { edgeMismatch: 'drop', tail: 'trim' } as const satisfies Partial<Record<ChoiceName, string>>;
 
 export const CHOICE_NAMES = Object.keys(CHOICES) as ChoiceName[];
 
