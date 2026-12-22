@@ -91,11 +91,13 @@ test('file job: chiavi e percorsi relativi alle cartelle montate; BAD_ARGUMENTS 
     'tail=trim',
     'inputs=keep',
     'original-language=eng',
+    'donor-tracks=1,3',
+    'reference-tracks=none',
   ].join('\n'));
   assert.deepEqual(job, {
     command: 'merge',
     inputs: ['watch/Film (2).mkv', 'downloads/Film/Film.mkv'],
-    options: [['output', 'watch/Film = Il film.mkv'], ['tail', 'trim'], ['inputs', 'keep'], ['original-language', 'eng']],
+    options: [['output', 'watch/Film = Il film.mkv'], ['tail', 'trim'], ['inputs', 'keep'], ['original-language', 'eng'], ['donor-tracks', '1,3'], ['reference-tracks', 'none']],
   });
   assert.deepEqual(jobArguments(job, '/data', '/data/watch/.wayfinderr/dyadrr/jobs/a.json'), [
     'merge',
@@ -105,6 +107,8 @@ test('file job: chiavi e percorsi relativi alle cartelle montate; BAD_ARGUMENTS 
     '--tail=trim',
     '--inputs=keep',
     '--original-language=eng',
+    '--donor-tracks=1,3',
+    '--reference-tracks=none',
     '--report=/data/watch/.wayfinderr/dyadrr/jobs/a.json',
     '--progress=json',
   ]);
