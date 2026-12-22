@@ -49,6 +49,7 @@ Il test `test/docs.test.ts` controlla che questa tabella elenchi tutti i file
 | `src/credits-check.ts` | Verifica dei titoli di coda dal confine finale alla fine del film (`checkCredits`, dalla 0.37.0): finestre della musica su L+R e, se non è conclusiva, prove delle immagini, tutti i fotogrammi in grigi a 256×144 letti con ffmpeg (`readGrayFrames`); posizioni (`checkPositions`), cammino delle prove (`walkProbes`) e confronto delle immagini (`compareFrames`) sono funzioni pure | §4.6 |
 | `src/video.ts` | Controllo del video (`--video-check`): tagli di scena con ffmpeg (`select` e `showinfo` su un quadro di 320 px, timestamp non ribasati), solo nelle finestre richieste e solo quando i punti di conferma si contraddicono; tratti dell'audio e una finestra per tratto, più quelle del buco massimo (`videoStretches`, `stretchWindowPositions`, `videoGap`); accoppiamento dei tagli vicino allo spostamento del tratto, finestre valide, esito `constant`, `changes` o `insufficient` (`VideoMeasure`) | §4.10, §9.6 |
 | `src/plan.ts` | Piano di inizio e fine: casi all'inizio e alla fine, intro e code diverse, punti di taglio, intervallo dell'italiano; scelte necessarie con l'effetto di ogni valore; tracce audio italiane prese con il ruolo stimato, PGS presi e forced (`classifySubtitles`); avvisi del piano. `planMerge` è una funzione pura; `planPair` vi aggiunge il livello dell'italiano nei punti di taglio iniziale (`ABRUPT_START`) | §5, §7, §8, §10.1, §11.2 |
+| `src/selection.ts` | Tracce scelte una per una (`--donor-tracks`, `--reference-tracks`, studio §8.1): lettura degli elenchi (`parseTrackList`), controllo degli ID contro i due file (`checkSelection`, `BAD_ARGUMENTS`), tracce del riferimento tolte (`droppedReference`), usate da costruzione e verifiche |
 | `src/build.ts` | Costruzione: dal piano ai comandi (`planBuild`, funzione pura), con i fatti letti nei punti di taglio (`readCutFacts`: punti di sincronizzazione TrueHD, sottotitoli a schermo); intermedio con due passate di `--sync` per il taglio iniziale, `--split` o ffmpeg per FLAC alla fine; unione finale con ordine, flag e compressione espliciti; esito di mkvmerge, spazio libero, cartella di lavoro, avanzi, rinomina con un link fisico (`commitBuild`), anche al posto di un file finale che c'era già, con il consenso dell'utente (`existingOutput`, `BuildRequest.replace`); `SUBTITLES_DROPPED_AT_CUT`, `MKVMERGE_WARNING`, `MERGE_FAILED`, `NO_SPACE`, `OUTPUT_EXISTS`, `OUTPUT_NOT_WRITABLE` | §6, §7, §13 |
 | `src/verify.ts` | Verifiche dopo il merge, tra `buildMerge` e `commitBuild` (`verifyBuild`): il file finale letto come un ingresso e confrontato con il riferimento e con `Build.tracks` (tracce, titolo e capitoli; video con dati del codec, metadati HDR e Dolby Vision, fotogrammi e timestamp; pacchetti delle tracce del riferimento; inizio e fine dell'italiano entro un pacchetto del codec; durata); controllo di trasferimento sul file finale (`OUTPUT_TRANSFER_OFFSET`, `OUTPUT_TRANSFER_UNVERIFIED`). Una verifica bloccante fallita elimina la cartella di lavoro: `VERIFY_FAILED` (`VerifyFailedError`, con l'esito di ogni verifica) | §4.7, §9.5 |
 | `src/report.ts` | Il report (§11.3): forma (`Report`, `REPORT_FIELDS`), versione del formato (`REPORT_FORMAT`), fasi dell'avanzamento (`PROGRESS_PHASES`), scrittura con un nome temporaneo e rinomina, nome predefinito; lettura del report di `--expect` e confronto di impronte, ruoli, S e piano | §10–11 |
@@ -86,7 +87,7 @@ Nessuno: il container (studio §14, decisione 7) è fatto dalla 0.12.0.
   (vedi [CONTRIBUTING.md](../../CONTRIBUTING.md#documentazione)): tabelle,
   variabili, link, immagini, diagrammi e nomi inventati.
 - `test/inputs.test.ts`, `test/audio.test.ts`, `test/measure.test.ts`,
-  `test/build.test.ts`, `test/verify.test.ts`, `test/cli.test.ts`, `test/credits.test.ts` e `test/tools.test.ts` usano
+  `test/build.test.ts`, `test/verify.test.ts`, `test/cli.test.ts`, `test/credits.test.ts`, `test/selection.test.ts` e `test/tools.test.ts` usano
   ffmpeg, ffprobe e mkvtoolnix veri: generano piccoli MKV in una cartella temporanea
   (`test/helpers/mkv.ts`) e la cancellano alla fine. La CI li installa.
 - `test/audio.test.ts` misura dove cade ogni finestra confrontandola con una
@@ -106,6 +107,9 @@ Nessuno: il container (studio §14, decisione 7) è fatto dalla 0.12.0.
   piano: tagli, intro diversa, coda in più, livello nel punto di taglio.
 - `test/plan.test.ts` prova il piano su ingressi sintetici, senza file: casi
   di inizio e fine, scelte e loro effetto, tracce prese, forced, avvisi.
+- `test/selection.test.ts` prova le tracce scelte una per una: elenchi sbagliati,
+  piano, confronto con `--expect` e merge veri con tracce in più di lunghezze
+  diverse e tracce del riferimento tolte.
 - `test/build.test.ts` costruisce file veri da MKV di 30 s con audio italiano
   AC3, TrueHD e FLAC e PGS scritti a mano (`test/helpers/pgs.ts`, formato
   .sup): S positivo e negativo, tagli all'inizio del film e sui confini, coda
