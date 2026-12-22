@@ -33,7 +33,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
 
       - name: Build the test image (amd64)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           target: test
@@ -128,7 +128,7 @@ jobs:
 
       - name: Publish
         if: github.event_name == 'push'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           target: runtime
