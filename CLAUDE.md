@@ -35,6 +35,6 @@ Dyadrr unisce l'audio italiano di un rip al video migliore di un altro, senza ri
 
 ## Eccezioni allo standard
 
-- **Lo studio resta in italiano**: `docs/STUDIO-DI-FATTIBILITA.md` (e i resoconti in `docs/fase1/`) sono documenti di lavoro; tradurli e tenerli allineati costerebbe più di quanto serve. Le pagine per chi usa Dyadrr sono in `docs/it/` e `docs/en/`.
+- **Lo studio resta in italiano**: `docs/STUDIO-DI-FATTIBILITA.md`, `docs/STUDIO-DOLBY-VISION.md` (e i resoconti in `docs/fase1/`) sono documenti di lavoro; tradurli e tenerli allineati costerebbe più di quanto serve. Le pagine per chi usa Dyadrr sono in `docs/it/` e `docs/en/`.
 - **Interfaccia solo in inglese**: Dyadrr è una CLI e i suoi codici, messaggi e valori del report sono in inglese (sono un formato, letto anche da Wayfinderr); per lo stesso motivo le schermate del terminale (`docs/img/screens/`) sono le stesse nelle due lingue.
 - **CHANGELOG**: le voci fino alla 0.26.0 restano in italiano; dalla versione successiva si scrivono in inglese.
