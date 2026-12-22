@@ -87,8 +87,8 @@ Options:
   --video-offset accept            merge at the offset of the video (when the analysis says so)
   --video-check off|diagnose|merge read the video when the checkpoints contradict (default off)
   --inputs keep|delete             the two inputs after a verified merge (merge; default: ask, else keep)
-  --donor-tracks <id,id,...>       audio and subtitle tracks to take from the file with the Italian audio (merge)
-  --reference-tracks <id,...>|none audio and subtitle tracks to keep of the file with the better video (merge)
+  --donor-tracks <id,id,...>       audio and subtitle tracks to take from the donor (merge)
+  --reference-tracks <id,...>|none audio and subtitle tracks to keep of the reference (merge)
   --credits-start <h:mm:ss>        where the end credits of the reference video start, instead of the measured start
   --common-start <h:mm:ss>         where the common material starts, within the measured one
   --common-end <h:mm:ss>           where the common material ends, within the measured one
