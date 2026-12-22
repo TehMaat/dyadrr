@@ -17,6 +17,7 @@ import {
   type TransferCandidate,
 } from './measure.js';
 import type { Plan } from './plan.js';
+import { droppedReference } from './selection.js';
 import { DEFAULT_TOOLS, runTool, type RunOptions, type ToolPaths } from './tools.js';
 
 // Verifiche dopo il merge (studio §9.5): il file costruito da `buildMerge`,
@@ -319,7 +320,7 @@ async function verify(request: VerifyRequest, build: Build, cal: Calibration, op
 
   // 1. Tracce (§6.2): numero, ordine, codec, lingue, nomi, flag e compressione
   // come in `Build.tracks`; tutte quelle del riferimento tranne i PGS italiani
-  // scartati; titolo e capitoli del riferimento.
+  // scartati o quelle che --reference-tracks non elenca (§8.1); titolo e capitoli del riferimento.
   const layout: string[] = [];
   if (out.tracks.length !== expected.length) layout.push(`${out.tracks.length} tracks, ${expected.length} expected`);
   const aligned = out.tracks.length === expected.length && expected.every((e, i) => out.tracks[i]!.type === e.type);
@@ -339,7 +340,7 @@ async function verify(request: VerifyRequest, build: Build, cal: Calibration, op
       if (!same(actual, wanted)) layout.push(`track ${t.id} (${e.source} ${e.sourceTrackId}): ${field} ${show(actual)}, expected ${show(wanted)}`);
     }
   });
-  const dropped = new Set(plan.referenceItalianSubtitles.filter((s) => s.kept === false).map((s) => s.id));
+  const dropped = new Set(droppedReference(plan));
   const wantedReference = reference.tracks.filter((t) => !dropped.has(t.id)).map((t) => t.id).sort((a, b) => a - b);
   const builtReference = expected.filter((e) => e.source === 'reference').map((e) => e.sourceTrackId).sort((a, b) => a - b);
   if (!same(builtReference, wantedReference)) {
@@ -409,7 +410,7 @@ async function verify(request: VerifyRequest, build: Build, cal: Calibration, op
     add('reference-tracks', problems);
   }
 
-  // 4. Italiano: inizio da mkvmerge -J (o, se manca, dal primo pacchetto
+  // 4. Italiano, e l'audio in più del donatore (§8.1): inizio da mkvmerge -J (o, se manca, dal primo pacchetto
   // letto da ffprobe), fine dagli ultimi cluster, entro un pacchetto del codec.
   const italian: ItalianTrackVerification[] = [];
   if (!aligned) {
@@ -452,7 +453,9 @@ async function verify(request: VerifyRequest, build: Build, cal: Calibration, op
     const ends = reference.tracks.filter((t) => !dropped.has(t.id) && t.endMs !== null).map((t) => t.endMs!);
     const referenceEndMs = ends.length > 0 ? Math.max(...ends) : reference.integrity.lastTimestampMs ?? 0;
     const minMs = Math.max(referenceEndMs, ...italian.map((x) => x.expectedEndMs - x.toleranceMs)) - TIMESTAMP_ROUNDING_MS;
-    const maxMs = Math.max(referenceEndMs, ...italian.map((x) => x.expectedEndMs + x.toleranceMs)) + TIMESTAMP_ROUNDING_MS;
+    // Un sottotitolo in più (§8.1) può chiudersi dopo: uno di testo a cavallo del taglio tiene la sua durata.
+    const extraEnds = (plan.selection?.subtitles ?? []).map((x) => (x.text ? x.sourceEndMs : x.endMs ?? x.sourceEndMs));
+    const maxMs = Math.max(referenceEndMs, ...italian.map((x) => x.expectedEndMs + x.toleranceMs), ...extraEnds) + TIMESTAMP_ROUNDING_MS;
     const endMs = out.integrity.lastTimestampMs;
     const declaredMs = out.durationMs;
     duration = { referenceEndMs, minMs: round3(minMs), maxMs: round3(maxMs), endMs, declaredMs };
@@ -474,8 +477,13 @@ async function verify(request: VerifyRequest, build: Build, cal: Calibration, op
   let bytesRead = 0;
   const blockingFailed = checks.some((c) => c.blocking && c.result !== 'pass');
   const italianIndex = expected.findIndex((e) => e.source === 'donor' && e.type === 'audio' && e.default);
-  const measureIndex = expected.findIndex((e) => e.source === 'reference' && e.sourceTrackId === request.measureTrackId && e.type === 'audio');
+  // Le tracce del riferimento nella lingua di misura, con gli ID del file
+  // finale: con --reference-tracks (§8.1) quelle che restano, forse nessuna.
   const measureSource = reference.audio.find((t) => t.id === request.measureTrackId);
+  const sources = new Set(measureSource ? measureTracks(reference.audio, trackLanguage(measureSource) ?? '').map((t) => t.id) : []);
+  sources.add(request.measureTrackId);
+  const inOutput = expected.flatMap((x, i) => (x.source === 'reference' && x.type === 'audio' && sources.has(x.sourceTrackId) ? [i] : []));
+  const measureIndex = inOutput.find((i) => expected[i]!.sourceTrackId === request.measureTrackId) ?? inOutput[0] ?? -1;
   if (blockingFailed) {
     skip('transfer', 'a blocking check failed', false);
   } else if (italianIndex === -1 || measureIndex === -1 || !measureSource) {
@@ -484,11 +492,7 @@ async function verify(request: VerifyRequest, build: Build, cal: Calibration, op
     const e = expected[italianIndex]!;
     const from = Math.max(plan.commonMaterial.startMs, e.expectedStartMs!);
     const to = Math.min(plan.commonMaterial.endMs, e.expectedEndMs!);
-    // Le tracce del riferimento nella lingua di misura, con gli ID del file finale.
-    const language = trackLanguage(measureSource);
-    const sources = new Set(measureTracks(reference.audio, language ?? '').map((t) => t.id));
-    const inOutput = expected.flatMap((x, i) => (x.source === 'reference' && x.type === 'audio' && sources.has(x.sourceTrackId) ? [outTrack(i)] : []));
-    const candidates = transferCandidates(inOutput.length > 0 ? inOutput : [outTrack(measureIndex)], outTrack(italianIndex), outTrack(measureIndex).id);
+    const candidates = transferCandidates(inOutput.map(outTrack), outTrack(italianIndex), outTrack(measureIndex).id);
     step();
     const measured = await measureTransfer(
       out,

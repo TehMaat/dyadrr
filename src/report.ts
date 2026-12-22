@@ -92,6 +92,9 @@ export interface ReportArguments {
   /** `--common-start` e `--common-end` in ms (§4.6, dalla 0.36.0); `null` se non indicati. Assenti nei report più vecchi. */
   commonStartMs?: number | null;
   commonEndMs?: number | null;
+  /** `--donor-tracks` e `--reference-tracks` (§8.1, dalla 0.41.0), `[]` per `none`; `null` se non indicati. Assenti nei report più vecchi. */
+  donorTracks?: number[] | null;
+  referenceTracks?: number[] | null;
 }
 
 export interface ReportReason {
@@ -440,6 +443,11 @@ export function compareRolesAndOffset(
  * sospeso rende inutile; una scelta decisa nel report con lo stesso valore; ogni valore
  * che nel report non era in sospeso uguale; quello che lo era uguale
  * all'effetto, nel report, del valore scelto ora.
+ *
+ * Con un elenco di tracce (§8.1), che l'analisi confermata non può avere, non
+ * si confronta quello che dipende dalle tracce scelte: con `--donor-tracks`
+ * inizio, fine e tracce dell'italiano, con `--reference-tracks` i PGS italiani
+ * del riferimento. Film, S e materiale in comune sempre.
  */
 export function comparePlan(expected: ExpectedReport, plan: Plan): string[] {
   const differences: string[] = [];
@@ -451,6 +459,16 @@ export function comparePlan(expected: ExpectedReport, plan: Plan): string[] {
     if (pendable && anyPending && wanted === null) return;
     if (!same(wanted, actual)) differences.push(`plan ${name}: ${show(actual)}, confirmed ${show(wanted)}`);
   };
+
+  const chosen = { donor: now.selection?.donor != null, reference: now.selection?.reference != null };
+  const free = (name: ChoiceName) => (name === 'referenceItalianSubs' ? chosen.reference : name !== 'videoOffset' && chosen.donor);
+  // Il report di un merge con un elenco: quello di adesso deve essere uguale.
+  if (e.selection) {
+    for (const side of ['donor', 'reference'] as const) {
+      const sorted = (ids: number[] | null | undefined) => (ids ? [...ids].sort((a, b) => a - b) : null);
+      if (e.selection[side]) field(`${side} tracks`, sorted(e.selection[side]), sorted(now.selection?.[side]));
+    }
+  }
 
   // Scelte.
   const value = (name: ChoiceName) => {
@@ -465,6 +483,7 @@ export function comparePlan(expected: ExpectedReport, plan: Plan): string[] {
     && expected.choices.some((d) => d.name !== c.name && d.status === 'pending' && decidedNow(d.name));
   for (const c of expected.choices) {
     const current = now.choices.find((x) => x.name === c.name);
+    if (current && current.needed !== c.needed && free(c.name)) continue;
     if (current && current.needed !== c.needed && unblocked(c, current)) continue;
     if (!current || current.needed !== c.needed) {
       differences.push(`choice ${c.name}: ${current?.needed ? 'needed' : 'not needed'}, confirmed ${c.needed ? 'needed' : 'not needed'}`);
@@ -479,41 +498,49 @@ export function comparePlan(expected: ExpectedReport, plan: Plan): string[] {
   field('offset', e.offsetMs, now.offsetMs);
   field('film', e.film, now.film);
   field('common material', e.commonMaterial, now.commonMaterial);
-  for (const edge of ['start', 'end'] as const) {
-    for (const key of ['case', 'amountMs', 'mismatchMs'] as const) field(`${edge}.${key}`, e[edge][key], now[edge][key]);
-    for (const key of ['cutMs', 'gapMs'] as const) field(`${edge}.${key}`, e[edge][key], now[edge][key], true);
+  if (!chosen.donor) {
+    for (const edge of ['start', 'end'] as const) {
+      for (const key of ['case', 'amountMs', 'mismatchMs'] as const) field(`${edge}.${key}`, e[edge][key], now[edge][key]);
+      for (const key of ['cutMs', 'gapMs'] as const) field(`${edge}.${key}`, e[edge][key], now[edge][key], true);
+    }
+    field('start.cutLevelDbfs', e.start.cutLevelDbfs, now.start.cutLevelDbfs, true);
+    field('end.excessMs', e.end.excessMs, now.end.excessMs);
+    field('end.excess', e.end.excess, now.end.excess, true);
+    field('italian.startMs', e.italian.startMs, now.italian.startMs, true);
+    field('italian.endMs', e.italian.endMs, now.italian.endMs, true);
+    field('audio tracks', e.audio.map((a) => [a.id, a.role]), now.audio.map((a) => [a.id, a.role]));
+    e.audio.forEach((a, i) => {
+      const b = now.audio[i];
+      if (!b || b.id !== a.id) return;
+      for (const key of ['taken', 'startMs', 'endMs'] as const) field(`audio track ${a.id} ${key}`, a[key], b[key], true);
+    });
+    field('subtitles', e.subtitles.map((s) => [s.id, s.taken, s.forced]), now.subtitles.map((s) => [s.id, s.taken, s.forced]));
   }
-  field('start.cutLevelDbfs', e.start.cutLevelDbfs, now.start.cutLevelDbfs, true);
-  field('end.excessMs', e.end.excessMs, now.end.excessMs);
-  field('end.excess', e.end.excess, now.end.excess, true);
-  field('italian.startMs', e.italian.startMs, now.italian.startMs, true);
-  field('italian.endMs', e.italian.endMs, now.italian.endMs, true);
-  field('audio tracks', e.audio.map((a) => [a.id, a.role]), now.audio.map((a) => [a.id, a.role]));
-  e.audio.forEach((a, i) => {
-    const b = now.audio[i];
-    if (!b || b.id !== a.id) return;
-    for (const key of ['taken', 'startMs', 'endMs'] as const) field(`audio track ${a.id} ${key}`, a[key], b[key], true);
-  });
-  field('subtitles', e.subtitles.map((s) => [s.id, s.taken, s.forced]), now.subtitles.map((s) => [s.id, s.taken, s.forced]));
-  field('reference Italian subtitles', e.referenceItalianSubtitles.map((s) => s.id), now.referenceItalianSubtitles.map((s) => s.id));
-  e.referenceItalianSubtitles.forEach((s, i) => {
-    const b = now.referenceItalianSubtitles[i];
-    if (b?.id === s.id) field(`reference subtitle ${s.id} kept`, s.kept, b.kept, true);
-  });
+  if (!chosen.reference) {
+    field('reference Italian subtitles', e.referenceItalianSubtitles.map((s) => s.id), now.referenceItalianSubtitles.map((s) => s.id));
+    e.referenceItalianSubtitles.forEach((s, i) => {
+      const b = now.referenceItalianSubtitles[i];
+      if (b?.id === s.id) field(`reference subtitle ${s.id} kept`, s.kept, b.kept, true);
+    });
+  }
 
   // Quello che era in sospeso: l'effetto del valore scelto ora.
   for (const name of e.pending) {
-    const chosen = value(name);
-    const effect = expected.choices.find((c) => c.name === name)?.effects.find((x) => x.value === chosen);
+    const picked = value(name);
+    const effect = expected.choices.find((c) => c.name === name)?.effects.find((x) => x.value === picked);
     if (!effect) continue;
     const check = (what: string, wanted: unknown, actual: unknown) => {
-      if (wanted !== null && !same(wanted, actual)) differences.push(`${what} with ${CHOICES[name].option} ${chosen}: ${show(actual)}, confirmed ${show(wanted)}`);
+      if (wanted !== null && !same(wanted, actual)) differences.push(`${what} with ${CHOICES[name].option} ${picked}: ${show(actual)}, confirmed ${show(wanted)}`);
     };
-    check('Italian start', effect.italianStartMs, now.italian.startMs);
-    check('Italian end', effect.italianEndMs, now.italian.endMs);
-    check('Italian audio tracks', effect.audioTrackIds, now.audio.filter((a) => a.taken).map((a) => a.id));
-    check('reference Italian subtitles kept', effect.referenceSubtitleTrackIds,
-      now.referenceItalianSubtitles.filter((s) => s.kept).map((s) => s.id));
+    if (!chosen.donor) {
+      check('Italian start', effect.italianStartMs, now.italian.startMs);
+      check('Italian end', effect.italianEndMs, now.italian.endMs);
+      check('Italian audio tracks', effect.audioTrackIds, now.audio.filter((a) => a.taken).map((a) => a.id));
+    }
+    if (!chosen.reference) {
+      check('reference Italian subtitles kept', effect.referenceSubtitleTrackIds,
+        now.referenceItalianSubtitles.filter((s) => s.kept).map((s) => s.id));
+    }
   }
   return differences;
 }

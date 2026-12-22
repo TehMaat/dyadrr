@@ -132,6 +132,8 @@ inputs=keep
 | `original-language` | un codice di lingua | `--original-language` |
 | `tail`, `italian`, `reference-italian-subs`, `edge-mismatch`, `video-offset` | un valore della scelta | le [scelte](cli.md#scelte) |
 | `video-check` | `off`, `diagnose` o `merge` | `--video-check` ([controllo del video](cli.md#controllo-del-video)) |
+| `donor-tracks` | ID separati da virgole | `--donor-tracks` ([tracce scelte una per una](cli.md#tracce-scelte-una-per-una)) |
+| `reference-tracks` | ID separati da virgole, o `none` | `--reference-tracks` ([tracce scelte una per una](cli.md#tracce-scelte-una-per-una)) |
 | `credits-start` | `h:mm:ss` o millisecondi | `--credits-start` ([inizio dei titoli di coda](cli.md#inizio-dei-titoli-di-coda)) |
 | `common-start`, `common-end` | `h:mm:ss` o millisecondi | `--common-start`, `--common-end` ([confini del materiale in comune](cli.md#confini-del-materiale-in-comune)) |
 | `inputs` | `keep` o `delete` | `--inputs` |

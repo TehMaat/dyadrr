@@ -4,6 +4,12 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-22
+
+### New
+
+- **Tracks chosen one by one**: `merge` has two new options, `--donor-tracks <id,id,…>` and `--reference-tracks <id,id,…>|none`, with the full list of the audio tracks and subtitles to take from the file with the Italian audio and to keep of the one with the better video. So the final file can also have, for example, the original audio of the Italian disc or its English subtitles, or fewer tracks of the better video. The IDs are the ones in the `analyze` report (`inputs[].tracks[].id`); at least one Italian audio track is needed, and the video never changes. The added tracks go at the same offset and with the same cuts as the Italian, are never default and come after the others of their type. `--expect` accepts the lists: it still compares inputs, roles, offset and common material, not what depends on the tracks. The job keys are `donor-tracks` and `reference-tracks`; in the report `arguments.donorTracks`, `arguments.referenceTracks` and `plan.selection` are new fields. Without the options nothing changes (#101).
+
 ## [0.40.1] - 2026-12-18
 
 ### Fixed
