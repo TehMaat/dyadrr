@@ -447,6 +447,67 @@ test('--expect-scope inputs: solo le impronte; segni a mano, S e piano dall\'ana
   assert.match(analyze.report!.reasons[0]!.message, /--expect-scope is only for merge/);
 });
 
+test('--donor-tracks e --reference-tracks con --expect: tracce in più, tracce tolte, una scelta nata dall\'elenco prende il valore prudente (#101)', async () => {
+  // Un donatore con il commento che va 3 s oltre il film: con --italian main l'analisi non chiede --tail.
+  await runAsync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `anoisesrc=d=${SECONDS + 3}:c=pink:r=48000:a=0.2:s=9`, '-ac', '2', '-c:a', 'ac3', p('long.mka')]);
+  await runAsync('mkvmerge', [
+    '-q', '-o', p('donor-long.mkv'), p('donor-video.mkv'),
+    '--language', '0:ita', '--track-name', '0:Italiano', '--sync', `0:-${S}`, p('ita.mka'),
+    '--language', '0:ita', '--track-name', '0:Commento', '--default-track-flag', '0:0', '--sync', `0:-${S}`, p('long.mka'),
+    '--language', '0:eng', '--default-track-flag', '0:0', '--sync', `0:-${S}`, p('eng.mka'),
+  ]);
+  settle(p('donor-long.mkv'));
+  const confirmed = await cli(['analyze', 'reference.mkv', 'donor-long.mkv', '--italian', 'main', '--report', 'long.json']);
+  assert.equal(confirmed.code, 0, confirmed.stderr);
+  assert.deepEqual(confirmed.report!.plan!.pending, []);
+  assert.equal(confirmed.report!.plan!.selection, null);
+  assert.deepEqual([confirmed.report!.arguments.donorTracks, confirmed.report!.arguments.referenceTracks], [null, null]);
+
+  const merge = (extra: string[]) => cli(['merge', 'reference.mkv', 'donor-long.mkv', '--output', join(outDir(), 'Film.mkv'), ...extra]);
+  const r = await merge(['--expect', 'long.json', '--donor-tracks', '1,2,3', '--reference-tracks', 'none']);
+  assert.equal(r.code, 0, r.stderr);
+  const report = r.report!;
+  assert.deepEqual(report.expect, { path: p('long.json'), scope: 'all', result: 'pass', differences: [] });
+  assert.deepEqual([report.arguments.donorTracks, report.arguments.referenceTracks], [[1, 2, 3], []]);
+  const tail = report.choices!.find((c) => c.name === 'tail')!;
+  assert.deepEqual([tail.status, 'value' in tail && tail.value, 'origin' in tail && tail.origin], ['decided', 'trim', 'default']);
+  assert.equal(report.plan!.end.excess, 'trimmed');
+  assert.deepEqual(report.plan!.selection!.audio.map((t) => t.id), [3]);
+  assert.deepEqual(report.plan!.selection!.referenceDropped, [1]);
+  const output = report.output!;
+  assert.deepEqual(output.build!.tracks.map((t) => `${t.source}:${t.sourceTrackId}`), ['reference:0', 'donor:1', 'donor:2', 'donor:3']);
+  assert.deepEqual(output.verification!.italian.map((t) => t.sourceTrackId), [1, 2, 3]);
+  assert.equal(output.verification!.result, 'pass');
+  assert.equal(output.delivered, true);
+
+  // Anche con --expect-scope inputs. Con --tail keep vale quello, e l'analisi confermata non lo impedisce.
+  const kept = await merge(['--expect', 'long.json', '--expect-scope', 'inputs', '--donor-tracks', '1,2', '--tail', 'keep']);
+  assert.equal(kept.code, 0, kept.stderr);
+  assert.equal(kept.report!.plan!.end.excess, 'kept');
+  assert.deepEqual(kept.report!.output!.build!.tracks.map((t) => `${t.source}:${t.sourceTrackId}`), ['reference:0', 'donor:1', 'donor:2', 'reference:1']);
+
+  // Senza --expect, o se la chiedeva anche il piano senza elenco, la scelta resta da fare.
+  const alone = await merge(['--donor-tracks', '1,2']);
+  assert.deepEqual(reasons(alone), ['CHOICE_REQUIRED']);
+  assert.match(alone.report!.reasons[0]!.message, /--tail trim\|keep$/);
+  const pending = await cli(['analyze', 'reference.mkv', 'donor-long.mkv', '--italian', 'all', '--report', 'long-all.json']);
+  assert.deepEqual(pending.report!.plan!.pending, ['tail']);
+  const asked = await merge(['--expect', 'long-all.json', '--donor-tracks', '1,2']);
+  assert.deepEqual(reasons(asked), ['CHOICE_REQUIRED']);
+
+  // Un ID sbagliato si ferma dopo aver letto i file, prima di misurare.
+  for (const [extra, message] of [
+    [['--donor-tracks', '1,9'], /--donor-tracks: the donor .*donor-long\.mkv has no track 9/],
+    [['--donor-tracks', '3'], /at least one Italian audio track is needed/],
+    [['--reference-tracks', '0,1'], /--reference-tracks: track 0 of the reference is video/],
+  ] as const) {
+    const bad = await merge([...extra]);
+    assert.deepEqual(reasons(bad), ['BAD_ARGUMENTS']);
+    assert.match(bad.report!.reasons[0]!.message, message);
+    assert.equal(bad.report!.measurement, null);
+  }
+});
+
 test('CANCELLED: un segnale di stop durante il merge o durante l\'analisi; temporanei eliminati', async () => {
   const d = outDir();
   const out = join(d, 'Film.mkv');
@@ -536,6 +597,10 @@ test('BAD_ARGUMENTS: argomenti sbagliati, con il report comunque scritto; --help
   assert.deepEqual(unknown.report!.arguments.files, ['reference.mkv', 'donor.mkv']);
   await bad(['analyze', 'reference.mkv', 'donor.mkv', '--output', 'x.mkv'], /--output is only for merge/);
   await bad(['analyze', 'reference.mkv', 'donor.mkv', '--inputs', 'delete'], /--inputs is only for merge/);
+  await bad(['analyze', 'reference.mkv', 'donor.mkv', '--donor-tracks', '1'], /--donor-tracks is only for merge/);
+  await bad(['analyze', 'reference.mkv', 'donor.mkv', '--reference-tracks', 'none'], /--reference-tracks is only for merge/);
+  await bad(['merge', 'reference.mkv', 'donor.mkv', '--output', 'x.mkv', '--donor-tracks', 'none'], /--donor-tracks "none" is not valid/);
+  await bad(['merge', 'reference.mkv', 'donor.mkv', '--output', 'x.mkv', '--reference-tracks', '1,1'], /--reference-tracks: track 1 is given more than once/);
   await bad(['merge', 'reference.mkv', 'donor.mkv', '--output', 'x.mkv', '--inputs', 'erase'], /--inputs: "erase" is not valid/);
   await bad(['merge', 'reference.mkv', 'donor.mkv'], /merge needs --output/);
   await bad(['analyze', 'reference.mkv', 'donor.mkv', '--tail', 'trim', '--tail', 'keep'], /--tail is given more than once/);

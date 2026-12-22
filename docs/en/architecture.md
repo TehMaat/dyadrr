@@ -48,6 +48,7 @@ The test `test/docs.test.ts` checks that this table lists all the `.ts` and
 | `src/credits-check.ts` | Check of the end credits from the end boundary to the end of the film (`checkCredits`, since 0.37.0): music windows on L+R and, if inconclusive, picture probes, every frame in grayscale at 256×144 read with ffmpeg (`readGrayFrames`); positions (`checkPositions`), walk of the probes (`walkProbes`) and picture comparison (`compareFrames`) are pure functions | §4.6 |
 | `src/video.ts` | Video check (`--video-check`): scene cuts with ffmpeg (`select` and `showinfo` on a 320 px frame, timestamps not rebased), only in the requested windows and only when the checkpoints contradict each other; stretches of the audio and one window for each, plus those of the maximum gap (`videoStretches`, `stretchWindowPositions`, `videoGap`); matching of the cuts near the offset of the stretch, valid windows, result `constant`, `changes` or `insufficient` (`VideoMeasure`) | §4.10, §9.6 |
 | `src/plan.ts` | Start and end plan: cases at the start and the end, different intros and endings, cut points, range of the Italian; choices needed with the effect of each value; Italian audio tracks taken with the estimated role, PGS taken and forced (`classifySubtitles`); warnings of the plan. `planMerge` is a pure function; `planPair` adds the level of the Italian at the initial cut points (`ABRUPT_START`) | §5, §7, §8, §10.1, §11.2 |
+| `src/selection.ts` | Tracks chosen one by one (`--donor-tracks`, `--reference-tracks`, study §8.1): reading of the lists (`parseTrackList`), check of the IDs against the two files (`checkSelection`, `BAD_ARGUMENTS`), reference tracks removed (`droppedReference`), used by build and checks |
 | `src/build.ts` | Build: from the plan to the commands (`planBuild`, pure function), with the facts read at the cut points (`readCutFacts`: TrueHD sync points, on-screen subtitles); intermediate with two `--sync` passes for the initial cut, `--split` or ffmpeg for FLAC at the end; final merge with explicit order, flags and compression; mkvmerge outcome, free space, work folder, leftovers, rename with a hard link (`commitBuild`), also in place of a final file that was already there, with the user's consent (`existingOutput`, `BuildRequest.replace`); `SUBTITLES_DROPPED_AT_CUT`, `MKVMERGE_WARNING`, `MERGE_FAILED`, `NO_SPACE`, `OUTPUT_EXISTS`, `OUTPUT_NOT_WRITABLE` | §6, §7, §13 |
 | `src/verify.ts` | Checks after the merge, between `buildMerge` and `commitBuild` (`verifyBuild`): the final file read like an input and compared with the reference and with `Build.tracks` (tracks, title and chapters; video with codec data, HDR and Dolby Vision metadata, frames and timestamps; packets of the reference tracks; start and end of the Italian within one codec packet; duration); transfer check on the final file (`OUTPUT_TRANSFER_OFFSET`, `OUTPUT_TRANSFER_UNVERIFIED`). A failed blocking check deletes the work folder: `VERIFY_FAILED` (`VerifyFailedError`, with the outcome of each check) | §4.7, §9.5 |
 | `src/report.ts` | The report (§11.3): shape (`Report`, `REPORT_FIELDS`), format version (`REPORT_FORMAT`), progress phases (`PROGRESS_PHASES`), writing with a temporary name and rename, default name; reading of the `--expect` report and comparison of fingerprints, roles, S and plan | §10–11 |
@@ -85,7 +86,7 @@ None: the container (study §14, decision 7) is done since 0.12.0.
   links, images, diagrams and invented names.
 - `test/inputs.test.ts`, `test/audio.test.ts`, `test/measure.test.ts`,
   `test/build.test.ts`, `test/verify.test.ts`, `test/cli.test.ts`,
-  `test/credits.test.ts` and `test/tools.test.ts` use real ffmpeg, ffprobe and mkvtoolnix: they generate
+  `test/credits.test.ts`, `test/selection.test.ts` and `test/tools.test.ts` use real ffmpeg, ffprobe and mkvtoolnix: they generate
   small MKVs in a temporary folder (`test/helpers/mkv.ts`) and delete it at the
   end. The CI installs them.
 - `test/audio.test.ts` measures where each window falls by comparing it with a
@@ -106,6 +107,9 @@ None: the container (study §14, decision 7) is done since 0.12.0.
   level at the cut point.
 - `test/plan.test.ts` tries the plan on synthetic inputs, without files: start
   and end cases, choices and their effect, tracks taken, forced, warnings.
+- `test/selection.test.ts` tries the tracks chosen one by one: wrong lists, plan,
+  comparison with `--expect` and real merges with added tracks of different
+  lengths and reference tracks removed.
 - `test/build.test.ts` builds real files from 30 s MKVs with Italian AC3,
   TrueHD and FLAC audio and hand-written PGS (`test/helpers/pgs.ts`, .sup
   format): positive and negative S, cuts at the start of the film and on the

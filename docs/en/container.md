@@ -131,6 +131,8 @@ inputs=keep
 | `original-language` | a language code | `--original-language` |
 | `tail`, `italian`, `reference-italian-subs`, `edge-mismatch`, `video-offset` | a value of the choice | the [choices](cli.md#choices) |
 | `video-check` | `off`, `diagnose` or `merge` | `--video-check` ([video check](cli.md#video-check)) |
+| `donor-tracks` | IDs separated by commas | `--donor-tracks` ([tracks chosen one by one](cli.md#tracks-chosen-one-by-one)) |
+| `reference-tracks` | IDs separated by commas, or `none` | `--reference-tracks` ([tracks chosen one by one](cli.md#tracks-chosen-one-by-one)) |
 | `credits-start` | `h:mm:ss` or milliseconds | `--credits-start` ([end credits start](cli.md#end-credits-start)) |
 | `common-start`, `common-end` | `h:mm:ss` or milliseconds | `--common-start`, `--common-end` ([common material boundaries](cli.md#common-material-boundaries)) |
 | `inputs` | `keep` or `delete` | `--inputs` |

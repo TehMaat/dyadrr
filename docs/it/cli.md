@@ -47,6 +47,8 @@ Il merge, dall'inizio alla consegna (le sezioni sotto spiegano ogni passo):
 | `--expect-scope all\|inputs` | merge | Che cosa confronta `--expect`: tutto (default) o solo gli ingressi ([sotto](#analisi-confermata---expect)) | implementato |
 | `--progress json` | entrambi | Avanzamento su stderr, una riga JSON per evento ([Report](report.md#avanzamento)) | implementato |
 | `--inputs keep\|delete` | merge | Cosa fare dei due ingressi dopo un merge riuscito ([sotto](#ingressi-dopo-il-merge)) | implementato |
+| `--donor-tracks <id,id,…>` | merge | Elenco completo delle tracce audio e dei sottotitoli da prendere dal donatore ([sotto](#tracce-scelte-una-per-una)) | implementato |
+| `--reference-tracks <id,id,…>\|none` | merge | Elenco completo delle tracce audio e dei sottotitoli da tenere del riferimento ([sotto](#tracce-scelte-una-per-una)) | implementato |
 | `--video-check off\|diagnose\|merge` | entrambi | Leggere lo spostamento del video quando i punti di conferma si contraddicono ([sotto](#controllo-del-video)) | implementato |
 | `--credits-start <h:mm:ss>` | entrambi | Dove cominciano i titoli di coda del video del riferimento, al posto dell'inizio misurato ([sotto](#inizio-dei-titoli-di-coda)) | implementato |
 | `--common-start <h:mm:ss>`, `--common-end <h:mm:ss>` | entrambi | Dove comincia e dove finisce il materiale in comune, dentro quello misurato ([sotto](#confini-del-materiale-in-comune)) | implementato |
@@ -54,7 +56,8 @@ Il merge, dall'inizio alla consegna (le sezioni sotto spiegano ogni passo):
 Le opzioni delle scelte sono nella sezione [Scelte](#scelte). Le opzioni si
 scrivono `--nome valore` o `--nome=valore`. Sono `BAD_ARGUMENTS`: un comando
 sconosciuto, un numero di file diverso da due, un'opzione sconosciuta, senza
-valore o ripetuta, `--output`, `--temp-dir`, `--expect` o `--inputs` con `analyze`, `merge`
+valore o ripetuta, `--output`, `--temp-dir`, `--expect`, `--inputs`,
+`--donor-tracks` o `--reference-tracks` con `analyze`, `merge`
 senza `--output`, `--progress` con un valore diverso da `json`.
 
 ## Report
@@ -178,8 +181,9 @@ fa in uno di questi modi, in ordine di precedenza:
 
 - Una scelta si chiede solo se serve per quella coppia. Il report di
   `analyze` elenca le scelte necessarie con l'effetto di ogni valore, e per
-  ognuna il valore deciso e la sua origine (`option`, `env`, `prompt`)
-  oppure "in sospeso".
+  ognuna il valore deciso e la sua origine (`option`, `env`, `prompt`, o
+  `default` per una scelta nata solo da
+  [`--donor-tracks`](#tracce-scelte-una-per-una)) oppure "in sospeso".
 - L'effetto di un valore è l'intervallo in cui l'italiano è presente, le
   tracce audio italiane prese, i PGS italiani del riferimento tenuti e gli
   avvisi che scatterebbero. Quello che dipende da un'altra scelta in sospeso
@@ -211,6 +215,57 @@ fa in uno di questi modi, in ordine di precedenza:
 - `--video-offset` non ha variabile d'ambiente e ha un solo valore: è una
   conferma, mai una preimpostazione. In un terminale si risponde `accept` o
   `no`; `no` è `CHOICE_REQUIRED`.
+
+**Stato:** implementato.
+
+## Tracce scelte una per una
+
+Dopo `analyze`, il merge può prendere altre tracce del donatore o tenerne meno
+del riferimento (studio §8.1, dalla 0.41.0). Gli ID sono quelli del report,
+`inputs[].tracks[].id` (gli stessi di `mkvmerge -J`), separati da virgole.
+
+```bash
+dyadrr merge a.mkv b.mkv --output film.mkv --expect analisi.json --donor-tracks 1,3,6 --reference-tracks 1
+```
+
+| Opzione | Elenco completo di | Senza l'opzione |
+|---|---|---|
+| `--donor-tracks` | tracce audio e sottotitoli da prendere dal donatore | le tracce italiane, con [`--italian`](#scelte) |
+| `--reference-tracks` | tracce audio e sottotitoli da tenere del riferimento; `none` per non tenerne | tutte, con [`--reference-italian-subs`](#scelte) |
+
+- Le due opzioni sono facoltative e indipendenti, e valgono solo per `merge`.
+  Quello che non è nell'elenco non va nel file finale. Il video del
+  riferimento resta sempre e non si elenca.
+- Dal donatore serve **almeno un audio italiano**. I sottotitoli del donatore
+  devono essere PGS o di testo.
+- Un elenco vuoto, con un ID ripetuto o che non è un numero è
+  `BAD_ARGUMENTS` prima di leggere gli ingressi. Un ID che nel file non c'è,
+  una traccia video, un sottotitolo del donatore di un altro formato o nessun
+  audio italiano sono `BAD_ARGUMENTS` dopo averli letti, prima di misurare.
+- **Il piano resta quello dell'italiano scelto**: inizio, fine, tagli e scelte
+  si calcolano sulle tracce audio italiane dell'elenco. `--italian` con
+  `--donor-tracks` e `--reference-italian-subs` con `--reference-tracks` non
+  servono: se ci sono si ignorano, e il report lo dice.
+- **Le altre tracce del donatore** vanno allo stesso S e agli stessi tagli
+  dell'italiano, senza altre scelte. Se vanno oltre l'italiano si tagliano dove
+  finisce il materiale in comune (salvo `--edge-mismatch keep`) o alla fine del
+  video (salvo `--tail keep`).
+- Non sono **mai predefinite** e stanno in coda al loro tipo: l'audio dopo
+  quello del riferimento, i sottotitoli dopo quelli del riferimento.
+- **Con `--expect`** si confrontano ancora ingressi, ruoli, S e materiale in
+  comune, ma non quello che dipende dalle tracce scelte
+  ([sotto](#analisi-confermata---expect)). Se `--tail` o `--edge-mismatch`
+  diventa necessaria solo per l'elenco (per esempio perché prende un commento
+  italiano più lungo), il merge non si ferma: vale il valore prudente, `trim` o
+  `drop`, con origine `default` nel report. Senza `--expect` la scelta va fatta
+  come le altre.
+- Le verifiche dopo il merge controllano inizio e fine anche dell'audio in più,
+  e che del riferimento ci siano proprio le tracce dell'elenco. Se l'elenco
+  toglie tutto l'audio nella lingua di misura, il controllo di trasferimento
+  sul file finale si salta: non blocca, e il report lo dice.
+- Il report scrive gli elenchi in `arguments.donorTracks` e
+  `arguments.referenceTracks`, e le tracce in `plan.selection`
+  ([Report](report.md#campi)).
 
 **Stato:** implementato.
 
@@ -339,6 +394,13 @@ Serve a chi ha cambiato i segni dopo l'analisi confermata e lascia decidere
 al merge, che rifiuta come `analyze` (TehMaat/dyadrr#89). Il default è `all`,
 tutto come sopra. Senza `--expect` è `BAD_ARGUMENTS`; il report lo scrive in
 `arguments.expectScope` e in `expect.scope`.
+
+Con `--donor-tracks` o `--reference-tracks` (dalla 0.41.0,
+[sopra](#tracce-scelte-una-per-una)) il punto 3 confronta sempre film,
+materiale in comune e scelte decise che servono ancora. Con `--donor-tracks`
+non confronta inizio, fine, tracce e sottotitoli italiani, né se `--italian`,
+`--tail` e `--edge-mismatch` servono; con `--reference-tracks` non confronta
+`--reference-italian-subs` e i PGS tenuti.
 
 ## Annullamento
 
