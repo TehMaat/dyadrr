@@ -4,7 +4,7 @@ import type { Calibration } from './calibration.js';
 import { DyadrrError } from './codes.js';
 import { transferResult, type Warning } from './decision.js';
 import * as explain from './explain.js';
-import { readInput, type InputFile, type InputTrack } from './inputs.js';
+import { FRAME_SIDE_DATA, readInput, type InputFile, type InputTrack } from './inputs.js';
 import { trackLanguage } from './languages.js';
 import {
   bestTransfer,
@@ -198,7 +198,7 @@ export async function probeFile(file: InputFile, video: InputTrack, run: Run, fa
   const stream = await json(run, 'ffprobe', ['-v', 'error', '-select_streams', String(video.streamIndex), '-show_streams', '-of', 'json', file.path], fail);
   const frame = await json(run, 'ffprobe', [
     '-v', 'error', '-select_streams', String(video.streamIndex), '-read_intervals', '%+#1',
-    '-show_entries', 'frame=side_data_list', '-of', 'json', file.path,
+    '-show_entries', FRAME_SIDE_DATA, '-of', 'json', file.path,
   ], fail);
   const s = ((stream.streams ?? []) as Record<string, unknown>[])[0] ?? {};
   return {

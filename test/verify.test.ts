@@ -5,9 +5,11 @@ import { join } from 'node:path';
 import { buildMerge, commitBuild, type Build } from '../src/build.js';
 import { loadCalibration, parseCalibration } from '../src/calibration.js';
 import { DyadrrError } from '../src/codes.js';
+import { DEFAULT_TOOLS } from '../src/tools.js';
 import { readInput, type InputFile } from '../src/inputs.js';
 import { planMerge, startCuts, type Plan } from '../src/plan.js';
-import { PACKET_TOLERANCE_MS, VerifyFailedError, packetToleranceMs, verifyBuild } from '../src/verify.js';
+import { PACKET_TOLERANCE_MS, VerifyFailedError, packetToleranceMs, probeFile, verifyBuild } from '../src/verify.js';
+import { addHdr10Plus } from './helpers/hdr10plus.js';
 import { run, runAsync, settle, tempDir } from './helpers/mkv.js';
 import { writeSup } from './helpers/pgs.js';
 
@@ -15,7 +17,7 @@ import { writeSup } from './helpers/pgs.js';
 // e 1e). Il "film" sono 30 s di rumore rosa in 5.1, un rumore diverso per
 // canale: l'italiano ha gli stessi canali dell'inglese tranne il centrale,
 // come un doppiaggio, quindi nel file finale italiano e inglese correlano sui
-// canali non centrali. Il riferimento ha un video HEVC HDR10 320x180, l'audio
+// canali non centrali. Il riferimento ha un video HEVC HDR10+ 320x180, l'audio
 // inglese, un PGS inglese forced e due capitoli; il donatore un video H.264 160x90, l'audio
 // italiano e quello inglese, che cominciano 1,5 s dopo nel film: S = +1500 ms.
 
@@ -53,7 +55,7 @@ before(async () => {
       '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24000/1001', '-t', String(SECONDS),
       '-c:v', 'libx265', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p10le',
       '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc',
-      '-x265-params', 'hdr10=1:max-cll=1000,400:log-level=error', p('ref-video.mkv'),
+      '-x265-params', 'hdr10=1:max-cll=1000,400:log-level=error', p('hdr10-video.mkv'),
     ]),
     runAsync('ffmpeg', [
       '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=24000/1001', '-t', String(SECONDS),
@@ -62,6 +64,7 @@ before(async () => {
     surround('eng.mka', ENGLISH),
     surround('ita.mka', ITALIAN),
   ]);
+  await addHdr10Plus(p('hdr10-video.mkv'), p('ref-video.mkv'));
   writeSup(p('eng.sup'), [[3, 5], [12, 14]]);
   writeFileSync(p('chapters.txt'), CHAPTERS);
   const referenceArgs = [
@@ -128,7 +131,7 @@ test('tolleranze "entro un pacchetto" per codec', () => {
   assert.equal(t('AAC', 'A_AAC'), PACKET_TOLERANCE_MS.other);
 });
 
-test('verifiche dopo il merge: tracce, video HDR10, pacchetti, inizio e fine dell\'italiano, durata; trasferimento a zero', async () => {
+test('verifiche dopo il merge: tracce, video HDR10+, pacchetti, inizio e fine dell\'italiano, durata; trasferimento a zero', async () => {
   const pl = plan(S);
   const b = await build(pl);
   const v = await verifyBuild({ reference, plan: pl, measureTrackId: MEASURE }, b, cal);
@@ -137,7 +140,7 @@ test('verifiche dopo il merge: tracce, video HDR10, pacchetti, inizio e fine del
     ['layout', 'pass'], ['video', 'pass'], ['reference-tracks', 'pass'], ['italian-tracks', 'pass'], ['duration', 'pass'], ['transfer', 'pass'],
   ]);
   assert.deepEqual(v.warnings, []);
-  assert.equal(reference.video.hdr, 'HDR10');
+  assert.equal(reference.video.hdr, 'HDR10+');
   // L'AC3 italiano comincia sul primo pacchetto dopo lo zero del donatore (4 ms), spostato di S.
   assert.deepEqual(v.italian.map((x) => [x.trackId, x.startMs, x.expectedStartMs, x.toleranceMs]), [[1, S + 4, S + 4, 33]]);
   assert.ok(Math.abs(v.italian[0]!.endMs! - v.italian[0]!.expectedEndMs) <= 1);
@@ -149,6 +152,22 @@ test('verifiche dopo il merge: tracce, video HDR10, pacchetti, inizio e fine del
   assert.deepEqual([v.transfer!.measureTrackId, v.transfer!.italianTrackId], [2, 1]);
   await commitBuild(b);
   assert.ok(existsSync(b.output));
+});
+
+test('metadati del primo fotogramma: letti con i valori, HDR10+ compreso (#104)', async () => {
+  const probe = async (name: string, targetNits: number) => {
+    await addHdr10Plus(p('hdr10-video.mkv'), p(name), targetNits);
+    const file = await readInput(settle(p(name)), { calibration: cal });
+    const { video } = await probeFile(file, file.tracks[0]!, { tools: DEFAULT_TOOLS }, (why) => new Error(why));
+    return video.first_frame_side_data_list as Record<string, unknown>[];
+  };
+  const [first, same, other] = [await probe('nits-a.mkv', 400), await probe('nits-b.mkv', 400), await probe('nits-c.mkv', 1000)];
+  const dynamic = first.find((d) => /SMPTE ?2094-40/.test(String(d.side_data_type)));
+  assert.equal(dynamic?.targeted_system_display_maximum_luminance, '400/1', JSON.stringify(first));
+  assert.equal(first.find((d) => /Content light/.test(String(d.side_data_type)))?.max_content, 1000);
+  // Elementi vuoti sarebbero sempre uguali: un valore diverso si deve vedere.
+  assert.deepEqual(same, first);
+  assert.notDeepEqual(other, first);
 });
 
 test('italiano che parte dopo 10 s: mkvmerge -J non ne dà l\'inizio, lo si legge dal primo pacchetto', async () => {

@@ -518,7 +518,21 @@ test('report importati: controlli, versioni superate da ANALYSIS_CHANGES, riassu
     differences: ANALYSIS_CHANGES.filter((c) => !c.stale(old)).map((c) => `${c.version}: ${c.what}`),
     stale: null,
   });
-  assert.equal(checkImport(old, moved, current).differences.length, 22);
+  assert.equal(checkImport(old, moved, current).differences.length, 23);
+  // Dalla 0.42.1 l'HDR10+ si riconosce (#104): solo dove può cambiare quale video è migliore.
+  const hdr10Plus = ANALYSIS_CHANGES.find((c) => c.version === '0.42.1')!;
+  const withHdr = (referenceHdr: string, donorHdr: string, donorWidth = 3840) => known((r) => {
+    const set = (index: number, hdr: string, width: number) => Object.assign(r.inputs![index]!.video, { hdr, width, height: 2160 });
+    set(r.roles!.reference, referenceHdr, 3840);
+    set(r.roles!.donor, donorHdr, donorWidth);
+  });
+  for (const [referenceHdr, donorHdr] of [['HDR10', 'HDR10'], ['HLG', 'HDR10'], ['HDR10', 'DV']] as const) {
+    assert.equal(hdr10Plus.stale(withHdr(referenceHdr, donorHdr)), true, `${referenceHdr} ${donorHdr}`);
+  }
+  for (const [referenceHdr, donorHdr] of [['SDR', 'SDR'], ['HDR10', 'SDR'], ['DV', 'HDR10'], ['SDR', 'HDR10'], ['HLG', 'DV']] as const) {
+    assert.equal(hdr10Plus.stale(withHdr(referenceHdr, donorHdr)), false, `${referenceHdr} ${donorHdr}`);
+  }
+  assert.equal(hdr10Plus.stale(withHdr('HDR10', 'HDR10', 1920)), false, 'risoluzione diversa: decide quella');
   // Dalla 0.40.0 i tratti che bloccano (#93): solo i report con il video letto e `insufficient`.
   const blocking = ANALYSIS_CHANGES.find((c) => c.version === '0.40.0')!;
   assert.equal(blocking.stale(old), false);
