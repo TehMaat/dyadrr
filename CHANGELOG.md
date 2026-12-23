@@ -4,6 +4,12 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.42.3] - 2026-12-23
+
+### Fixed
+
+- **Checks after the merge**: a good final file is no longer discarded with `VERIFY_FAILED` ("declared duration … ms, expected …") because its duration is a fraction of a millisecond over the limit. It could happen when the longest track of the better video, often the AC-3, is left out with `--reference-tracks` and a TrueHD track is kept. The duration can now differ by one video frame, as `dovi` already allowed (#109).
+
 ## [0.42.2] - 2026-12-23
 
 ### Fixed
