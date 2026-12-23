@@ -192,6 +192,7 @@ tra formati diversi).
 | FLAC | 96 ms |
 | Altri codec | 100 ms |
 | Arrotondamento dei timestamp, in più su ogni confronto di tempi | 1 ms |
+| Durata del file finale, oltre all'arrotondamento | un fotogramma del video |
 
 I titoli di coda hanno le loro costanti del metodo, in `src/credits.ts`
 (studio §4.11): dicono dove leggere, non quando una coppia è idonea.

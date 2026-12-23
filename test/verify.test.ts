@@ -201,6 +201,54 @@ test('riferimento scritto da ffmpeg: il merge passa, e il video resta dichiarato
   await assert.rejects(verifyBuild({ reference: ref, plan: pl, measureTrackId: MEASURE }, other, cal), failed(['video']));
 });
 
+test('durata: con il TrueHD tenuto e l\'AC-3 scartato due arrotondamenti opposti non fanno VERIFY_FAILED (#109)', async () => {
+  // Le stesse frazioni di millisecondo del film della #109: 336 fotogrammi
+  // finiscono a 14014 ms esatti, ma l'inizio dell'ultimo, scritto al
+  // millisecondo, dà 14013,708; il TrueHD finisce 1/6 di ms dopo il video, e
+  // mkvmerge dichiara 14015. L'AC-3 finisce a 14048 ms, e tenuto lo nascondeva.
+  // L'italiano finisce molto prima: la sua tolleranza non deve allargare i limiti.
+  const tone = (samples: number, name: string, codec: readonly string[]) => runAsync('ffmpeg', [
+    '-v', 'error', '-y', '-f', 'lavfi', '-i', `anoisesrc=c=pink:r=48000:a=0.2:s=1,atrim=end_sample=${samples}`, ...codec, p(name),
+  ]);
+  await Promise.all([
+    runAsync('ffmpeg', [
+      '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=24000/1001', '-frames:v', '336',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-bf', '0', p('rounding.h264'),
+    ]),
+    tone(16817 * 40, 'rounding.thd', ['-c:a', 'truehd', '-strict', '-2']),
+    tone(439 * 1536, 'rounding.ac3', ['-c:a', 'ac3']),
+    tone(13_000 * 48, 'rounding.flac', ['-c:a', 'flac']),
+  ]);
+  const video = ['--default-duration', '0:24000/1001p', p('rounding.h264')];
+  await Promise.all([
+    runAsync('mkvmerge', ['-q', '-o', p('rounding-ref.mkv'), ...video, '--language', '0:eng', p('rounding.thd'), '--language', '0:eng', p('rounding.ac3')]),
+    runAsync('mkvmerge', ['-q', '-o', p('rounding-donor.mkv'), ...video, '--language', '0:ita', p('rounding.flac')]),
+  ]);
+  const ref = await readInput(settle(p('rounding-ref.mkv')), { calibration: cal });
+  const ita = await readInput(settle(p('rounding-donor.mkv')), { calibration: cal });
+  const verify = async (tracks: number[]) => {
+    const pl = planMerge({
+      reference: ref, donor: ita, offsetMs: 0, commonMaterial: { startMs: 0, endMs: 13_000 }, choices: {}, cutLevels: [],
+      selection: { donor: [1], reference: tracks },
+    }, cal);
+    assert.deepEqual(pl.pending, []);
+    const d = p(`out-${++outputs}`);
+    mkdirSync(d);
+    const b = await buildMerge({ reference: ref, donor: ita, plan: pl, output: join(d, 'Film.mkv') });
+    const v = await verifyBuild({ reference: ref, plan: pl, measureTrackId: 1 }, b, cal);
+    await commitBuild(b);
+    return v;
+  };
+
+  const v = await verify([1]);
+  assert.equal(v.result, 'pass');
+  const { referenceEndMs, endMs, declaredMs, minMs, maxMs } = v.duration!;
+  assert.deepEqual([referenceEndMs, endMs, declaredMs], [14013.708, 14014, 14015]);
+  // Il margine è un fotogramma e l'arrotondamento, non di più.
+  assert.deepEqual([minMs, maxMs], [13971, 14056.416]);
+  assert.equal((await verify([1, 2])).duration!.declaredMs, 14048);
+});
+
 test('italiano che parte dopo 10 s: mkvmerge -J non ne dà l\'inizio, lo si legge dal primo pacchetto', async () => {
   // Tasso Volante 2: l'UHD ha 24,7 s di logo che il BD italiano non ha, e il
   // merge finiva in VERIFY_FAILED (track 1 starts at none ms). Qui l'italiano

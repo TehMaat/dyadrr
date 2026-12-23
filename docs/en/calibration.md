@@ -191,6 +191,7 @@ different formats).
 | FLAC | 96 ms |
 | Other codecs | 100 ms |
 | Timestamp rounding, added to every time comparison | 1 ms |
+| Duration of the final file, on top of the rounding | one video frame |
 
 The end credits have their own method constants, in `src/credits.ts` (study
 §4.11): they say where to read, not when a pair is eligible.

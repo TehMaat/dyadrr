@@ -468,7 +468,10 @@ async function verify(request: VerifyRequest, build: Build, cal: Calibration, op
   }
 
   // 5. Durata: la fine del file è la più alta tra quella del riferimento e
-  // quelle previste dell'italiano, entro un pacchetto.
+  // quelle previste dell'italiano, entro un fotogramma. Il millisecondo di
+  // arrotondamento da solo non basta (#109): la fine del riferimento viene
+  // dall'inizio dell'ultimo pacchetto, che può essere arrotondato per difetto,
+  // e la durata che mkvmerge dichiara può esserlo per eccesso.
   let duration: Verification['duration'] = null;
   if (!aligned) {
     skip('duration', notAligned);
@@ -477,10 +480,11 @@ async function verify(request: VerifyRequest, build: Build, cal: Calibration, op
     // negli ultimi cluster finisce prima di quelle che ci sono.
     const ends = reference.tracks.filter((t) => !dropped.has(t.id) && t.endMs !== null).map((t) => t.endMs!);
     const referenceEndMs = ends.length > 0 ? Math.max(...ends) : reference.integrity.lastTimestampMs ?? 0;
-    const minMs = Math.max(referenceEndMs, ...italian.map((x) => x.expectedEndMs - x.toleranceMs)) - TIMESTAMP_ROUNDING_MS;
+    const marginMs = 1000 / reference.video.fps + TIMESTAMP_ROUNDING_MS;
+    const minMs = Math.max(referenceEndMs, ...italian.map((x) => x.expectedEndMs - x.toleranceMs)) - marginMs;
     // Un sottotitolo in più (§8.1) può chiudersi dopo: uno di testo a cavallo del taglio tiene la sua durata.
     const extraEnds = (plan.selection?.subtitles ?? []).map((x) => (x.text ? x.sourceEndMs : x.endMs ?? x.sourceEndMs));
-    const maxMs = Math.max(referenceEndMs, ...italian.map((x) => x.expectedEndMs + x.toleranceMs), ...extraEnds) + TIMESTAMP_ROUNDING_MS;
+    const maxMs = Math.max(referenceEndMs, ...italian.map((x) => x.expectedEndMs + x.toleranceMs), ...extraEnds) + marginMs;
     const endMs = out.integrity.lastTimestampMs;
     const declaredMs = out.durationMs;
     duration = { referenceEndMs, minMs: round3(minMs), maxMs: round3(maxMs), endMs, declaredMs };
