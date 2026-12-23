@@ -175,6 +175,8 @@ report di prima:
 | 0.33.0 | Titoli di coda riconosciuti da sottotitoli, capitoli, audio e video: la copertura sul film senza i titoli, `ENDING_WITHOUT_ITALIAN` se l'italiano si ferma prima | ha la misura (senza i titoli di coda) |
 | 0.34.0 | Titoli di coda: la fine dei sottotitoli dalle intestazioni dei blocchi quando l'indice non la ha (MakeMKV), almeno due campioni senza dialogo dopo l'ultimo dialogo, video letto più indietro finché è tutto scuro | i titoli non sono riconosciuti, o non è stata letta la fine di nessun sottotitolo |
 | 0.37.0 | Con il confine finale vicino ai titoli di coda, i titoli si verificano con la musica e, se non basta, con le immagini: confermati, il materiale in comune arriva alla fine del film | i titoli sono riconosciuti, il report non ha la verifica (`creditsCheck`) e il materiale in comune finisce più di 2 s prima della fine del film |
+| 0.40.0 | Controllo del video: una finestra valida serve solo nei tratti dell'audio con punti contraddittori o senza corrispondenza | il video è `insufficient` |
+| 0.42.1 | L'HDR10+ si riconosce: prima si leggeva come HDR10. Può cambiare quale file ha il video migliore | a parità di risoluzione, il donatore è HDR10 e il riferimento HDR10 o HLG, oppure il riferimento è HDR10 e il donatore Dolby Vision |
 
 Lo stesso vale per la taratura (`CALIBRATION_CHANGES` in `src/pairs.ts`, dalla
 0.21.0): una versione che cambia solo avvisi non rende superati i report della

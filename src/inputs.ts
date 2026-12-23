@@ -182,6 +182,13 @@ interface FfprobeStream {
 }
 
 /**
+ * I side data di un fotogramma, con i loro valori, per `-show_entries`. Con
+ * `frame=side_data_list` ffprobe li elenca vuoti (#104); `side_data` prende
+ * anche quelli dei pacchetti, e cambia la forma del JSON.
+ */
+export const FRAME_SIDE_DATA = 'frame_side_data';
+
+/**
  * Livello HDR (§3.2) dai metadati del flusso video e del suo primo fotogramma:
  * Dolby Vision dal record di configurazione (con il profilo), HDR10+ dai
  * metadati dinamici SMPTE 2094-40 su PQ, HDR10 da PQ, HLG dalla sua curva.
@@ -424,7 +431,7 @@ export async function readInput(file: string, options: ReadInputOptions): Promis
     ? await probe(path, tools, [
       '-select_streams', String(videoStream.index),
       '-read_intervals', '%+#1',
-      '-show_entries', 'frame=side_data_list',
+      '-show_entries', FRAME_SIDE_DATA,
     ], run)
     : {};
   const firstFrame = ((frames.frames ?? []) as { side_data_list?: FfprobeSideData[] }[])[0];

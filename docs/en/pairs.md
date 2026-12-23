@@ -172,6 +172,8 @@ makes an earlier report outdated:
 | 0.33.0 | End credits recognized from subtitles, chapters, audio and video: coverage on the film without the credits, `ENDING_WITHOUT_ITALIAN` when the Italian stops before them | it has the measurement (without the end credits) |
 | 0.34.0 | End credits: subtitle ends from the block headers when the index lacks them (MakeMKV), at least two samples without dialogue after the last dialogue, video read further back while all dark | the end credits are not recognized, or no subtitle end was read |
 | 0.37.0 | With the end boundary near the end credits, the credits are checked with the music and, if that is not enough, with the pictures: when confirmed, the common material reaches the end of the film | the credits are recognized, the report has no check (`creditsCheck`) and the common material ends more than 2 s before the end of the film |
+| 0.40.0 | Video check: a valid window is needed only in the stretches of the audio with contradictory or unmatched points | the video is `insufficient` |
+| 0.42.1 | HDR10+ is recognized: it was read as HDR10. It can change which file has the better video | at the same resolution, the donor is HDR10 and the reference HDR10 or HLG, or the reference is HDR10 and the donor Dolby Vision |
 
 The same goes for the calibration (`CALIBRATION_CHANGES` in `src/pairs.ts`,
 since 0.21.0): a version that changes only warnings doesn't make the reports of

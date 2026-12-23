@@ -4,6 +4,17 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.42.1] - 2026-12-23
+
+### Fixed
+
+- **HDR10+**: an HDR10+ video is now recognized as such; it was always reported as HDR10. So the rule on the better video works as documented, at the same resolution: a file with the Italian audio in HDR10+ and the other in HDR10 is now refused with `DONOR_BETTER_VIDEO`, as already happened with Dolby Vision, and an HDR10+ video is no longer refused when the file with the Italian audio is Dolby Vision (#104).
+- **Checks after the merge**: the HDR10 and HDR10+ metadata of the first frame are now compared by value; only their number was compared (#104).
+
+### Upgrade notes
+
+- `dyadrr-pairs`: reports where an HDR10 video could really be HDR10+ and change which file is better are `stale` and must be measured again (#104).
+
 ## [0.42.0] - 2026-12-23
 
 ### New

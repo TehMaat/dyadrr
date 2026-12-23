@@ -193,7 +193,24 @@ export const ANALYSIS_CHANGES: readonly AnalysisChange[] = [
     // Cambia solo il video `insufficient`: può diventare costante.
     stale: (r) => r.measurement?.video?.result === 'insufficient',
   },
+  {
+    version: '0.42.1',
+    what: 'HDR10+ recognized (it was read as HDR10): it can change which file has the better video',
+    stale: hdr10PlusMatters,
+  },
 ];
+
+/**
+ * Se un HDR10 del report, letto oggi come HDR10+, cambierebbe il controllo del
+ * video (§3.2): a parità di risoluzione, il donatore supererebbe un
+ * riferimento HLG o HDR10, o il riferimento pareggerebbe un donatore Dolby Vision.
+ */
+export function hdr10PlusMatters(r: Report): boolean {
+  const reference = r.roles && r.inputs?.[r.roles.reference]?.video;
+  const donor = r.roles && r.inputs?.[r.roles.donor]?.video;
+  if (!reference || !donor || reference.width * reference.height !== donor.width * donor.height) return false;
+  return donor.hdr === 'HDR10' ? reference.hdr === 'HDR10' || reference.hdr === 'HLG' : donor.hdr === 'DV' && reference.hdr === 'HDR10';
+}
 
 /**
  * Se un punto di conferma muto si è spostato su un tratto sotto E_min +

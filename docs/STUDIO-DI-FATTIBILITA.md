@@ -1,6 +1,6 @@
 # Dyadrr: studio di fattibilità
 
-Stato: bozza 0.52, dicembre 2026.
+Stato: bozza 0.53, dicembre 2026.
 
 I film delle prove reali hanno un titolo di fantasia al posto di quello vero ([nomi](it/README.md#nomi)); le misure sono quelle reali.
 
@@ -1882,3 +1882,7 @@ Restano aperti, per la fase 2: le categorie `non-english` e `two-discs`; un `dub
   - **Report:** campo nuovo `dovi`, fasi `rpu`, `align`, `extract` e `inject`; il formato resta 1.
   - **Immagine:** dovi_tool 2.3.4, dal suo rilascio con l'impronta controllata (§14.2).
   - **Cosa non cambia:** analyze, merge e i loro report. Nessuna voce in `ANALYSIS_CHANGES` (§15).
+- **0.53:** l'HDR10+ si riconosce (TehMaat/dyadrr#104, dalla 0.42.1). La regola di §3.2 non cambia, ma finora non poteva scattare: a ffprobe si chiedevano i side data del primo fotogramma in un modo che li dà vuoti, e un HDR10+ risultava HDR10.
+  - **Effetto sulla decisione**, a parità di risoluzione: un donatore HDR10+ con un riferimento HDR10 ora è `DONOR_BETTER_VIDEO`; un riferimento HDR10+ con un donatore Dolby Vision ora è alla pari, e non si rifiuta più.
+  - **Verifiche dopo il merge** (§9.5): dei metadati del primo fotogramma ora si confrontano i valori, prima solo quanti erano.
+  - **Analisi:** voce in `ANALYSIS_CHANGES` (§15). Sono superati solo i report in cui un HDR10 letto come HDR10+ cambierebbe il controllo del video.

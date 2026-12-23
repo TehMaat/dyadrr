@@ -17,6 +17,7 @@ import {
 } from '../src/inputs.js';
 import { isItalian } from '../src/languages.js';
 import { TAIL_INITIAL_BYTES } from '../src/matroska.js';
+import { addHdr10Plus } from './helpers/hdr10plus.js';
 import { ffmpegSource, mkvmerge, run, settle, tempDir } from './helpers/mkv.js';
 
 // MKV veri, generati al volo con ffmpeg e mkvmerge (studio §15, punto 2):
@@ -37,7 +38,7 @@ const code = (expected: string) => (e: unknown) => {
   return true;
 };
 
-before(() => {
+before(async () => {
   dir = tempDir();
   const p = (name: string) => join(dir, name);
 
@@ -92,6 +93,9 @@ before(() => {
 
   ffmpegSource(p('hdr-src.mkv'), { size: '320x180', seconds: 1, hevcHdr10: true }, []);
   files.hdr = settle(mkvmerge(p('hdr.mkv'), [p('hdr-src.mkv')]));
+  files.hdr10plus = p('hdr10plus.mkv');
+  await addHdr10Plus(files.hdr, files.hdr10plus);
+  settle(files.hdr10plus);
 
   files.audioOnly = settle(mkvmerge(p('audio-only.mka'), ['-D', files.donor]));
   files.text = p('text.mkv');
@@ -155,6 +159,8 @@ test('video: risoluzione, framerate, HDR e bitrate dai tag statistici', async ()
 
   const hdr = await read('hdr');
   assert.deepEqual([hdr.video.hdr, hdr.video.dvProfile, hdr.video.codec], ['HDR10', null, 'V_MPEGH/ISO/HEVC']);
+  // Il messaggio sta nei fotogrammi, non nel contenitore (#104).
+  assert.equal((await read('hdr10plus')).video.hdr, 'HDR10+');
 });
 
 test('hdrFormat: SDR, HLG, HDR10, HDR10+ e Dolby Vision con il profilo', () => {
