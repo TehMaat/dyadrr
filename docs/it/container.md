@@ -30,6 +30,7 @@ lancia la [riga di comando](cli.md). Il contratto resta il
 | ffmpeg e ffprobe | 6.1.2 | pacchetto `ffmpeg` |
 | mkvtoolnix | 92.0 | pacchetto `mkvtoolnix` |
 | tini | 0.19 | pacchetto `tini`, come `ENTRYPOINT` |
+| dovi_tool | 2.3.4 | il binario del [rilascio](https://github.com/quietvoid/dovi_tool/releases/tag/2.3.4), con l'impronta controllata (`scripts/install-dovi-tool.sh`); licenza MIT in `/usr/share/licenses/dovi_tool/` |
 
 Perché proprio queste versioni è nello studio (§14.2): in breve, ffmpeg 6.1 è
 quella con cui è provato il metodo di lettura dell'audio.
@@ -45,8 +46,8 @@ quella con cui è provato il metodo di lettura dell'audio.
 
 Il workflow **Image** (`.github/workflows/image.yml`) a ogni PR e a ogni push
 su `main` costruisce l'immagine per le due architetture, ripete tutta la suite
-(`npm test`) dentro l'immagine amd64, controlla le versioni di Node, ffmpeg e
-mkvmerge su entrambe, fa girare un job vero con il runner e `docker stop` e un
+(`npm test`) dentro l'immagine amd64, controlla le versioni di Node, ffmpeg,
+mkvmerge e dovi_tool su entrambe, fa girare un job vero con il runner e `docker stop` e un
 elenco di una coppia con `dyadrr-pairs`; su `main` pubblica i tre tag. In locale:
 
 ```bash
@@ -123,8 +124,8 @@ inputs=keep
 
 | Chiave | Valore | Opzione |
 |---|---|---|
-| `command` | `analyze` o `merge`, obbligatoria | il comando |
-| `input` | un percorso; due righe | i due file |
+| `command` | `analyze`, `merge` o, dalla 0.42.0, `dovi`, obbligatoria | il comando |
+| `input` | un percorso; due righe | i due file; con `dovi` nell'ordine, prima il video da tenere |
 | `output` | un percorso | `--output` |
 | `temp-dir` | un percorso | `--temp-dir` |
 | `expect` | un percorso | `--expect` |
@@ -138,6 +139,9 @@ inputs=keep
 | `common-start`, `common-end` | `h:mm:ss` o millisecondi | `--common-start`, `--common-end` ([confini del materiale in comune](cli.md#confini-del-materiale-in-comune)) |
 | `inputs` | `keep` o `delete` | `--inputs` |
 
+Con `dovi` ([Dolby Vision](cli.md#dolby-vision-da-un-altro-file)) valgono solo
+`input`, `output` e `temp-dir`.
+
 Il runner lancia, nella cartella `/data`:
 
 ```
@@ -147,7 +151,7 @@ dyadrr <command> <input> <input> --<chiave>=<valore>… --report=<jobs>/<id>.jso
 Sono `BAD_ARGUMENTS` decisi dal runner, con un report che scrive lui e senza
 lanciare Dyadrr: una riga senza `=`, una chiave sconosciuta (anche `report` e
 `progress`, che decide il runner), una chiave ripetuta salvo `input`, `command`
-mancante o diverso da `analyze` e `merge`, un percorso non valido. Il resto lo
+mancante o diverso da `analyze`, `merge` e `dovi`, un percorso non valido. Il resto lo
 controlla la riga di comando.
 
 ## Un lavoro
@@ -214,7 +218,7 @@ dyadrr-runner: 3f2a…: exit code 30: /data/seeding/Film/Film.mkv: seeding is no
 |---|---|
 | `dyadrr <versione>, jobs in <cartella>` (avvio) | `info` |
 | `mounted: <cartella> (rw\|ro), …` (avvio): le cartelle sotto `/data`, la sorvegliata per prima e poi per nome; `mounted: none` se non ce n'è | `info` |
-| `<command> "<ingresso>" "<ingresso>"` (lavoro preso): `analyze` o `merge` e gli ingressi come nel job, tra virgolette (JSON) | `info` |
+| `<command> "<ingresso>" "<ingresso>"` (lavoro preso): `analyze`, `merge` o `dovi` e gli ingressi come nel job, tra virgolette (JSON) | `info` |
 | `exit code 0` | `info` |
 | `exit code <n>` con `n` diverso da 0, con `code`; per un errore (`decision` `error`) `exit code <n>: <messaggio>`, con la prima riga del messaggio del report | `warn` |
 | `not taken: the id was already used` | `warn` |

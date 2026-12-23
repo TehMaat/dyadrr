@@ -38,6 +38,11 @@ the roles, the offset or the plan have changed: run `analyze` again and confirm
 the new report. It also happens after a Dyadrr update that changes the
 analysis.
 
+**I have a Dolby Vision file with the wrong colors (purple and green).** It is
+profile 5: it looks right only where Dolby Vision works. If the same service
+also has the HDR10 or HDR10+ version, `dyadrr dovi` joins them into an 8.1 file,
+which looks right everywhere ([CLI](cli.md#dolby-vision-from-another-file)).
+
 ## The refusals
 
 **`NO_ITALIAN_AUDIO` or `BOTH_ITALIAN_AUDIO`.** Dyadrr recognizes Italian from
@@ -98,6 +103,13 @@ The report says where the Italian stops and where the credits start
 video). There is no way to accept it anyway. If the recognition looks wrong,
 the signals in the report say which one decided.
 
+**`DOVI_BASE_NOT_HDR10` or `DOVI_MISSING`.** With `dovi` the order matters:
+first the HDR10 or HDR10+ file, then the Dolby Vision one.
+
+**`DOVI_NOT_ALIGNED` or `DOVI_FRAMES_DIFFER`.** The two videos don't have the
+same frames: another episode, another edit, or a version with a few frames lost
+in the middle. Look for two files from the same service.
+
 ## The errors
 
 **`INPUT_BUSY`.** A file was modified less than 30 seconds ago: it is still
@@ -125,8 +137,8 @@ is mounted read-only (`:ro`): the runner writes jobs, temporary files and the
 final file there. Remove `:ro` from the `/data/watch` mount.
 
 **`TOOL_MISSING` or `TOOL_TOO_OLD`.** mkvmerge, ffprobe or ffmpeg are missing,
-or too old ([Installation](installation.md#requirements)). It doesn't happen
-with the Docker image.
+or too old ([Installation](installation.md#requirements)). `dovi` also needs
+dovi_tool. It doesn't happen with the Docker image.
 
 **`NO_SPACE`.** There isn't enough space for the final file and the temporary
 files: Dyadrr stops before writing.

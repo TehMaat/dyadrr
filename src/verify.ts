@@ -150,9 +150,9 @@ export interface VerifyOptions {
 // ---------------------------------------------------------------- lettura
 
 /** Un errore nel leggere il file finale vuol dire che il file non è quello previsto. */
-class OutputUnreadable extends Error {}
+export class OutputUnreadable extends Error {}
 
-interface Probed {
+export interface Probed {
   /** Titolo e dati del codec (CodecPrivate, in esadecimale) per ID di traccia, da mkvmerge -J. */
   title: string | null;
   codecPrivate: Map<number, string | null>;
@@ -172,7 +172,7 @@ const VIDEO_FIELDS = [
 ] as const;
 
 /** Programmi e annullamento delle letture. */
-type Run = RunOptions & { tools: ToolPaths };
+export type Run = RunOptions & { tools: ToolPaths };
 
 async function json(
   run: Run,
@@ -189,7 +189,7 @@ async function json(
   }
 }
 
-async function probe(file: InputFile, video: InputTrack, run: Run, fail: (why: string) => Error): Promise<Probed> {
+export async function probeFile(file: InputFile, video: InputTrack, run: Run, fail: (why: string) => Error): Promise<Probed> {
   const id = await json(run, 'mkvmerge', ['-J', file.path], fail);
   const tracks = (id.tracks ?? []) as { id: number; properties?: { codec_private_data?: string; codec_delay?: number } }[];
   const container = (id.container ?? {}) as { properties?: { title?: string } };
@@ -238,7 +238,7 @@ async function firstPacketMs(
 }
 
 /** Pacchetti di ogni flusso, contati da ffprobe: legge tutto il file. Solo se mancano i tag statistici. */
-async function countPackets(file: InputFile, run: Run, fail: (why: string) => Error): Promise<Map<number, number>> {
+export async function countPackets(file: InputFile, run: Run, fail: (why: string) => Error): Promise<Map<number, number>> {
   const result = await json(run, 'ffprobe', [
     '-v', 'error', '-count_packets', '-show_entries', 'stream=index,nb_read_packets', '-of', 'json', file.path,
   ], fail);
@@ -310,8 +310,8 @@ async function verify(request: VerifyRequest, build: Build, cal: Calibration, op
   const refVideo = reference.tracks.find((t) => t.id === reference.video.trackId)!;
   const outVideo = out.tracks.find((t) => t.id === out.video.trackId)!;
   step();
-  const refProbe = await probe(reference, refVideo, run, referenceFail);
-  const outProbe = await probe(out, outVideo, run, outputFail);
+  const refProbe = await probeFile(reference, refVideo, run, referenceFail);
+  const outProbe = await probeFile(out, outVideo, run, outputFail);
 
   const checks: VerifyCheck[] = [];
   const add = (name: VerifyCheckName, details: string[], blocking = true) =>

@@ -13,21 +13,24 @@
 ```
 dyadrr analyze <a.mkv> <b.mkv> [options]
 dyadrr merge   <a.mkv> <b.mkv> --output <file> [options]
+dyadrr dovi    <video.mkv> <dv.mkv> --output <file> [options]
 dyadrr --help
 dyadrr --version
 ```
 
-The two files are passed without roles: Dyadrr decides which one is the
-**donor** (the only one with Italian audio) and which one the **reference**
-(study §3.2).
+In `analyze` and `merge` the two files are passed without roles: Dyadrr decides
+which one is the **donor** (the only one with Italian audio) and which one the
+**reference** (study §3.2). In `dovi` the order matters: the video to keep
+first.
 
 | Command | What it does | Status |
 |---|---|---|
 | `analyze` | Measurement and checks. Writes only the report, no MKV. It never asks for the choices: it lists them, with the effect of each value | implemented |
 | `merge` | Analysis, choices, writing of the final file, checks, delivery. The final file appears only if all the blocking checks pass | implemented |
+| `dovi` | The Dolby Vision of the second file in the HDR10 or HDR10+ video of the first, as profile 8.1 ([below](#dolby-vision-from-another-file)) | implemented |
 | `--help`, `--version` | Usage and version on stdout, exit 0, no report | implemented |
 
-![Terminal: dyadrr --help with the analyze and merge commands, the options, the choices and the exit codes](../img/screens/help.svg)
+![Terminal: dyadrr --help with the analyze, merge and dovi commands, the options, the choices and the exit codes](../img/screens/help.svg)
 
 The merge, from start to delivery (the sections below explain each step):
 
@@ -40,25 +43,27 @@ The merge, from start to delivery (the sections below explain each step):
 
 | Option | Commands | Meaning | Status |
 |---|---|---|---|
-| `--output <file>` | merge, required | Final file. If it already exists, in a terminal you are asked whether to delete it and go on ([below](#final-file-already-there)); otherwise, or if it is one of the inputs, or if it appears during the merge: `OUTPUT_EXISTS`. No overwrite option. Missing or non-writable folder: `OUTPUT_NOT_WRITABLE`. It is checked before reading the inputs | implemented |
-| `--report <file>` | both | Path of the JSON report (below) | implemented |
-| `--original-language <code>` | both | Original language of the film (below) | implemented |
-| `--temp-dir <folder>` | merge | Folder for temporary files. Default `.dyadrr/` next to the final file, removed when left empty; it must be on the same disk and in a folder starting with a dot, otherwise `BAD_ARGUMENTS` | implemented |
+| `--output <file>` | merge, dovi, required | Final file. If it already exists, in a terminal you are asked whether to delete it and go on ([below](#final-file-already-there)); otherwise, or if it is one of the inputs, or if it appears during the merge: `OUTPUT_EXISTS`. No overwrite option. Missing or non-writable folder: `OUTPUT_NOT_WRITABLE`. It is checked before reading the inputs | implemented |
+| `--report <file>` | all | Path of the JSON report (below) | implemented |
+| `--original-language <code>` | analyze, merge | Original language of the film (below) | implemented |
+| `--temp-dir <folder>` | merge, dovi | Folder for temporary files. Default `.dyadrr/` next to the final file, removed when left empty; it must be on the same disk and in a folder starting with a dot, otherwise `BAD_ARGUMENTS` | implemented |
 | `--expect <report>` | merge | Report of a confirmed analysis: if inputs, roles, offset or plan have changed, `INPUT_CHANGED` (below) | implemented |
 | `--expect-scope all\|inputs` | merge | What `--expect` compares: everything (default) or only the inputs ([below](#confirmed-analysis---expect)) | implemented |
-| `--progress json` | both | Progress on stderr, one JSON line per event ([Report](report.md#progress)) | implemented |
+| `--progress json` | all | Progress on stderr, one JSON line per event ([Report](report.md#progress)) | implemented |
 | `--inputs keep\|delete` | merge | What to do with the two inputs after a successful merge ([below](#inputs-after-the-merge)) | implemented |
 | `--donor-tracks <id,id,…>` | merge | Full list of the audio tracks and subtitles to take from the donor ([below](#tracks-chosen-one-by-one)) | implemented |
 | `--reference-tracks <id,id,…>\|none` | merge | Full list of the audio tracks and subtitles to keep of the reference ([below](#tracks-chosen-one-by-one)) | implemented |
-| `--video-check off\|diagnose\|merge` | both | Read the offset of the video when the checkpoints contradict each other ([below](#video-check)) | implemented |
-| `--credits-start <h:mm:ss>` | both | Where the end credits of the reference video start, instead of the start measured ([below](#end-credits-start)) | implemented |
-| `--common-start <h:mm:ss>`, `--common-end <h:mm:ss>` | both | Where the common material starts and ends, within the measured one ([below](#common-material-boundaries)) | implemented |
+| `--video-check off\|diagnose\|merge` | analyze, merge | Read the offset of the video when the checkpoints contradict each other ([below](#video-check)) | implemented |
+| `--credits-start <h:mm:ss>` | analyze, merge | Where the end credits of the reference video start, instead of the start measured ([below](#end-credits-start)) | implemented |
+| `--common-start <h:mm:ss>`, `--common-end <h:mm:ss>` | analyze, merge | Where the common material starts and ends, within the measured one ([below](#common-material-boundaries)) | implemented |
 
 The options of the choices are in the [Choices](#choices) section. Options are
 written `--name value` or `--name=value`. These are `BAD_ARGUMENTS`: an unknown
 command, a number of files other than two, an unknown option, one without a
 value or repeated, `--output`, `--temp-dir`, `--expect`, `--inputs`,
-`--donor-tracks` or `--reference-tracks` with `analyze`, `merge` without `--output`, `--progress` with a value other than
+`--donor-tracks` or `--reference-tracks` with `analyze`,
+`merge` or `dovi` without `--output`, with `dovi` an option that isn't one of
+its four, `--progress` with a value other than
 `json`.
 
 ## Report
@@ -370,6 +375,60 @@ Dyadrr reads the scene cuts of the two files and measures it (study §4.10).
   another offset counts as the film continuing elsewhere. The windows are in
   `measurement.video.edges`. It costs a few more video windows per side.
 
+## Dolby Vision from another file
+
+`dyadrr dovi <video.mkv> <dv.mkv> --output <file>` puts the Dolby Vision of the
+second file into the video of the first, without re-encoding. Since 0.42.0.
+
+It is for two versions **from the same streaming service**: one in HDR10 or
+HDR10+, with the better video or the tracks you need, and one in Dolby Vision
+profile 5, which many players show with the wrong colors. The result is Dolby
+Vision **8.1**: on a compatible TV it is Dolby Vision, on the others it stays
+the HDR10 or HDR10+ of the first file. A second file in profile 8 is fine too.
+
+```bash
+dyadrr dovi "Faro di Velmora S01E01 [HDR10].mkv" "Faro di Velmora S01E01 [DV].mkv" \
+  --output "Faro di Velmora S01E01.mkv"
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../img/diagrams/dovi.en-dark.svg">
+  <img alt="The dovi command: check of the two files, reading of the Dolby Vision, alignment on the scene changes, refusal or adapted metadata, injection, merge, checks and final file" src="../img/diagrams/dovi.en-light.svg">
+</picture>
+
+- **The order matters:** the first file is the one to keep (video, audio,
+  subtitles, chapters, title), the second gives only the Dolby Vision. If you
+  swap them, `DOVI_BASE_NOT_HDR10` says so.
+- **The tracks of the second aren't taken.** If it has audio or subtitles the
+  first doesn't have, the `DOVI_TRACKS_LEFT_OUT` warning lists them.
+- **The alignment is measured on the video.** The Dolby Vision has the scene
+  changes written in it: in eight stretches they are compared with the cuts of
+  the other video. The offset, in frames, must be the same everywhere. A logo
+  or a few extra frames at the start or at the end are fine (the Dolby Vision
+  is shortened, or added to the frames that don't have it); one frame more or
+  less in the middle isn't: `DOVI_FRAMES_DIFFER`.
+- **A different master can't be recognized for sure.** If the declared
+  brightness is far from that of the video there is the `DOVI_MASTER_DIFFERS`
+  warning, but the file is written: look at it on the TV. The thresholds are
+  provisional. That's why, for now, use files from the same service: a disc
+  and a WEB-DL can have different masters.
+- **Checks before delivery**, all blocking (`dovi.checks` in the report):
+  tracks, title and chapters of the first file (`layout`); picture, timestamps
+  and HDR10+ identical bit by bit (`video`); the Dolby Vision read back equal to
+  the one written (`rpu`); same packets in the other tracks (`other-tracks`);
+  duration (`duration`).
+- **Options:** only `--output`, `--report`, `--temp-dir` and `--progress`. The
+  choices and their variables are about the Italian audio and don't count here.
+  The two inputs are never touched.
+- **Space:** in the temporary files up to twice the video, plus 2 GiB. **Time:**
+  a half-hour 4K episode took about 4 minutes.
+- **dovi_tool** at least 2.3.4: it is in the Docker image, from source it is
+  installed separately ([Installation](installation.md#requirements)).
+  `analyze` and `merge` don't look for it.
+
+The Dolby Vision profile 7 of discs isn't converted yet
+([study](../STUDIO-DOLBY-VISION.md), in Italian).
+
 ## Confirmed analysis (`--expect`)
 
 `merge --expect <report>` runs exactly the plan approved with `analyze` (study
@@ -410,8 +469,8 @@ kept.
 
 ## Cancellation
 
-SIGINT, SIGTERM or SIGHUP stop analysis and merge: mkvmerge, ffmpeg and
-ffprobe receive SIGTERM, the work folder is deleted, the final file isn't
+SIGINT, SIGTERM or SIGHUP stop every command: mkvmerge, ffmpeg, ffprobe
+and the other programs receive SIGTERM, the work folder is deleted, the final file isn't
 delivered, the report says `cancelled` (`CANCELLED`) and the exit is 50. A
 second signal exits right away with 50, without cleanup or report (the
 leftovers are deleted at the next merge). A signal after the file is delivered

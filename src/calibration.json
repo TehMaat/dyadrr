@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 12,
   "values": {
     "toleranceMs": 10,
     "maxOffsetMs": 180000,
@@ -44,7 +44,14 @@
     "creditsImageMargin": 0.1,
     "lipSyncUnnoticedMs": 40,
     "lipSyncNoticedMs": 90,
-    "sceneJumpMs": 1000
+    "sceneJumpMs": 1000,
+    "doviWindows": 8,
+    "doviMinWindows": 4,
+    "doviMatchRatioMin": 2,
+    "doviMaxEdgeMs": 30000,
+    "doviBarsFraction": 0.01,
+    "doviLumaMaxDifference": 150,
+    "doviLumaMinCorrelation": 0.5
   },
-  "provisional": ["nccMin", "peakRatioMin", "weakPeakNccMin", "measureMixDiffersBand", "checkpointWindowMs", "silenceDbfs", "integrityToleranceMs", "longGapWithoutItalianMs", "transferCrossFormatToleranceMs", "abruptStartDbfs", "forcedSubsFraction", "videoSceneThreshold", "videoWindowMs", "videoMinCuts", "videoMaxGapMs", "videoAudioBandMs", "creditsAgreementMs", "creditsMaxMs", "creditsMaxFraction", "creditsCenterDb", "creditsDarkLuma", "creditsSceneThreshold", "creditsMaxCutsPerMin", "endingToleranceMs", "creditsImageNccMin", "creditsImageMargin"]
+  "provisional": ["nccMin", "peakRatioMin", "weakPeakNccMin", "measureMixDiffersBand", "checkpointWindowMs", "silenceDbfs", "integrityToleranceMs", "longGapWithoutItalianMs", "transferCrossFormatToleranceMs", "abruptStartDbfs", "forcedSubsFraction", "videoSceneThreshold", "videoWindowMs", "videoMinCuts", "videoMaxGapMs", "videoAudioBandMs", "creditsAgreementMs", "creditsMaxMs", "creditsMaxFraction", "creditsCenterDb", "creditsDarkLuma", "creditsSceneThreshold", "creditsMaxCutsPerMin", "endingToleranceMs", "creditsImageNccMin", "creditsImageMargin", "doviWindows", "doviMinWindows", "doviMatchRatioMin", "doviMaxEdgeMs", "doviBarsFraction", "doviLumaMaxDifference", "doviLumaMinCorrelation"]
 }

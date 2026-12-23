@@ -12,7 +12,7 @@ the documentation and the branches up to date.
 
 | Workflow | File | When | What it does |
 |---|---|---|---|
-| **CI** | `ci.yml` | Every PR and every push to `main` | `npm test` and `npm run build` on Ubuntu 24.04 with ffmpeg and mkvtoolnix; it takes the [screens](#screens) again and fails if they differ from those in the repository. In PRs it also checks version and CHANGELOG (`npm run check:version`) |
+| **CI** | `ci.yml` | Every PR and every push to `main` | `npm test` and `npm run build` on Ubuntu 24.04 with ffmpeg, mkvtoolnix and dovi_tool; it takes the [screens](#screens) again and fails if they differ from those in the repository. In PRs it also checks version and CHANGELOG (`npm run check:version`) |
 | **Image** | `image.yml` | Every PR and every push to `main` | Builds the Docker image for amd64 and arm64, runs the suite in it, checks the versions, tries the runner and `dyadrr-pairs`; on `main` it publishes it on GHCR ([Container](container.md#image)) |
 | **Release** | `release.yml` | Every push to `main` | If the version of `package.json` has no tag yet, it creates `vX.Y.Z` and the release with the notes of the CHANGELOG |
 | **Standard** | `standard.yml` | Every PR, every push to `main`, every Monday, by hand | The workflow shared by all the projects ([shared standard](https://github.com/TehMaat/unified-docs)): it checks the shared files, keeps the labels aligned, opens a PR when a new version of the standard comes out and deletes the branches according to the [rules](#branch-cleanup) |

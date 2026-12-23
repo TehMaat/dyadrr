@@ -39,6 +39,11 @@ mkvpropedit.
 | `TOO_FEW_CHECKPOINTS` | Too few or badly spread consistent checkpoints |
 | `LOW_COVERAGE` | The material in common covers too little of the film. Since 0.33.0, when the end credits are recognized, coverage is counted on the film without the credits |
 | `ENDING_WITHOUT_ITALIAN` | Since 0.33.0: the Italian audio stops before the end credits start by more than [`endingToleranceMs`](calibration.md): the end of the film would have no Italian. With a pending end the refusal holds only if every value of the choice leaves the ending without Italian; otherwise the choice that does is refused at the merge |
+| `DOVI_BASE_NOT_HDR10` | `dovi`, since 0.42.0: the first file isn't an HEVC in HDR10 or HDR10+ (it is SDR, HLG, AV1, or already has Dolby Vision). If the two files are swapped, invert them |
+| `DOVI_MISSING` | `dovi`: the second file has no Dolby Vision, or has it in a profile that can't be joined (only 5 and 8, in HEVC) |
+| `DOVI_FRAMING_DIFFERS` | `dovi`: different resolution or black bars in the two videos, beyond [`doviBarsFraction`](calibration.md) |
+| `DOVI_NOT_ALIGNED` | `dovi`: the scene cuts of the video match the scene changes of the Dolby Vision in fewer than [`doviMinWindows`](calibration.md) windows: another edit, or another episode |
+| `DOVI_FRAMES_DIFFER` | `dovi`: the offset changes along the video (one frame more or less in the middle is enough), or at the start or at the end the difference is beyond [`doviMaxEdgeMs`](calibration.md) |
 
 ## Errors
 
@@ -56,10 +61,10 @@ lead to uploading a file without Italian.
 | `OUTPUT_EXISTS` | 30 | The final file already exists (without a terminal, or with "no" to the question whether to delete it) or is one of the inputs, also if it appears during the merge or if the file to be replaced changes ([CLI](cli.md#final-file-already-there)) |
 | `OUTPUT_NOT_WRITABLE` | 30 | Output folder missing or not writable, or a temporary folder that can't be created. If it is the report folder, no report: only the message on stderr |
 | `NO_SPACE` | 30 | Not enough space before starting (the reference, the Italian tracks twice and 2 GiB), or a disk that fills up during the merge. Retryable, it isn't a refusal |
-| `TOOL_MISSING` | 30 | mkvmerge, ffprobe or ffmpeg missing, or they can't be launched |
-| `TOOL_TOO_OLD` | 30 | mkvmerge older than v57, or ffmpeg older than 6.1 or whose version can't be read |
+| `TOOL_MISSING` | 30 | mkvmerge, ffprobe or ffmpeg missing, or they can't be launched; for `dovi` also dovi_tool |
+| `TOOL_TOO_OLD` | 30 | mkvmerge older than v57, or ffmpeg older than 6.1 or whose version can't be read; for `dovi`, dovi_tool older than 2.3.4 |
 | `MERGE_FAILED` | 40 | mkvmerge failed (code 2, crash, I/O error), or ffmpeg failed while cutting the end of FLAC tracks |
-| `VERIFY_FAILED` | 40 | A blocking check after the merge doesn't hold (tracks, video, packets of the reference tracks, start and end of the Italian, duration), or the final file can't be read. The file isn't delivered and the temporary files are deleted |
+| `VERIFY_FAILED` | 40 | A blocking check after the merge doesn't hold (tracks, video, packets of the reference tracks, start and end of the Italian, duration; for `dovi`, those in [CLI](cli.md#dolby-vision-from-another-file)), or the final file can't be read. The file isn't delivered and the temporary files are deleted |
 | `INTERNAL` | 40 | Unexpected error. In the container also Dyadrr ending without a report ([Container](container.md#a-job)) |
 | `INTERRUPTED` | 40 | In the container, a job ended without an outcome: Dyadrr killed by a signal, or a job found interrupted when the runner starts (container stopped abruptly, out of memory, power). Retryable ([Container](container.md#a-job)) |
 
@@ -103,6 +108,10 @@ They don't change the decision: they go into the report.
 | `COMMON_BOUNDARY_IGNORED` | Since 0.36.0: a boundary given with `--common-start` or `--common-end` is not applied: the measured one stays. Since 0.37.0 only if the film continues at another offset in between, or if the two files have no film in common beyond the measured boundary; the message says which. The value is the distance from the measured boundary in ms ([CLI](cli.md#common-material-boundaries)) |
 | `COMMON_BOUNDARY_EXTENDED` | Since 0.37.0: a boundary given with `--common-start` or `--common-end` beyond the measured common material widens it up to there (or as far as the two files have film in common). The value is the ms taken as common material without a check ([CLI](cli.md#common-material-boundaries)) |
 | `OUTPUT_TRANSFER_UNVERIFIED` | In the final file the Italian doesn't correlate with the measurement language of the reference: the alignment couldn't be verified again |
+| `DOVI_MASTER_DIFFERS` | `dovi`, since 0.42.0: the brightness the Dolby Vision declares for the scenes is far from that of the video, beyond [`doviLumaMaxDifference`](calibration.md) or below [`doviLumaMinCorrelation`](calibration.md): maybe another master. The file is written anyway: compare it on the TV with the original. The value is the difference, in PQ units out of 4095 |
+| `DOVI_POOR_RPU` | `dovi`: the Dolby Vision only has the brightness of the scenes (L1), without the colorist's corrections (L2 or L8): it adds little to HDR10 |
+| `DOVI_BARS_VARY` | `dovi`: the black bars change along the video and the second file doesn't say where: the Dolby Vision declares the largest picture for the whole film |
+| `DOVI_TRACKS_LEFT_OUT` | `dovi`: audio or subtitles only the Dolby Vision file has: they aren't taken. The value is how many, the list is in `dovi.tracksLeftOut` |
 
 ## Explanations
 
@@ -135,6 +144,11 @@ Where a warning says how many ms the Italian is off, `facts.lipSync` says whethe
 | `too-few-checkpoints` | `TOO_FEW_CHECKPOINTS` | `confirming`, `minimum`, `maxGapMs`, `missingStart`, `missingEnd`, `edgePercent` | — | Which part of the film has nothing that confirms the offset |
 | `low-coverage` | `LOW_COVERAGE` | `coverage`, `commonMs`, `filmMs`, `creditsExcluded` | `set-credits-start` without recognized credits, otherwise `look-for-other-edition` | How much of the film the two files have in common |
 | `ending-without-italian` | `ENDING_WITHOUT_ITALIAN` | `italianEndMs` (`null` with a pending end), `creditsStartMs`, `missingMs`, `choice` | `set-credits-start` | Where the Italian stops, and how long before the end credits |
+| `dovi-base-not-hdr10` | `DOVI_BASE_NOT_HDR10` | `video` | — | What the first file is, and what is needed; if it already has Dolby Vision, that the files must be swapped |
+| `dovi-missing` | `DOVI_MISSING` | `profile` (`null` without Dolby Vision) | — | The second file has no Dolby Vision to take |
+| `dovi-framing-differs` | `DOVI_FRAMING_DIFFERS` | `what` (`resolution` or `bars`), `first`, `second` | `use-same-service` | The two pictures are framed differently |
+| `dovi-not-aligned` | `DOVI_NOT_ALIGNED` | `valid`, `windows` | `use-same-service` | In how many stretches the scene cuts match |
+| `dovi-frames-differ` | `DOVI_FRAMES_DIFFER` | `where` (`middle`, `start` or `end`), `frames`, `differenceMs` | `use-same-service` | How many frames more one of the two has, and where |
 | `original-language-not-common` | `ORIGINAL_LANGUAGE_NOT_COMMON` | `originalLanguage`, `language` | — | Which language the offset is measured on instead |
 | `video-quality-uncertain` | `VIDEO_QUALITY_UNCERTAIN` | `excess` | — | The video kept may not be the better one |
 | `measure-mix-differs` | `MEASURE_MIX_DIFFERS` | `ncc`, `language` | — | Different mixes: the offset holds, with less margin |
@@ -165,6 +179,10 @@ Where a warning says how many ms the Italian is off, `facts.lipSync` says whethe
 | `italian-off-in-output` | `OUTPUT_TRANSFER_OFFSET` | `offsetMs`, `lipSync` | — | In the merged file the Italian is off: by how much, and whether it shows |
 | `output-unverified` | `OUTPUT_TRANSFER_UNVERIFIED` | — | — | The check after the merge is missing |
 | `input-not-deleted` | `INPUT_NOT_DELETED` | `file` | — | Which input stays where it is |
+| `dovi-master-differs` | `DOVI_MASTER_DIFFERS` | `meanDifference`, `correlation` (or `null`) | `use-same-service` | The declared brightness is far from that of the video |
+| `dovi-poor-rpu` | `DOVI_POOR_RPU` | — | — | The Dolby Vision adds little |
+| `dovi-bars-vary` | `DOVI_BARS_VARY` | — | — | The bars change along the film |
+| `dovi-tracks-left-out` | `DOVI_TRACKS_LEFT_OUT` | `count`, `tracks` | — | Which tracks are left out |
 
 Where the video check could settle a contradiction or unmatched checkpoints (`small-shift`, `small-shifts`, `erratic-offset`, `reference-only-material`), the advice depends on what the check did (TehMaat/dyadrr#94): `try-video-check-merge` when the video was not read, or with `diagnose` and a constant video within the band; `look-for-other-edition` when the video changes, or is constant but beyond the band; `common-end-before-credits` when the video has too few scene cuts only in the last stretch of the audio; none otherwise. The anchors and `too-few-checkpoints` have no advice there: the video is not read for them.
 
@@ -179,11 +197,13 @@ Where the video check could settle a contradiction or unmatched checkpoints (`sm
 | `set-common-start` | Mark the start of the film in common with `--common-start` ([CLI](cli.md#common-material-boundaries)) |
 | `set-common-end` | Mark the end of the film in common with `--common-end` ([CLI](cli.md#common-material-boundaries)) |
 | `set-credits-start` | Mark the start of the end credits with `--credits-start` ([CLI](cli.md#end-credits-start)) |
+| `use-same-service` | Take the two files from the same streaming service, in the same edition |
 
 | Summary | Says |
 |---|---|
 | `same-cut` | S from the audio: by how much and which way the Italian moves, coverage, points that agree |
 | `same-picture` | S from the video (`--video-check merge`): by how much and which way the Italian moves, coverage |
+| `dolby-vision` | From the `dovi` command: which profile the Dolby Vision comes from, frames apart, stretches checked (`fromProfile`, `offsetFrames`, `valid`, `windows`, `addedFrames`) |
 
 ## Exit codes
 
@@ -212,7 +232,8 @@ for the mkvmerge outcomes, with a fake mkvmerge, those of the checks
 (`test/verify.test.ts`) with real MKVs and, for `VERIFY_FAILED`, injected
 errors, those of the command line (`test/cli.test.ts`) with real MKVs, reports
 written and read, stop signals and the real process, those of the runner
-(`test/runner.test.ts`) with job files, the real Dyadrr and a fake one. A code
+(`test/runner.test.ts`) with job files, the real Dyadrr and a fake one, those
+of the Dolby Vision (`test/dovi.test.ts`) with synthetic P5 and HDR10 pairs. A code
 of a module not written yet would point to the planned module
 ([Architecture](architecture.md#planned-modules)). The test
 `test/docs.test.ts` checks that every code is listed and that every test cited
@@ -235,6 +256,11 @@ exists and uses that code. The test names are in Italian, as in the code.
 | `TOO_FEW_CHECKPOINTS` | `test/decision.test.ts` › TOO_FEW_CHECKPOINTS: meno di 20 punti coerenti<br>`test/decision.test.ts` › TOO_FEW_CHECKPOINTS: un buco oltre 15 minuti tra punti coerenti<br>`test/decision.test.ts` › TOO_FEW_CHECKPOINTS: nessun punto coerente nell'ultimo 10% del materiale in comune |
 | `LOW_COVERAGE` | `test/decision.test.ts` › LOW_COVERAGE: il materiale in comune copre troppo poco del video di riferimento<br>`test/measure.test.ts` › code tagliate con --split: confine finale al secondo, LOW_COVERAGE se il materiale in comune non basta<br>`test/decision.test.ts` › copertura sul film senza i titoli di coda: i titoli non contano come film non verificato |
 | `ENDING_WITHOUT_ITALIAN` | `test/decision.test.ts` › ENDING_WITHOUT_ITALIAN: l'italiano si ferma prima dei titoli di coda oltre la tolleranza<br>`test/decision.test.ts` › controllo del finale con la fine in sospeso: rifiuto solo se ogni valore lascia il finale senza italiano |
+| `DOVI_BASE_NOT_HDR10` | `test/dovi.test.ts` › i due file: il primo HDR10 o HDR10+, il secondo Dolby Vision 5 o 8, stessa risoluzione |
+| `DOVI_MISSING` | `test/dovi.test.ts` › i due file: il primo HDR10 o HDR10+, il secondo Dolby Vision 5 o 8, stessa risoluzione |
+| `DOVI_FRAMING_DIFFERS` | `test/dovi.test.ts` › i due file: il primo HDR10 o HDR10+, il secondo Dolby Vision 5 o 8, stessa risoluzione<br>`test/dovi.test.ts` › bande diverse nei due file, misurate nell'immagine: DOVI_FRAMING_DIFFERS |
+| `DOVI_NOT_ALIGNED` | `test/dovi.test.ts` › lo spostamento del film: DOVI_NOT_ALIGNED e DOVI_FRAMES_DIFFER<br>`test/dovi.test.ts` › un altro episodio: DOVI_NOT_ALIGNED |
+| `DOVI_FRAMES_DIFFER` | `test/dovi.test.ts` › lo spostamento del film: DOVI_NOT_ALIGNED e DOVI_FRAMES_DIFFER<br>`test/dovi.test.ts` › un fotogramma perso a metà: DOVI_FRAMES_DIFFER |
 | `BAD_ARGUMENTS` | `test/choices.test.ts` › valori non validi sono BAD_ARGUMENTS, da opzione o da variabile<br>`test/cli.test.ts` › BAD_ARGUMENTS: argomenti sbagliati, con il report comunque scritto; --help e --version senza report<br>`test/calibration.test.ts` › BAD_ARGUMENTS: un valore di taratura fuori dai limiti, mancante o sconosciuto<br>`test/build.test.ts` › CHOICE_REQUIRED, OUTPUT_EXISTS, OUTPUT_NOT_WRITABLE e BAD_ARGUMENTS prima di scrivere qualsiasi cosa<br>`test/runner.test.ts` › file job: chiavi e percorsi relativi alle cartelle montate; BAD_ARGUMENTS per un job sbagliato<br>`test/runner.test.ts` › runner: un job alla volta dal più vecchio, .log, .json e .exit; .cancel; BAD_ARGUMENTS; id riusati; dyadrr.runner.jsonl |
 | `INPUT_UNREADABLE` | `test/inputs.test.ts` › INPUT_UNREADABLE: file mancante, non MKV o senza video<br>`test/audio.test.ts` › INPUT_UNREADABLE: finestra oltre la fine di un file troncato, o a cavallo del troncamento<br>`test/runner.test.ts` › cartelle montate: riga mounted all'avvio, ingressi nella riga del lavoro, INPUT_UNREADABLE per una cartella non montata |
 | `INPUT_TRUNCATED` | `test/decision.test.ts` › INPUT_TRUNCATED: un ingresso troncato è un errore, non un rifiuto<br>`test/inputs.test.ts` › INPUT_TRUNCATED: un file troncato a metà, e una traccia più corta dei suoi tag |
@@ -244,10 +270,10 @@ exists and uses that code. The test names are in Italian, as in the code.
 | `OUTPUT_EXISTS` | `test/build.test.ts` › CHOICE_REQUIRED, OUTPUT_EXISTS, OUTPUT_NOT_WRITABLE e BAD_ARGUMENTS prima di scrivere qualsiasi cosa<br>`test/cli.test.ts` › riga di comando: rifiuto con uscita 20, OUTPUT_EXISTS prima di leggere gli ingressi<br>`test/cli.test.ts` › OUTPUT_EXISTS: in un terminale si chiede se cancellare il file finale; si cancella solo dopo le verifiche<br>`test/build.test.ts` › rinomina: un file finale comparso durante il merge non si sovrascrive; avanzi di un'interruzione brusca |
 | `OUTPUT_NOT_WRITABLE` | `test/build.test.ts` › CHOICE_REQUIRED, OUTPUT_EXISTS, OUTPUT_NOT_WRITABLE e BAD_ARGUMENTS prima di scrivere qualsiasi cosa |
 | `NO_SPACE` | `test/build.test.ts` › NO_SPACE: con un disco piccolo ci si ferma prima di scrivere<br>`test/build.test.ts` › MERGE_FAILED: mkvmerge esce con 2, i temporanei si eliminano |
-| `TOOL_MISSING` | `test/tools.test.ts` › TOOL_MISSING: mkvmerge, ffprobe o ffmpeg mancanti |
-| `TOOL_TOO_OLD` | `test/tools.test.ts` › TOOL_TOO_OLD: mkvmerge più vecchio di v57<br>`test/tools.test.ts` › TOOL_TOO_OLD: ffmpeg più vecchio di 6.1 |
+| `TOOL_MISSING` | `test/tools.test.ts` › TOOL_MISSING: mkvmerge, ffprobe o ffmpeg mancanti<br>`test/dovi.test.ts` › dovi_tool: versione, TOOL_MISSING e TOOL_TOO_OLD |
+| `TOOL_TOO_OLD` | `test/tools.test.ts` › TOOL_TOO_OLD: mkvmerge più vecchio di v57<br>`test/tools.test.ts` › TOOL_TOO_OLD: ffmpeg più vecchio di 6.1<br>`test/dovi.test.ts` › dovi_tool: versione, TOOL_MISSING e TOOL_TOO_OLD |
 | `MERGE_FAILED` | `test/build.test.ts` › MERGE_FAILED: mkvmerge esce con 2, i temporanei si eliminano |
-| `VERIFY_FAILED` | `test/verify.test.ts` › VERIFY_FAILED: un risultato della costruzione alterato, o il file cambiato dopo; la cartella di lavoro si elimina |
+| `VERIFY_FAILED` | `test/verify.test.ts` › VERIFY_FAILED: un risultato della costruzione alterato, o il file cambiato dopo; la cartella di lavoro si elimina<br>`test/dovi.test.ts` › se il file finale non è quello previsto: VERIFY_FAILED, e nessun file |
 | `INTERNAL` | `test/decision.test.ts` › INTERNAL: mancano le misure di una fase che serve<br>`test/plan.test.ts` › INTERNAL: il piano di un donatore senza audio italiano<br>`test/runner.test.ts` › INTERRUPTED: .run rimasti all'avvio e Dyadrr ucciso; INTERNAL senza report; lo stop del runner annulla con un solo SIGTERM |
 | `INTERRUPTED` | `test/runner.test.ts` › INTERRUPTED: .run rimasti all'avvio e Dyadrr ucciso; INTERNAL senza report; lo stop del runner annulla con un solo SIGTERM |
 | `CANCELLED` | `test/cli.test.ts` › CANCELLED: un segnale di stop durante il merge o durante l'analisi; temporanei eliminati<br>`test/runner.test.ts` › runner: un job alla volta dal più vecchio, .log, .json e .exit; .cancel; BAD_ARGUMENTS; id riusati; dyadrr.runner.jsonl |
@@ -279,3 +305,7 @@ exists and uses that code. The test names are in Italian, as in the code.
 | `CREDITS_START_DIFFERS` | `test/decision.test.ts` › CREDITS_START_DIFFERS: l'inizio dei titoli dato a mano lontano da quello dei segnali (#83) |
 | `COMMON_BOUNDARY_IGNORED` | `test/decision.test.ts` › confini dati a mano (#85, #87): oltre il confine il film non conta; uno fuori allarga, se niente in mezzo dice altro<br>`test/measure.test.ts` › --common-end oltre il materiale misurato (#87): vale fino al punto dato, se niente in mezzo dice altro |
 | `COMMON_BOUNDARY_EXTENDED` | `test/decision.test.ts` › confini dati a mano (#85, #87): oltre il confine il film non conta; uno fuori allarga, se niente in mezzo dice altro<br>`test/measure.test.ts` › --common-end oltre il materiale misurato (#87): vale fino al punto dato, se niente in mezzo dice altro |
+| `DOVI_MASTER_DIFFERS` | `test/dovi.test.ts` › luminosità lontana e bande che cambiano: DOVI_MASTER_DIFFERS e DOVI_BARS_VARY, ma il file esce |
+| `DOVI_POOR_RPU` | `test/dovi.test.ts` › fotogrammi in più nel video, bande e valori statici: la RPU si adatta al primo file |
+| `DOVI_BARS_VARY` | `test/dovi.test.ts` › luminosità lontana e bande che cambiano: DOVI_MASTER_DIFFERS e DOVI_BARS_VARY, ma il file esce |
+| `DOVI_TRACKS_LEFT_OUT` | `test/dovi.test.ts` › P5 e HDR10 dello stesso film: un file 8.1 con tutto quello del primo |

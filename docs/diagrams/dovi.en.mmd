@@ -1,0 +1,18 @@
+%% The dovi command (cli.md, STUDIO-DOLBY-VISION.md §4-7).
+flowchart TD
+  A["First file<br/><i>HDR10 or HDR10+</i>"]:::file
+  B["Second file<br/><i>Dolby Vision 5 or 8</i>"]:::file
+  A & B --> K{"<b>read</b><br/>right HDR in both?<br/>same resolution?"}
+  K -- "no" --> K1["<code>DOVI_BASE_NOT_HDR10</code><br/><code>DOVI_MISSING</code><br/><code>DOVI_FRAMING_DIFFERS</code><br/>exit 20"]:::bad
+  K -- "yes" --> R["<b>rpu</b><br/>Dolby Vision metadata of the second,<br/>converted to 8.1"]
+  R --> L{"<b>align</b><br/>cuts of the first = scene changes<br/>of the second, same offset everywhere?<br/>same black bars?"}
+  L -- "no" --> L1["<code>DOVI_NOT_ALIGNED</code><br/><code>DOVI_FRAMES_DIFFER</code><br/><code>DOVI_FRAMING_DIFFERS</code><br/>exit 20"]:::bad
+  L -- "yes" --> P["Metadata adapted to the first file<br/>extra or missing frames at the ends"]
+  P --> J["<b>extract</b> and <b>inject</b><br/>metadata added to the video of the first<br/>(dovi_tool)"]
+  J --> M["<b>merge</b><br/>video + all the other tracks of the first"]
+  M --> V{"<b>verify</b><br/>picture, timestamps and HDR10+ identical?<br/>metadata read back equal?"}
+  V -- "no" --> V1["<code>VERIFY_FAILED</code> · exit 40<br/>no file"]:::bad
+  V -- "yes" --> F["Final MKV<br/>Dolby Vision 8.1"]:::good
+  classDef file fill:#e8f0fe,stroke:#4a6fa5,color:#1b2a41
+  classDef good fill:#e6f4ea,stroke:#2e7d32,color:#1b3a1f
+  classDef bad fill:#fdecea,stroke:#c62828,color:#4a1212

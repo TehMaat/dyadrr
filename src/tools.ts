@@ -1,16 +1,28 @@
 import { execFile, spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DyadrrError } from './codes.js';
 
 // Programmi esterni (studio §13): mkvmerge, ffprobe e ffmpeg si lanciano come
 // processi, mai come librerie. Un programma che manca è `TOOL_MISSING`; un
 // mkvmerge più vecchio di v57 o un ffmpeg più vecchio di 6.1 è `TOOL_TOO_OLD`.
+// mkvextract, mkvpropedit e dovi_tool servono solo a `dyadrr dovi`: `analyze` e
+// `merge` non li cercano.
 
-export type ToolName = 'mkvmerge' | 'ffprobe' | 'ffmpeg';
+export type ToolName = 'mkvmerge' | 'ffprobe' | 'ffmpeg' | 'mkvextract' | 'mkvpropedit' | 'dovi_tool';
 
 /** Percorso o nome di ogni programma; per default si cercano nel PATH. */
 export type ToolPaths = Readonly<Record<ToolName, string>>;
 
-export const DEFAULT_TOOLS: ToolPaths = { mkvmerge: 'mkvmerge', ffprobe: 'ffprobe', ffmpeg: 'ffmpeg' };
+export const DEFAULT_TOOLS: ToolPaths = {
+  mkvmerge: 'mkvmerge',
+  ffprobe: 'ffprobe',
+  ffmpeg: 'ffmpeg',
+  mkvextract: 'mkvextract',
+  mkvpropedit: 'mkvpropedit',
+  dovi_tool: 'dovi_tool',
+};
 
 /** Versione minima di mkvmerge (studio §13–14). */
 export const MIN_MKVMERGE_MAJOR = 57;
@@ -22,6 +34,9 @@ export const MIN_MKVMERGE_MAJOR = 57;
  */
 export const MIN_FFMPEG_VERSION = { major: 6, minor: 1 } as const;
 export const MIN_LIBAVFORMAT_VERSION = { major: 60, minor: 16 } as const;
+
+/** Versione minima di dovi_tool: quella su cui è provato il metodo (studio sul Dolby Vision, §12), la stessa dell'immagine. */
+export const MIN_DOVI_TOOL_VERSION = [2, 3, 4] as const;
 
 export interface ToolResult {
   stdout: string;
@@ -117,9 +132,12 @@ export function runToolStreaming(
   });
 }
 
-export interface PipedToolResult {
+export interface ExitedTool {
   stderr: string;
   exitCode: number | null;
+}
+
+export interface PipedToolResult extends ExitedTool {
   /** Quello che il programma ha scritto sui descrittori 3, 4, … */
   outputs: Buffer[];
 }
@@ -129,39 +147,101 @@ export interface PipedToolResult {
  * 3, 4, … (per ffmpeg `pipe:3`, `pipe:4`, …): così una sola lettura dà più
  * flussi separati. stdout non si legge. Si può interrompere come `runTool`.
  */
-export function runToolPiped(
+export async function runToolPiped(
   paths: ToolPaths,
   tool: ToolName,
   args: readonly string[],
   outputs: number,
   options: RunOptions = {},
 ): Promise<PipedToolResult> {
+  const chunks: Buffer[][] = Array.from({ length: outputs }, () => []);
+  const result = await runToolChunks(paths, tool, args, chunks.map((list) => (d) => list.push(d)), options);
+  return { ...result, outputs: chunks.map((list) => Buffer.concat(list)) };
+}
+
+/** Come `runToolPiped`, ma ogni uscita va a chi la legge man mano: per flussi troppo grandi per la memoria. */
+export function runToolChunks(
+  paths: ToolPaths,
+  tool: ToolName,
+  args: readonly string[],
+  outputs: readonly ((chunk: Buffer) => void)[],
+  options: RunOptions = {},
+): Promise<ExitedTool> {
   return new Promise((resolve, reject) => {
     if (options.signal?.aborted) {
       reject(options.signal.reason);
       return;
     }
     const child = spawn(paths[tool], args, {
-      stdio: ['ignore', 'ignore', 'pipe', ...Array.from({ length: outputs }, () => 'pipe' as const)],
+      stdio: ['ignore', 'ignore', 'pipe', ...outputs.map(() => 'pipe' as const)],
       signal: options.signal,
     });
     const stderr: Buffer[] = [];
-    const chunks: Buffer[][] = Array.from({ length: outputs }, () => []);
     child.stderr!.on('data', (d: Buffer) => stderr.push(d));
-    chunks.forEach((list, i) => child.stdio[3 + i]!.on('data', (d: Buffer) => list.push(d)));
+    outputs.forEach((read, i) => child.stdio[3 + i]!.on('data', read));
     child.on('error', (error: NodeJS.ErrnoException) => {
       if (options.signal?.aborted) reject(options.signal.reason);
       else reject(spawnError(paths, tool, error.code ?? String(error)));
     });
     child.on('close', (code) => {
       if (options.signal?.aborted) return;
-      resolve({
-        stderr: Buffer.concat(stderr).toString('utf8'),
-        exitCode: code,
-        outputs: chunks.map((list) => Buffer.concat(list)),
-      });
+      resolve({ stderr: Buffer.concat(stderr).toString('utf8'), exitCode: code });
     });
   });
+}
+
+/**
+ * Il video grezzo di un MKV (`mkvextract`) sull'ingresso di un altro
+ * programma, senza scriverlo su disco. Passa da una FIFO nella cartella
+ * temporanea del sistema (una cartella di rete può non averne): `mkvextract`
+ * non scrive su stdout, e `ffmpeg -bsf hevc_mp4toannexb` ripeterebbe VPS, SPS
+ * e PPS prima di ogni fotogramma chiave. Restituisce l'esito dei due.
+ */
+export async function runToolOnTrack(
+  paths: ToolPaths,
+  file: string,
+  trackId: number,
+  tool: ToolName,
+  args: readonly string[],
+  options: RunOptions = {},
+): Promise<{ extract: ExitedTool; tool: ExitedTool }> {
+  options.signal?.throwIfAborted();
+  const dir = await mkdtemp(join(tmpdir(), 'dyadrr-'));
+  const fifo = join(dir, 'video');
+  try {
+    await new Promise<void>((resolve, reject) => {
+      execFile('mkfifo', [fifo], (error) => (error ? reject(new DyadrrError('TOOL_MISSING', `mkfifo failed: ${error.message}`)) : resolve()));
+    });
+    return await new Promise((resolve, reject) => {
+      // Il lettore apre la FIFO da una shell: aperta qui bloccherebbe Node finché non c'è chi scrive.
+      const children = [
+        spawn(paths.mkvextract, ['-q', file, 'tracks', `${trackId}:${fifo}`], { stdio: ['ignore', 'pipe', 'pipe'], signal: options.signal }),
+        spawn('sh', ['-c', 'f=$1; shift; exec "$@" < "$f"', 'sh', fifo, paths[tool], ...args], { stdio: ['ignore', 'pipe', 'pipe'], signal: options.signal }),
+      ] as const;
+      const names = ['mkvextract', tool] as const;
+      const results: (ExitedTool | null)[] = [null, null];
+      children.forEach((child, i) => {
+        const text: Buffer[] = [];
+        // mkvextract scrive gli errori su stdout
+        child.stdout.on('data', (d: Buffer) => text.push(d));
+        child.stderr.on('data', (d: Buffer) => text.push(d));
+        const other = children[1 - i]!;
+        child.on('error', (error: NodeJS.ErrnoException) => {
+          other.kill();
+          reject(options.signal?.aborted ? options.signal.reason : spawnError(paths, names[i]!, error.code ?? String(error)));
+        });
+        child.on('close', (code) => {
+          if (options.signal?.aborted) return;
+          results[i] = { stderr: Buffer.concat(text).toString('utf8'), exitCode: code };
+          // Chi resta aspetterebbe per sempre l'altro capo della FIFO.
+          if (code !== 0) other.kill();
+          if (results[0] && results[1]) resolve({ extract: results[0], tool: results[1] });
+        });
+      });
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 export interface MkvmergeVersion {
@@ -208,6 +288,8 @@ export interface ToolVersions {
   mkvmerge: string;
   ffprobe: string;
   ffmpeg: string;
+  /** Solo per `dyadrr dovi`. */
+  dovi_tool?: string;
 }
 
 /**
@@ -250,4 +332,26 @@ export async function checkTools(paths: ToolPaths = DEFAULT_TOOLS): Promise<Tool
     );
   }
   return { mkvmerge: mkvmergeVersion, ffprobe: ffprobe.version, ffmpeg: ffmpeg.version };
+}
+
+/** Legge la versione da `dovi_tool --version` ("dovi_tool 2.3.4"). */
+export function parseDoviToolVersion(text: string): number[] | null {
+  const m = /^dovi_tool (\d+)\.(\d+)\.(\d+)/m.exec(text);
+  return m && m.slice(1).map(Number);
+}
+
+/** I programmi che servono solo a `dyadrr dovi`: mkvextract, mkvpropedit e dovi_tool. Restituisce la versione di dovi_tool. */
+export async function checkDoviTools(paths: ToolPaths = DEFAULT_TOOLS): Promise<string> {
+  for (const tool of ['mkvextract', 'mkvpropedit'] as const) {
+    const { stdout } = await runTool(paths, tool, ['--version']);
+    if (!stdout.startsWith(`${tool} v`)) throw new DyadrrError('TOOL_MISSING', `${paths[tool]} --version did not identify itself as ${tool}`);
+  }
+  const { stdout } = await runTool(paths, 'dovi_tool', ['--version']);
+  const version = parseDoviToolVersion(stdout);
+  if (version === null) throw new DyadrrError('TOOL_MISSING', `${paths.dovi_tool} --version did not identify itself as dovi_tool`);
+  const differs = version.findIndex((n, i) => n !== MIN_DOVI_TOOL_VERSION[i]);
+  if (differs !== -1 && version[differs]! < MIN_DOVI_TOOL_VERSION[differs]!) {
+    throw new DyadrrError('TOOL_TOO_OLD', `dovi_tool ${version.join('.')} is too old: at least ${MIN_DOVI_TOOL_VERSION.join('.')} is required`);
+  }
+  return version.join('.');
 }

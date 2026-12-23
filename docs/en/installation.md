@@ -17,21 +17,23 @@ In the examples the rips are in `/media/film` and the film names are invented.
 | Program | Version | Why | Check |
 |---|---|---|---|
 | Node | 22 | Dyadrr is compiled TypeScript | `node --version` |
-| mkvtoolnix | at least v57 | `mkvmerge` reads the tracks and merges the files; `mkvinfo` and `mkvpropedit` are needed by the tests | `mkvmerge --version` |
+| mkvtoolnix | at least v57 | `mkvmerge` reads the tracks and merges the files; with `dovi` also `mkvextract` and `mkvpropedit`; `mkvinfo` is needed by the tests | `mkvmerge --version` |
 | ffmpeg and ffprobe | at least 6.1 | Reads the audio windows for the measurement; in the merge only the cut points and the end of FLAC tracks, always without re-encoding | `ffmpeg -version` |
+| [dovi_tool](https://github.com/quietvoid/dovi_tool) | at least 2.3.4 | Only for [`dyadrr dovi`](cli.md#dolby-vision-from-another-file): it reads and writes the Dolby Vision metadata. `analyze` and `merge` work without it | `dovi_tool --version` |
 
 A version too old or missing is an error with its code (`TOOL_TOO_OLD`,
 `TOOL_MISSING`, exit 30), before reading the files. The audio reading method is
 tried on ffmpeg 6.1 (study §13, §14.2): the Docker image uses 6.1.2. No
 graphics card: the video is never encoded, and decoded only with
-`--video-check` on, in the windows of the [video check](cli.md#video-check).
+`--video-check` on, in the windows of the [video check](cli.md#video-check),
+and in those of `dovi`.
 There the CPU counts: on 2 vCPU without hardware decoding, the analysis of a
 4K pair that the video check reads can take tens of minutes more.
 
 ## Docker
 
 The `ghcr.io/tehmaat/dyadrr` image already has Node, ffmpeg 6.1.2, mkvtoolnix
-92.0 and the three commands, for amd64 and arm64. It is the simplest way.
+92.0, dovi_tool 2.3.4 and the three commands, for amd64 and arm64. It is the simplest way.
 
 ```bash
 docker pull ghcr.io/tehmaat/dyadrr
@@ -149,6 +151,15 @@ npm ci && npm run build
 
 ```bash
 npm link    # puts dyadrr, dyadrr-runner and dyadrr-pairs in the PATH
+```
+
+The `dovi` command also needs dovi_tool, which isn't in the packages. On Linux
+this script downloads it, at the version of the image and with the checksum
+verified; for the other systems there are the
+[releases](https://github.com/quietvoid/dovi_tool/releases).
+
+```bash
+sudo sh scripts/install-dovi-tool.sh /usr/local/bin
 ```
 
 Without `npm link` run `node dist/bin.js` (and `dist/runner-bin.js`,

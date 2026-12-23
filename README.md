@@ -41,6 +41,11 @@ form a pair.
 4. **Merge.** The Italian tracks are shifted and cut only at the start or the
    end, merged with the reference and verified before handing over the file.
 
+**Dolby Vision.** A second command, `dyadrr dovi`, puts the Dolby Vision of one
+WEB-DL into the HDR10 or HDR10+ video of another from the same service, still
+without re-encoding: the result is profile 8.1, which also looks right where
+there is no Dolby Vision ([how it works](docs/en/cli.md#dolby-vision-from-another-file)).
+
 > [!NOTE]
 > **Status:** phase 1 closed in 0.17.0, on 25 real pairs and without wrong
 > merges ([summary](docs/fase1/summary.md)); phase 2 in progress, the

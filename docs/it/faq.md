@@ -38,6 +38,11 @@ file, i ruoli, lo spostamento o il piano: si rifà `analyze` e si conferma il
 nuovo report. Succede anche dopo un aggiornamento di Dyadrr che cambia
 l'analisi.
 
+**Ho un file Dolby Vision con i colori sbagliati (viola e verdi).** È un
+profilo 5: si vede giusto solo dove il Dolby Vision funziona. Se dello stesso
+servizio c'è anche la versione HDR10 o HDR10+, `dyadrr dovi` li unisce in un
+file 8.1, che si vede bene ovunque ([CLI](cli.md#dolby-vision-da-un-altro-file)).
+
 ## I rifiuti
 
 **`NO_ITALIAN_AUDIO` o `BOTH_ITALIAN_AUDIO`.** Dyadrr riconosce l'italiano dal
@@ -97,6 +102,13 @@ titoli (`measurement.credits`, con i quattro segnali: sottotitoli, capitoli,
 audio e video). Non c'è un modo per accettarlo comunque. Se il riconoscimento
 sembra sbagliato, i segnali nel report dicono quale ha deciso.
 
+**`DOVI_BASE_NOT_HDR10` o `DOVI_MISSING`.** Con `dovi` conta l'ordine: prima il
+file HDR10 o HDR10+, poi quello Dolby Vision.
+
+**`DOVI_NOT_ALIGNED` o `DOVI_FRAMES_DIFFER`.** I due video non hanno gli stessi
+fotogrammi: un altro episodio, un altro montaggio, o una versione con qualche
+fotogramma perso in mezzo. Si cercano due file dello stesso servizio.
+
 ## Gli errori
 
 **`INPUT_BUSY`.** Un file è stato modificato da meno di 30 secondi: è ancora
@@ -124,8 +136,8 @@ sorvegliata è montata in sola lettura (`:ro`): il runner ci scrive i job, i
 temporanei e il file finale. Si toglie `:ro` dal mount di `/data/watch`.
 
 **`TOOL_MISSING` o `TOOL_TOO_OLD`.** Mancano mkvmerge, ffprobe o ffmpeg, o
-sono troppo vecchi ([Installazione](installation.md#requisiti)). Con
-l'immagine Docker non succede.
+sono troppo vecchi ([Installazione](installation.md#requisiti)). Per
+`dovi` serve anche dovi_tool. Con l'immagine Docker non succede.
 
 **`NO_SPACE`.** Non c'è abbastanza spazio per il file finale e i temporanei:
 Dyadrr si ferma prima di scrivere.

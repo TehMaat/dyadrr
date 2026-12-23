@@ -113,6 +113,12 @@ test('file job: chiavi e percorsi relativi alle cartelle montate; BAD_ARGUMENTS 
     '--progress=json',
   ]);
 
+  // `dovi` (#103): l'ordine degli ingressi conta, e resta quello del job.
+  assert.deepEqual(
+    jobArguments(parseJob('command=dovi\ninput=watch/hdr.mkv\ninput=downloads/dv.mkv\noutput=watch/out.mkv\n'), '/data', '/r.json'),
+    ['dovi', '/data/watch/hdr.mkv', '/data/downloads/dv.mkv', '--output=/data/watch/out.mkv', '--report=/r.json', '--progress=json'],
+  );
+
   // Le chiavi sono le opzioni della riga di comando, salvo quelle del runner.
   const options = [...USAGE.matchAll(/--([a-z-]+)/g)].map((m) => m[1]!)
     .filter((o) => !['report', 'progress', 'help', 'version'].includes(o));
@@ -164,7 +170,7 @@ test('runner: un job alla volta dal più vecchio, .log, .json e .exit; .cancel; 
   assert.equal(read(file('a-parse', 'log')), '');
   const a = report(file('a-parse', 'json'));
   assert.equal(a.decision, 'error');
-  assert.deepEqual(a.reasons, [{ code: 'BAD_ARGUMENTS', message: 'job: unknown command "analyse": analyze or merge', explanation: null }]);
+  assert.deepEqual(a.reasons, [{ code: 'BAD_ARGUMENTS', message: 'job: unknown command "analyse": analyze, merge or dovi', explanation: null }]);
   assert.equal(a.mode, null);
   assert.deepEqual(a.arguments.files, [join(data, 'watch/reference.mkv'), join(data, 'watch/donor.mkv')]);
 
@@ -223,7 +229,7 @@ test('runner: un job alla volta dal più vecchio, .log, .json e .exit; .cancel; 
   const entries = logEntries(join(jobs, RUNNER.logFile)).map(withoutTime);
   assert.deepEqual(entries, lines.map((l) => JSON.parse(JSON.stringify(l)) as Record<string, unknown>));
   const analyze = 'analyze "watch/reference.mkv" "watch/donor.mkv"';
-  const unknown = 'exit code 30: job: unknown command "analyse": analyze or merge';
+  const unknown = 'exit code 30: job: unknown command "analyse": analyze, merge or dovi';
   assert.deepEqual(entries, [
     { level: 'info', msg: `dyadrr ${dyadrrVersion()}, jobs in ${jobs}` },
     { level: 'info', msg: 'mounted: watch (rw)' },
@@ -431,7 +437,7 @@ test('processo: dyadrr-runner senza la cartella sorvegliata non parte; con SIGTE
 });
 
 test('dyadrr.runner.jsonl: rotazione oltre il limite; un file che non si scrive non ferma il runner e si dice una volta', async () => {
-  const unknownCommand = 'exit code 30: job: unknown command "analyse": analyze or merge';
+  const unknownCommand = 'exit code 30: job: unknown command "analyse": analyze, merge or dovi';
   const bad = (file: (id: string, ext: string) => string, ids: string[]) =>
     ids.forEach((id, i) => writeJob(file(id, 'job'), ['command=analyse'], 60 - i));
 

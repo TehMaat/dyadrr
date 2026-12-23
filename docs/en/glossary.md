@@ -34,6 +34,7 @@ them; the study's short glossary is in §20.
 | **Refusal** | The pair must not be merged, for a reason with a code; exit 20 ([Codes](codes.md#refusals)) |
 | **Remux** | Rewriting the container by moving packets, without re-encoding: everything Dyadrr does (§2.1) |
 | **Report** | The JSON file every run writes: decision, reasons, measurements, plan, warnings. It is the contract with Wayfinderr ([Report](report.md)) |
+| **RPU** | The Dolby Vision metadata of a frame: brightness, corrections, black bars. `dyadrr dovi` carries them from one file to the other ([study](../STUDIO-DOLBY-VISION.md), in Italian) |
 | **Runner** | `dyadrr-runner`, the process that in the container runs the job files one at a time ([Container](container.md)) |
 | **S** | The offset, in milliseconds: position in the reference − position in the donor. Only one for the whole film (§4.1) |
 | **Transfer check** | In the donor, the check that the Italian is aligned with the measurement language: if it is out of step, the right offset for English isn't right for Italian (§4.7) |

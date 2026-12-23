@@ -29,6 +29,7 @@ this repo. Wayfinderr passes it the jobs with job files on a shared folder; the
 | ffmpeg and ffprobe | 6.1.2 | `ffmpeg` package |
 | mkvtoolnix | 92.0 | `mkvtoolnix` package |
 | tini | 0.19 | `tini` package, as `ENTRYPOINT` |
+| dovi_tool | 2.3.4 | the binary of the [release](https://github.com/quietvoid/dovi_tool/releases/tag/2.3.4), with the checksum verified (`scripts/install-dovi-tool.sh`); MIT license in `/usr/share/licenses/dovi_tool/` |
 
 Why exactly these versions is in the study (§14.2): in short, ffmpeg 6.1 is the
 one the audio reading method is tried with.
@@ -44,8 +45,8 @@ one the audio reading method is tried with.
 
 The **Image** workflow (`.github/workflows/image.yml`) on every PR and every
 push to `main` builds the image for the two architectures, runs the whole suite
-(`npm test`) inside the amd64 image, checks the versions of Node, ffmpeg and
-mkvmerge on both, runs a real job with the runner and `docker stop` and a list
+(`npm test`) inside the amd64 image, checks the versions of Node, ffmpeg,
+mkvmerge and dovi_tool on both, runs a real job with the runner and `docker stop` and a list
 of one pair with `dyadrr-pairs`; on `main` it publishes the three tags. Locally:
 
 ```bash
@@ -122,8 +123,8 @@ inputs=keep
 
 | Key | Value | Option |
 |---|---|---|
-| `command` | `analyze` or `merge`, required | the command |
-| `input` | a path; two lines | the two files |
+| `command` | `analyze`, `merge` or, since 0.42.0, `dovi`, required | the command |
+| `input` | a path; two lines | the two files; with `dovi` in order, the video to keep first |
 | `output` | a path | `--output` |
 | `temp-dir` | a path | `--temp-dir` |
 | `expect` | a path | `--expect` |
@@ -137,6 +138,9 @@ inputs=keep
 | `common-start`, `common-end` | `h:mm:ss` or milliseconds | `--common-start`, `--common-end` ([common material boundaries](cli.md#common-material-boundaries)) |
 | `inputs` | `keep` or `delete` | `--inputs` |
 
+With `dovi` ([Dolby Vision](cli.md#dolby-vision-from-another-file)) only `input`,
+`output` and `temp-dir` apply.
+
 The runner launches, in the `/data` folder:
 
 ```
@@ -146,7 +150,7 @@ dyadrr <command> <input> <input> --<key>=<value>… --report=<jobs>/<id>.json --
 These are `BAD_ARGUMENTS` decided by the runner, with a report it writes itself
 and without launching Dyadrr: a line without `=`, an unknown key (also `report`
 and `progress`, which the runner decides), a repeated key except `input`,
-`command` missing or other than `analyze` and `merge`, an invalid path. The
+`command` missing or other than `analyze`, `merge` and `dovi`, an invalid path. The
 rest is checked by the command line.
 
 ## A job
@@ -213,7 +217,7 @@ dyadrr-runner: 3f2a…: exit code 30: /data/seeding/Film/Film.mkv: seeding is no
 |---|---|
 | `dyadrr <version>, jobs in <folder>` (startup) | `info` |
 | `mounted: <folder> (rw\|ro), …` (startup): the folders under `/data`, the watched one first and then by name; `mounted: none` if there are none | `info` |
-| `<command> "<input>" "<input>"` (job taken): `analyze` or `merge` and the inputs as in the job, in quotes (JSON) | `info` |
+| `<command> "<input>" "<input>"` (job taken): `analyze`, `merge` or `dovi` and the inputs as in the job, in quotes (JSON) | `info` |
 | `exit code 0` | `info` |
 | `exit code <n>` with `n` other than 0, with `code`; for an error (`decision` `error`) `exit code <n>: <message>`, with the first line of the report message | `warn` |
 | `not taken: the id was already used` | `warn` |

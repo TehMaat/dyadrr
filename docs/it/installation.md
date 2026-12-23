@@ -17,22 +17,23 @@ Negli esempi i rip stanno in `/media/film` e i nomi dei film sono inventati.
 | Programma | Versione | Perché | Controllo |
 |---|---|---|---|
 | Node | 22 | Dyadrr è TypeScript compilato | `node --version` |
-| mkvtoolnix | almeno v57 | `mkvmerge` legge le tracce e unisce i file; `mkvinfo` e `mkvpropedit` servono ai test | `mkvmerge --version` |
+| mkvtoolnix | almeno v57 | `mkvmerge` legge le tracce e unisce i file; con `dovi` anche `mkvextract` e `mkvpropedit`; `mkvinfo` serve ai test | `mkvmerge --version` |
 | ffmpeg e ffprobe | almeno 6.1 | Legge le finestre audio per la misura; nel merge solo i punti di taglio e la coda delle tracce FLAC, sempre senza ricodificare | `ffmpeg -version` |
+| [dovi_tool](https://github.com/quietvoid/dovi_tool) | almeno 2.3.4 | Solo per [`dyadrr dovi`](cli.md#dolby-vision-da-un-altro-file): legge e scrive i metadati Dolby Vision. `analyze` e `merge` funzionano senza | `dovi_tool --version` |
 
 Una versione troppo vecchia o mancante è un errore con il suo codice
 (`TOOL_TOO_OLD`, `TOOL_MISSING`, uscita 30), prima di leggere i file. Il
 metodo di lettura dell'audio è provato su ffmpeg 6.1 (studio §13, §14.2):
 l'immagine Docker usa la 6.1.2. Nessuna scheda grafica: il video non viene mai
 codificato, e si decodifica solo con `--video-check` acceso, nelle finestre del
-[controllo del video](cli.md#controllo-del-video). Lì conta la CPU: su 2 vCPU
+[controllo del video](cli.md#controllo-del-video), e in quelle di `dovi`. Lì conta la CPU: su 2 vCPU
 senza decodifica hardware, l'analisi di una coppia 4K in cui il controllo legge
 il video può durare decine di minuti in più.
 
 ## Docker
 
-L'immagine `ghcr.io/tehmaat/dyadrr` ha già Node, ffmpeg 6.1.2, mkvtoolnix 92.0
-e i tre comandi, per amd64 e arm64. È il modo più semplice.
+L'immagine `ghcr.io/tehmaat/dyadrr` ha già Node, ffmpeg 6.1.2, mkvtoolnix 92.0,
+dovi_tool 2.3.4 e i tre comandi, per amd64 e arm64. È il modo più semplice.
 
 ```bash
 docker pull ghcr.io/tehmaat/dyadrr
@@ -150,6 +151,15 @@ npm ci && npm run build
 
 ```bash
 npm link    # mette dyadrr, dyadrr-runner e dyadrr-pairs nel PATH
+```
+
+Per il comando `dovi` serve anche dovi_tool, che non è nei pacchetti. Su Linux
+lo scarica questo script, alla versione dell'immagine e con l'impronta
+controllata; per gli altri sistemi ci sono i
+[rilasci](https://github.com/quietvoid/dovi_tool/releases).
+
+```bash
+sudo sh scripts/install-dovi-tool.sh /usr/local/bin
 ```
 
 Senza `npm link` si lancia `node dist/bin.js` (e `dist/runner-bin.js`,

@@ -12,7 +12,7 @@ tengono aggiornate la documentazione e i branch.
 
 | Workflow | File | Quando | Cosa fa |
 |---|---|---|---|
-| **CI** | `ci.yml` | Ogni PR e ogni push su `main` | `npm test` e `npm run build` su Ubuntu 24.04 con ffmpeg e mkvtoolnix; rigenera le [schermate](#schermate) e fallisce se sono diverse da quelle nel repository. Nelle PR controlla anche versione e CHANGELOG (`npm run check:version`) |
+| **CI** | `ci.yml` | Ogni PR e ogni push su `main` | `npm test` e `npm run build` su Ubuntu 24.04 con ffmpeg, mkvtoolnix e dovi_tool; rigenera le [schermate](#schermate) e fallisce se sono diverse da quelle nel repository. Nelle PR controlla anche versione e CHANGELOG (`npm run check:version`) |
 | **Image** | `image.yml` | Ogni PR e ogni push su `main` | Costruisce l'immagine Docker per amd64 e arm64, ci ripete la suite, controlla le versioni, prova il runner e `dyadrr-pairs`; su `main` la pubblica su GHCR ([Container](container.md#immagine)) |
 | **Release** | `release.yml` | Ogni push su `main` | Se la versione di `package.json` non ha ancora un tag, crea `vX.Y.Z` e la release con le note del CHANGELOG |
 | **Standard** | `standard.yml` | Ogni PR, ogni push su `main`, ogni lunedì, a mano | Il workflow comune a tutti i progetti ([standard comune](https://github.com/TehMaat/unified-docs)): controlla i file comuni, tiene allineate le etichette, apre una PR quando esce una versione nuova dello standard e cancella i branch secondo le [regole](#pulizia-dei-branch) |

@@ -102,7 +102,7 @@ function firstTable(markdown: string, heading: string): string[][] {
 function codeRows(markdown: string, heading: string): Map<string, string[]> {
   const map = new Map<string, string[]>();
   for (const row of tableRows(markdown, heading)) {
-    const m = /^`([A-Z_]+)`$/.exec(row[0] ?? '');
+    const m = /^`([A-Z0-9_]+)`$/.exec(row[0] ?? '');
     if (m?.[1]) {
       assert.ok(!map.has(m[1]), `${m[1]} listed twice`);
       map.set(m[1], row);

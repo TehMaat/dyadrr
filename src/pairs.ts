@@ -266,6 +266,12 @@ export const CALIBRATION_CHANGES: readonly CalibrationChange[] = [
     // Solo le parole delle spiegazioni: la decisione non cambia.
     stale: () => false,
   },
+  {
+    version: 12,
+    what: 'values of dyadrr dovi (doviWindows, doviMinWindows, doviMatchRatioMin, doviMaxEdgeMs, doviBarsFraction, doviLumaMaxDifference, doviLumaMinCorrelation)',
+    // Li usa solo il comando `dovi`: l'analisi non li legge.
+    stale: () => false,
+  },
 ];
 
 /**
