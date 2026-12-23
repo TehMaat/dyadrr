@@ -13,20 +13,23 @@
 ```
 dyadrr analyze <a.mkv> <b.mkv> [opzioni]
 dyadrr merge   <a.mkv> <b.mkv> --output <file> [opzioni]
+dyadrr dovi    <video.mkv> <dv.mkv> --output <file> [opzioni]
 dyadrr --help
 dyadrr --version
 ```
 
-I due file si passano senza ruoli: Dyadrr decide quale è il **donatore** (l'unico
-con audio italiano) e quale il **riferimento** (studio §3.2).
+In `analyze` e `merge` i due file si passano senza ruoli: Dyadrr decide quale è
+il **donatore** (l'unico con audio italiano) e quale il **riferimento** (studio
+§3.2). In `dovi` l'ordine conta: prima il video da tenere.
 
 | Comando | Cosa fa | Stato |
 |---|---|---|
 | `analyze` | Misura e controlli. Scrive solo il report, nessun MKV. Non chiede mai le scelte: le elenca, con l'effetto di ogni valore | implementato |
 | `merge` | Analisi, scelte, scrittura del file finale, verifiche, consegna. Il file finale compare solo se tutte le verifiche bloccanti passano | implementato |
+| `dovi` | Il Dolby Vision del secondo file nel video HDR10 o HDR10+ del primo, come profilo 8.1 ([sotto](#dolby-vision-da-un-altro-file)) | implementato |
 | `--help`, `--version` | Uso e versione su stdout, uscita 0, nessun report | implementato |
 
-![Terminale: dyadrr --help con i comandi analyze e merge, le opzioni, le scelte e i codici di uscita](../img/screens/help.svg)
+![Terminale: dyadrr --help con i comandi analyze, merge e dovi, le opzioni, le scelte e i codici di uscita](../img/screens/help.svg)
 
 Il merge, dall'inizio alla consegna (le sezioni sotto spiegano ogni passo):
 
@@ -39,26 +42,26 @@ Il merge, dall'inizio alla consegna (le sezioni sotto spiegano ogni passo):
 
 | Opzione | Comandi | Significato | Stato |
 |---|---|---|---|
-| `--output <file>` | merge, obbligatoria | File finale. Se esiste già, in un terminale si chiede se cancellarlo e andare avanti ([sotto](#file-finale-che-cè-già)); altrimenti, o se coincide con un ingresso, o se compare durante il merge: `OUTPUT_EXISTS`. Nessuna opzione di sovrascrittura. Cartella mancante o non scrivibile: `OUTPUT_NOT_WRITABLE`. Si controlla prima di leggere gli ingressi | implementato |
-| `--report <file>` | entrambi | Percorso del report JSON (sotto) | implementato |
-| `--original-language <codice>` | entrambi | Lingua originale del film (sotto) | implementato |
-| `--temp-dir <cartella>` | merge | Cartella dei temporanei. Default `.dyadrr/` accanto al file finale, che si toglie quando resta vuota; deve stare sullo stesso disco e in una cartella che inizia con un punto, altrimenti `BAD_ARGUMENTS` | implementato |
+| `--output <file>` | merge, dovi, obbligatoria | File finale. Se esiste già, in un terminale si chiede se cancellarlo e andare avanti ([sotto](#file-finale-che-cè-già)); altrimenti, o se coincide con un ingresso, o se compare durante il merge: `OUTPUT_EXISTS`. Nessuna opzione di sovrascrittura. Cartella mancante o non scrivibile: `OUTPUT_NOT_WRITABLE`. Si controlla prima di leggere gli ingressi | implementato |
+| `--report <file>` | tutti | Percorso del report JSON (sotto) | implementato |
+| `--original-language <codice>` | analyze, merge | Lingua originale del film (sotto) | implementato |
+| `--temp-dir <cartella>` | merge, dovi | Cartella dei temporanei. Default `.dyadrr/` accanto al file finale, che si toglie quando resta vuota; deve stare sullo stesso disco e in una cartella che inizia con un punto, altrimenti `BAD_ARGUMENTS` | implementato |
 | `--expect <report>` | merge | Report di un'analisi confermata: se ingressi, ruoli, spostamento o piano sono cambiati, `INPUT_CHANGED` (sotto) | implementato |
 | `--expect-scope all\|inputs` | merge | Che cosa confronta `--expect`: tutto (default) o solo gli ingressi ([sotto](#analisi-confermata---expect)) | implementato |
-| `--progress json` | entrambi | Avanzamento su stderr, una riga JSON per evento ([Report](report.md#avanzamento)) | implementato |
+| `--progress json` | tutti | Avanzamento su stderr, una riga JSON per evento ([Report](report.md#avanzamento)) | implementato |
 | `--inputs keep\|delete` | merge | Cosa fare dei due ingressi dopo un merge riuscito ([sotto](#ingressi-dopo-il-merge)) | implementato |
 | `--donor-tracks <id,id,…>` | merge | Elenco completo delle tracce audio e dei sottotitoli da prendere dal donatore ([sotto](#tracce-scelte-una-per-una)) | implementato |
 | `--reference-tracks <id,id,…>\|none` | merge | Elenco completo delle tracce audio e dei sottotitoli da tenere del riferimento ([sotto](#tracce-scelte-una-per-una)) | implementato |
-| `--video-check off\|diagnose\|merge` | entrambi | Leggere lo spostamento del video quando i punti di conferma si contraddicono ([sotto](#controllo-del-video)) | implementato |
-| `--credits-start <h:mm:ss>` | entrambi | Dove cominciano i titoli di coda del video del riferimento, al posto dell'inizio misurato ([sotto](#inizio-dei-titoli-di-coda)) | implementato |
-| `--common-start <h:mm:ss>`, `--common-end <h:mm:ss>` | entrambi | Dove comincia e dove finisce il materiale in comune, dentro quello misurato ([sotto](#confini-del-materiale-in-comune)) | implementato |
+| `--video-check off\|diagnose\|merge` | analyze, merge | Leggere lo spostamento del video quando i punti di conferma si contraddicono ([sotto](#controllo-del-video)) | implementato |
+| `--credits-start <h:mm:ss>` | analyze, merge | Dove cominciano i titoli di coda del video del riferimento, al posto dell'inizio misurato ([sotto](#inizio-dei-titoli-di-coda)) | implementato |
+| `--common-start <h:mm:ss>`, `--common-end <h:mm:ss>` | analyze, merge | Dove comincia e dove finisce il materiale in comune, dentro quello misurato ([sotto](#confini-del-materiale-in-comune)) | implementato |
 
 Le opzioni delle scelte sono nella sezione [Scelte](#scelte). Le opzioni si
 scrivono `--nome valore` o `--nome=valore`. Sono `BAD_ARGUMENTS`: un comando
 sconosciuto, un numero di file diverso da due, un'opzione sconosciuta, senza
 valore o ripetuta, `--output`, `--temp-dir`, `--expect`, `--inputs`,
-`--donor-tracks` o `--reference-tracks` con `analyze`, `merge`
-senza `--output`, `--progress` con un valore diverso da `json`.
+`--donor-tracks` o `--reference-tracks` con `analyze`, `merge` o `dovi`
+senza `--output`, con `dovi` un'opzione che non è tra le sue quattro, `--progress` con un valore diverso da `json`.
 
 ## Report
 
@@ -366,6 +369,61 @@ legge i tagli di scena dei due file e lo misura (studio §4.10).
   Le finestre sono in `measurement.video.edges`. Costa qualche finestra di
   video in più per lato.
 
+## Dolby Vision da un altro file
+
+`dyadrr dovi <video.mkv> <dv.mkv> --output <file>` mette il Dolby Vision del
+secondo file nel video del primo, senza ricodificare. Dalla 0.42.0.
+
+Serve per due versioni **dello stesso servizio di streaming**: una in HDR10 o
+HDR10+, con il video migliore o le tracce che ti servono, e una in Dolby Vision
+profilo 5, che molti lettori mostrano con i colori sbagliati. Il risultato è un
+Dolby Vision **8.1**: su un televisore compatibile è Dolby Vision, sugli altri
+resta l'HDR10 o l'HDR10+ del primo file. Va bene anche un secondo file in
+profilo 8.
+
+```bash
+dyadrr dovi "Faro di Velmora S01E01 [HDR10].mkv" "Faro di Velmora S01E01 [DV].mkv" \
+  --output "Faro di Velmora S01E01.mkv"
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../img/diagrams/dovi.it-dark.svg">
+  <img alt="Il comando dovi: controllo dei due file, lettura del Dolby Vision, allineamento sui cambi di scena, rifiuto oppure metadati adattati, iniezione, unione, verifiche e file finale" src="../img/diagrams/dovi.it-light.svg">
+</picture>
+
+- **L'ordine conta:** il primo file è quello da tenere (video, audio,
+  sottotitoli, capitoli, titolo), il secondo dà solo il Dolby Vision. Se li
+  scambi, `DOVI_BASE_NOT_HDR10` lo dice.
+- **Le tracce del secondo non si prendono.** Se ha audio o sottotitoli che il
+  primo non ha, l'avviso `DOVI_TRACKS_LEFT_OUT` li elenca.
+- **L'allineamento si misura sul video.** Il Dolby Vision ha scritto dove
+  cambia scena: in otto tratti si confronta con i tagli dell'altro video. Lo
+  spostamento, in fotogrammi, deve essere lo stesso ovunque. Un logo o qualche
+  fotogramma in più all'inizio o alla fine va bene (il Dolby Vision si
+  accorcia, o si aggiunge ai fotogrammi che non ce l'hanno); un fotogramma in
+  più o in meno in mezzo no: `DOVI_FRAMES_DIFFER`.
+- **Un master diverso non si riconosce con certezza.** Se la luminosità
+  dichiarata è lontana da quella del video c'è l'avviso
+  `DOVI_MASTER_DIFFERS`, ma il file si scrive: guardalo sul televisore. Le
+  soglie sono provvisorie. Per questo, per ora, usa file dello stesso servizio:
+  un disco e un WEB-DL possono avere master diversi.
+- **Verifiche prima della consegna**, tutte bloccanti (`dovi.checks` nel
+  report): tracce, titolo e capitoli del primo file (`layout`); immagine, tempi
+  e HDR10+ identici bit per bit (`video`); il Dolby Vision riletto uguale a
+  quello scritto (`rpu`); stessi pacchetti nelle altre tracce (`other-tracks`);
+  durata (`duration`).
+- **Opzioni:** solo `--output`, `--report`, `--temp-dir` e `--progress`. Le
+  scelte e le loro variabili riguardano l'audio italiano e qui non contano. I
+  due ingressi non si toccano mai.
+- **Spazio:** nei temporanei fino a due volte il video, più 2 GiB. **Tempo:** un
+  episodio di mezz'ora in 4K ha richiesto circa 4 minuti.
+- **dovi_tool** almeno 2.3.4: è nell'immagine Docker, da sorgente si installa a
+  parte ([Installazione](installation.md#requisiti)). `analyze` e `merge` non
+  lo cercano.
+
+Il Dolby Vision profilo 7 dei dischi non si converte ancora
+([studio](../STUDIO-DOLBY-VISION.md)).
+
 ## Analisi confermata (`--expect`)
 
 `merge --expect <report>` esegue esattamente il piano approvato con `analyze`
@@ -404,7 +462,7 @@ non confronta inizio, fine, tracce e sottotitoli italiani, né se `--italian`,
 
 ## Annullamento
 
-SIGINT, SIGTERM o SIGHUP fermano analisi e merge: mkvmerge, ffmpeg e ffprobe
+SIGINT, SIGTERM o SIGHUP fermano ogni comando: mkvmerge, ffmpeg, ffprobe e gli altri programmi
 ricevono SIGTERM, la cartella di lavoro si elimina, il file finale non si
 consegna, il report dice `cancelled` (`CANCELLED`) e si esce con 50. Un
 secondo segnale fa uscire subito con 50, senza pulizia né report (gli avanzi

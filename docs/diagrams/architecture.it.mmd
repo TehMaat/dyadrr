@@ -20,6 +20,11 @@ flowchart TD
     verify["verify.ts<br/>verifiche"]
     report["report.ts<br/>report"]
   end
+  subgraph D["Il comando dovi"]
+    direction LR
+    dovi["dovi.ts<br/>Dolby Vision: misura"]
+    dovibuild["dovi-build.ts<br/>Dolby Vision: unione"]
+  end
   subgraph B["Basi, usate dalle fasi"]
     direction LR
     audio["audio.ts"]
@@ -29,7 +34,7 @@ flowchart TD
     video["video.ts<br/>tagli di scena"]
     correlation["correlation.ts"]
     matroska["matroska.ts"]
-    tools["tools.ts<br/>ffmpeg · mkvmerge"]
+    tools["tools.ts<br/>ffmpeg · mkvmerge<br/>dovi_tool"]
     languages["languages.ts"]
     choices["choices.ts"]
     calibration["calibration.ts<br/>+ calibration.json"]
@@ -42,7 +47,10 @@ flowchart TD
   runner -- "lancia dyadrr" --> cli
   pairs -- "lancia dyadrr analyze" --> cli
   cli --> F
+  cli --> D
   inputs --> measure --> decision --> plan --> build --> verify --> report
+  dovi --> dovibuild
   F --> B
+  D --> B
   audio ~~~ credits ~~~ credcheck ~~~ bounds ~~~ video ~~~ correlation ~~~ matroska ~~~ tools
   languages ~~~ choices ~~~ calibration ~~~ codes ~~~ explain

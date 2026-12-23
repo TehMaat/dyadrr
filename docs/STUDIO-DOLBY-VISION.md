@@ -1,6 +1,6 @@
 # Dolby Vision senza ricodifica: studio
 
-Stato: bozza 0.1, dicembre 2026 (TehMaat/dyadrr#99). **Non c'è ancora codice**: mancano le prove su file veri (§9), che decidono le soglie e se si fa.
+Stato: bozza 0.2, dicembre 2026 (TehMaat/dyadrr#99). **Nel codice dalla 0.42.0 l'unione di due WEB-DL dello stesso servizio** (`dyadrr dovi`, TehMaat/dyadrr#103), provata su una coppia vera. Il resto è previsto: mancano le prove su altri file veri (§9), che decidono anche le soglie.
 
 È una parte dello [studio di fattibilità](STUDIO-DI-FATTIBILITA.md) (qui «studio principale»), in un documento a sé perché lavora sul video e non sull'audio. I nomi di file sono inventati.
 
@@ -13,7 +13,7 @@ Stato: bozza 0.1, dicembre 2026 (TehMaat/dyadrr#99). **Non c'è ancora codice**:
 | Caso | Che cos'è | Esito |
 |---|---|---|
 | **P7 → 8.1** | Un file: si toglie il livello di miglioramento e si converte la RPU | Provato su un campione. Semplice, senza allineamento |
-| **Ibrido** (casi 1 e 3 della issue) | Due file: il Dolby Vision (P5, P7 o P8) di uno nel video HDR10/HDR10+ dell'altro | Provato su una coppia sintetica con logo, coda e bande diverse. Da provare su film veri |
+| **Ibrido** (casi 1 e 3 della issue) | Due file: il Dolby Vision (P5, P7 o P8) di uno nel video HDR10/HDR10+ dell'altro | Provato su coppie sintetiche con logo, coda e bande diverse, e su un episodio vero dello stesso servizio (§12). **Nel codice** (§8). Con un disco è da provare |
 
 **Le tre cose imparate:**
 1. **L'allineamento si trova senza audio.** I cambi di scena sono scritti nella RPU: basta farli combaciare con i tagli del video da tenere. Dà lo spostamento in fotogrammi esatti, e trova anche un solo fotogramma perso a metà film.
@@ -169,36 +169,42 @@ Tutte bloccanti, in aggiunta a quelle dello studio principale (§9.5). La verifi
 
 ## 8. Come entra in Dyadrr
 
-Proposta, da confermare con le issue di implementazione.
+**Fatto (0.42.0, TehMaat/dyadrr#103):** l'ibrido con un file in P5 o P8, come comando a sé. Le parti «previste» si confermano con le loro issue.
 
-**Comandi e job.** Un comando nuovo, `dovi`, con uno o due ingressi, e un'opzione del merge per il passaggio unico. Spenti se non si chiedono.
-
-| Riga di comando | Uso |
-|---|---|
-| `dyadrr dovi <film.mkv>` | P7 → 8.1 |
-| `dyadrr dovi <video.mkv> <dv.mkv>` | Ibrido |
-| `dyadrr merge … --dovi off\|merge` | Audio italiano e Dolby Vision insieme (predefinito `off`) |
-| `--fel refuse\|convert` | Il FEL si converte solo se confermato (predefinito `refuse`) |
-
-Nel protocollo dei job sono `command=dovi` e le chiavi `dovi` e `fel`; il resto non cambia (studio principale §14.1).
-
-**Codici proposti.**
-
-| Codice | Tipo | Quando |
+| Riga di comando | Uso | Stato |
 |---|---|---|
-| `DOVI_BASE_NOT_HDR10` | rifiuto | Il video da tenere è P5, HLG o SDR |
-| `DOVI_MISSING` | rifiuto | Nessuna RPU dove serve |
-| `DOVI_FEL` | rifiuto | P7 FEL senza conferma |
-| `DOVI_NOT_ALIGNED` | rifiuto | Nessuna finestra valida: montaggi diversi |
-| `DOVI_FRAMES_DIFFER` | rifiuto | Lo spostamento cambia lungo il film |
-| `DOVI_FRAMING_DIFFERS` | rifiuto | Inquadrature diverse |
-| `DOVI_MASTER_DIFFERS` | rifiuto, dopo la taratura | L1 non corrisponde all'immagine |
-| `DOVI_POOR_RPU` | avviso | Solo L1, senza L2 né L8 |
-| `DOVI_BARS_VARY` | avviso | Bande diverse lungo il film |
+| `dyadrr dovi <video.mkv> <dv.mkv> --output <file>` | Ibrido | fatto |
+| `dyadrr dovi <film.mkv>` | P7 → 8.1 | previsto |
+| `dyadrr merge … --dovi off\|merge` | Audio italiano e Dolby Vision insieme (predefinito `off`) | previsto |
+| `--fel refuse\|convert` | Il FEL si converte solo se confermato (predefinito `refuse`) | previsto |
 
-**Report.** Un campo `dovi` con profili prima e dopo, FEL o MEL, livelli presenti, fotogrammi, spostamento e finestre, bande, confronto L1, HDR10+ portato.
+Nel protocollo dei job è `command=dovi`; il resto non cambia (studio principale §14.1). Chi lo usa: [CLI](it/cli.md#dolby-vision-da-un-altro-file).
 
-**Immagine.** `dovi_tool` 2.3.4 e `hdr10plus_tool` 1.7.2, licenza MIT. I rilasci hanno binari statici per amd64 e arm64: si scaricano a versione fissata e con l'impronta scritta nel `Dockerfile`. La compilazione statica per amd64 è provata (51 s, 5 MB); quella per arm64 no. A funzione spenta Dyadrr non li cerca, così chi lo usa da sorgente non deve installarli.
+**Dove il codice si scosta dallo script di prova:**
+- **Spostamento cercato entro ±180 s** (`maxOffsetMs`), non ±300. Poi conta la differenza agli estremi, al massimo 30 s: oltre, il montaggio può essere un altro.
+- **Almeno 4 finestre valide su 8**: con una sola, un fotogramma perso altrove non si vedrebbe.
+- **L5 del secondo file resta com'è** se descrive già l'immagine del video da tenere: è più preciso della misura e segue i cambi di formato. Altrimenti vale l'immagine più grande misurata, con l'avviso `DOVI_BARS_VARY` se cambia.
+- **Se L5 non dichiara bande**, si misurano anche nel secondo file: molte RPU non le dichiarano. Se sono le stesse del video da tenere va bene, altrimenti è un rifiuto.
+- **Il numero di fotogrammi si confronta prima dell'iniezione**, e un avviso di `dovi_tool` su lunghezze diverse è un errore (§0, punto 2).
+
+**Codici.**
+
+| Codice | Tipo | Quando | Stato |
+|---|---|---|---|
+| `DOVI_BASE_NOT_HDR10` | rifiuto | Il video da tenere non è HEVC in HDR10 o HDR10+ | fatto |
+| `DOVI_MISSING` | rifiuto | Il secondo file non ha Dolby Vision, o non in P5 o P8 | fatto |
+| `DOVI_NOT_ALIGNED` | rifiuto | Troppo poche finestre valide: montaggi diversi | fatto |
+| `DOVI_FRAMES_DIFFER` | rifiuto | Lo spostamento cambia lungo il film, o troppa differenza agli estremi | fatto |
+| `DOVI_FRAMING_DIFFERS` | rifiuto | Risoluzioni o inquadrature diverse | fatto |
+| `DOVI_MASTER_DIFFERS` | avviso; rifiuto solo dopo la taratura | L1 lontano dall'immagine | fatto, provvisorio |
+| `DOVI_POOR_RPU` | avviso | Solo L1, senza L2 né L8 | fatto |
+| `DOVI_BARS_VARY` | avviso | Bande diverse lungo il film, non dichiarate | fatto |
+| `DOVI_TRACKS_LEFT_OUT` | avviso | Audio o sottotitoli che ha solo il secondo file | fatto |
+| `DOVI_FEL` | rifiuto | P7 FEL senza conferma | previsto |
+
+**Report.** Il campo `dovi`: profilo, versione e livelli del secondo file, fotogrammi, spostamento e finestre, fotogrammi aggiunti e tolti, bande, confronto L1, tracce lasciate fuori, spazio, comandi e verifiche ([Report](it/report.md#campi)).
+
+**Immagine.** `dovi_tool` 2.3.4, licenza MIT: il binario statico del rilascio per amd64 e arm64, a versione fissata e con l'impronta in `scripts/install-dovi-tool.sh`. `hdr10plus_tool` 1.7.2 servirà solo per portare l'HDR10+ da un file all'altro (previsto). `analyze` e `merge` non cercano `dovi_tool`, così chi li usa da sorgente non deve installarlo.
 
 **Spazio.** Sul disco di lavoro, al massimo, con V la dimensione del video e F quella del file:
 
@@ -298,11 +304,11 @@ Con `--solo-misura` lo script si ferma prima di scrivere il video: bastano pochi
 
 1. **Fase 0:** le prove di §9. Danno le soglie di §5 e dicono se l'ibrido con un disco è affidabile.
 2. **P7 → 8.1:** comando, job, codici, report, `dovi_tool` nell'immagine. Un solo file, nessuna soglia: si può fare per primo.
-3. **Ibrido:** allineamento, bande, L1, HDR10+.
+3. **Ibrido:** allineamento, bande, L1: fatto per due WEB-DL (0.42.0, TehMaat/dyadrr#103), prima del punto 2 perché aveva già una prova su file veri. Mancano l'HDR10+ da un file all'altro e le soglie per un disco.
 4. **Passaggio unico** con l'audio italiano.
 5. **Wayfinderr:** TehMaat/wayfinderr#238 per le coppie, e una issue nuova per il P7 dei dischi.
 
-Le issue dei punti 2–4 si aprono con i risultati della fase 0.
+Le issue degli altri punti si aprono con i risultati della fase 0.
 
 ---
 

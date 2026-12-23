@@ -49,6 +49,10 @@ questo **non esiste un'opzione né una variabile d'ambiente per cambiarle**.
   ([Codici](codes.md#spiegazioni), studio §12.1). Cambiano solo le parole
   delle spiegazioni, mai la decisione: per `dyadrr-pairs` nessun report è
   superato.
+- **Versione 12 (Dyadrr 0.42.0, #103):** i valori `dovi…` del comando
+  [`dovi`](cli.md#dolby-vision-da-un-altro-file). L'analisi non li legge: per
+  `dyadrr-pairs` nessun report è superato. Vengono dalle coppie sintetiche e
+  da una sola coppia vera, quindi sono tutti provvisori.
 
 ## Parametri
 
@@ -101,9 +105,16 @@ taratura e ai limiti del codice.
 | Spiegazioni: uno sfasamento tra voce e labbra sotto questo non si nota (ms) | `lipSyncUnnoticedMs` | `40` | `10` – `200` | no | §12.1 |
 | Spiegazioni: uno sfasamento tra voce e labbra da qui in su si nota; in mezzo lo nota chi guarda le labbra (ms) | `lipSyncNoticedMs` | `90` | `20` – `500` | no | §12.1 |
 | Spiegazioni: un salto dello spostamento da qui in su è una scena in più o in meno, sotto è uno scivolamento (ms) | `sceneJumpMs` | `1000` | `200` – `10000` | no | §12.1 |
+| Dolby Vision (`dovi`): finestre del video lette per l'allineamento, lunghe `videoWindowMs` | `doviWindows` | `8` | `2` – `30` | sì | [DV](../STUDIO-DOLBY-VISION.md) §5.1 |
+| Dolby Vision: finestre che devono dare uno spostamento sicuro | `doviMinWindows` | `4` | `1` – `30` | sì | [DV](../STUDIO-DOLBY-VISION.md) §5.1 |
+| Dolby Vision: una finestra è sicura se i tagli che corrispondono sono almeno così tante volte quelli al secondo spostamento | `doviMatchRatioMin` | `2` | `1.2` – `10` | sì | [DV](../STUDIO-DOLBY-VISION.md) §5.1 |
+| Dolby Vision: differenza massima tra i due file all'inizio e alla fine (ms) | `doviMaxEdgeMs` | `30000` | `0` – `120000` | sì | [DV](../STUDIO-DOLBY-VISION.md) §5.1 |
+| Dolby Vision: bande nere uguali se differiscono al più di questa frazione del lato, e comunque di 4 pixel | `doviBarsFraction` | `0.01` | `0.001` – `0.05` | sì | [DV](../STUDIO-DOLBY-VISION.md) §5.2 |
+| Dolby Vision: scarto mediano tra la luminosità dichiarata e quella misurata oltre cui avvisa (unità PQ su 4095) | `doviLumaMaxDifference` | `150` | `20` – `1000` | sì | [DV](../STUDIO-DOLBY-VISION.md) §5.3 |
+| Dolby Vision: correlazione tra le due sotto cui avvisa | `doviLumaMinCorrelation` | `0.5` | `0` – `0.99` | sì | [DV](../STUDIO-DOLBY-VISION.md) §5.3 |
 
-`minConsistentCheckpoints`, `checkpointCount`, `maxCheckpointCount` e
-`videoMinCuts` devono essere interi. Il massimo di `fpsRelativeTolerance` resta sotto 0,001, la
+`minConsistentCheckpoints`, `checkpointCount`, `maxCheckpointCount`,
+`videoMinCuts`, `doviWindows` e `doviMinWindows` devono essere interi. Il massimo di `fpsRelativeTolerance` resta sotto 0,001, la
 differenza tra 24 e 23,976.
 
 Alcuni limiti legano due parametri, e un file che non li rispetta è
@@ -112,7 +123,8 @@ Alcuni limiti legano due parametri, e un file che non li rispetta è
 - `minConsistentCheckpoints` non sopra `maxCheckpointCount`: nessuna coppia
   potrebbe passare;
 - `weakPeakNccMin` non sopra `nccMin`;
-- `lipSyncUnnoticedMs` sotto `lipSyncNoticedMs`.
+- `lipSyncUnnoticedMs` sotto `lipSyncNoticedMs`;
+- `doviMinWindows` non sopra `doviWindows`.
 
 Il massimo di `forcedSubsFraction` resta sotto la metà: una traccia con metà
 dei blocchi della più grande non è "solo forzati". `longGapWithoutItalianMs`

@@ -33,7 +33,7 @@ un assistente AI, guidato e rivisto dal maintainer, e controllata da
 | Documento | Contenuto |
 |---|---|
 | [STUDIO-DI-FATTIBILITA.md](../STUDIO-DI-FATTIBILITA.md) | Il progetto: obiettivo, metodo, regole, decisioni prese e aperte, piano. È la fonte delle decisioni (solo in italiano) |
-| [STUDIO-DOLBY-VISION.md](../STUDIO-DOLBY-VISION.md) | Il Dolby Vision senza ricodifica: metodo, prove e comandi per provarlo su file veri. Previsto, non ancora nel codice (solo in italiano) |
+| [STUDIO-DOLBY-VISION.md](../STUDIO-DOLBY-VISION.md) | Il Dolby Vision senza ricodifica: metodo, prove e comandi per provarlo su file veri. L'unione di due WEB-DL c'è dalla 0.42.0 (`dyadrr dovi`), il resto è previsto (solo in italiano) |
 | [Architettura](architecture.md) | Moduli del codice e moduli previsti, immagine, test |
 | [Workflow](workflow.md) | I workflow di GitHub Actions, la pulizia dei branch, diagrammi e schermate sempre aggiornati |
 | [Come è fatto](how-its-made.md) | Full Vibe Coded: chi scrive il codice e la documentazione, e cosa li tiene affidabili |

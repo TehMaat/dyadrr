@@ -129,7 +129,7 @@ export interface BuildPlan {
 }
 
 export interface ExecutedCommand {
-  tool: Extract<ToolName, 'mkvmerge' | 'ffmpeg'>;
+  tool: ToolName;
   args: string[];
   exitCode: number | null;
   warnings: string[];
@@ -288,7 +288,7 @@ export function splitTimestamp(ms: number): string {
   return `${pad(h)}:${pad(m)}:${pad(s)}.${pad(total % 1000, 3)}`;
 }
 
-const MKVMERGE_COMMON = ['--gui-mode', '--flush-on-close'];
+export const MKVMERGE_COMMON = ['--gui-mode', '--flush-on-close'];
 const INTERMEDIATE_INPUT = ['--no-chapters', '--no-global-tags', '--no-track-tags', '--no-attachments', '--no-buttons'];
 
 /**
@@ -771,7 +771,7 @@ export function requiredSpace(reference: InputFile, donor: InputFile, plan: Plan
   };
 }
 
-async function statfsFree(dir: string): Promise<number> {
+export async function statfsFree(dir: string): Promise<number> {
   const s = await statfs(dir);
   return s.bavail * s.bsize;
 }
@@ -915,6 +915,34 @@ export async function checkBuildTarget(
   return { output: resolved, outDir, tempDir: await checkTempDir(outDir, tempDir) };
 }
 
+/** Una cartella di lavoro nuova nella cartella dei temporanei, che si crea se manca; gli avanzi si eliminano. */
+export async function createJobDir(tempDir: string): Promise<string> {
+  try {
+    await mkdir(tempDir, { recursive: true });
+  } catch (e) {
+    throw notWritable(tempDir, e);
+  }
+  await removeStaleJobs(tempDir);
+  const jobDir = join(tempDir, `job-${hostname()}-${process.pid}-${randomBytes(4).toString('hex')}`);
+  try {
+    await mkdir(jobDir);
+  } catch (e) {
+    throw notWritable(jobDir, e);
+  }
+  ownJobs.add(basename(jobDir));
+  return jobDir;
+}
+
+/** Gli ingressi sono ancora quelli letti; altrimenti `INPUT_BUSY`. */
+export async function assertInputsUnchanged(inputs: readonly InputFile[]): Promise<void> {
+  for (const input of inputs) {
+    const st = await stat(input.path).catch(() => null);
+    if (!st || st.size !== input.fingerprint.size || st.mtime.toISOString() !== input.fingerprint.modifiedAt) {
+      throw new DyadrrError('INPUT_BUSY', `${input.path}: changed since it was read: it may still be being written`);
+    }
+  }
+}
+
 // ---------------------------------------------------------------- costruzione
 
 /** mkvmerge, con `--split`, può aggiungere "-001" al nome. */
@@ -947,12 +975,7 @@ export async function buildMerge(request: BuildRequest, options: BuildOptions = 
   const defaultTempDir = request.tempDir === undefined;
 
   // Gli ingressi non devono essere cambiati dall'analisi.
-  for (const input of [reference, donor]) {
-    const st = await stat(input.path).catch(() => null);
-    if (!st || st.size !== input.fingerprint.size || st.mtime.toISOString() !== input.fingerprint.modifiedAt) {
-      throw new DyadrrError('INPUT_BUSY', `${input.path}: changed since it was read: it may still be being written`);
-    }
-  }
+  await assertInputsUnchanged([reference, donor]);
 
   // Lo spazio si controlla prima di scrivere qualsiasi cosa (§9.4, §13).
   const space = requiredSpace(reference, donor, plan);
@@ -965,13 +988,7 @@ export async function buildMerge(request: BuildRequest, options: BuildOptions = 
   }
 
   const facts = await readCutFacts(donor, plan, { tools, signal: options.signal });
-  try {
-    await mkdir(tempDir, { recursive: true });
-  } catch (e) {
-    throw notWritable(tempDir, e);
-  }
-  await removeStaleJobs(tempDir);
-  const jobDir = join(tempDir, `job-${hostname()}-${process.pid}-${randomBytes(4).toString('hex')}`);
+  const jobDir = await createJobDir(tempDir);
   const build: Build = {
     output,
     file: '',
@@ -989,8 +1006,6 @@ export async function buildMerge(request: BuildRequest, options: BuildOptions = 
     warnings: [],
   };
   try {
-    await mkdir(jobDir);
-    ownJobs.add(basename(jobDir));
     const steps = planBuild(reference, donor, plan, facts, jobDir, basename(output));
     Object.assign(build, {
       file: steps.file,
@@ -1061,7 +1076,9 @@ const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EMLI
  * si rinomina, dopo aver controllato che il nome sia libero. Poi la cartella
  * di lavoro si elimina, anche se qualcosa è fallito.
  */
-export async function commitBuild(build: Build): Promise<void> {
+export async function commitBuild(
+  build: Pick<Build, 'output' | 'file' | 'jobDir' | 'tempDir' | 'defaultTempDir' | 'replace' | 'replaced'>,
+): Promise<void> {
   try {
     if (build.replace && sameFile(await existingOutput(build.output), build.replace)) {
       await rm(build.output);

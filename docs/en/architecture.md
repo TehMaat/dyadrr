@@ -37,7 +37,7 @@ The test `test/docs.test.ts` checks that this table lists all the `.ts` and
 | `src/choices.ts` | User choices: option, environment variable, pending; `CHOICE_REQUIRED` | §10.1 |
 | `src/calibration.json` | Versioned calibration values ([Calibration](calibration.md)) | §9.2 |
 | `src/calibration.ts` | Fixed limits of the calibration parameters; reading and validation of the file (`BAD_ARGUMENTS`) | §9.1–9.2 |
-| `src/tools.ts` | External programs: launch (also with several outputs on separate pipes, or line by line), always interruptible with an `AbortSignal`, versions for the report, `TOOL_MISSING` and `TOOL_TOO_OLD` (mkvmerge at least v57, ffmpeg at least 6.1) | §13 |
+| `src/tools.ts` | External programs: launch (also with several outputs on separate pipes, or line by line), always interruptible with an `AbortSignal`, versions for the report, `TOOL_MISSING` and `TOOL_TOO_OLD` (mkvmerge at least v57, ffmpeg at least 6.1; for `dovi`, `checkDoviTools` with dovi_tool at least 2.3.4); a track read by mkvextract into another program, without writing it (`runToolOnTrack`) | §13 |
 | `src/matroska.ts` | Reading of an MKV without external programs: the end (clusters, blocks, end of each track, in windows from 8 to 256 MiB) and the index (`readCueEnds`: end of the last indexed block of each track, with its duration); for the tracks the index lacks, the block headers from an instant to the end of the file (`scanBlockEnds`), skipping their content | §4.8, §4.11 |
 | `src/inputs.ts` | Inputs: tracks from mkvmerge -J, framerate, HDR and statistics tags from ffprobe, fingerprint, integrity; `INPUT_UNREADABLE` and `INPUT_BUSY`. They give the decision the facts of each file (`FileFacts`) and the report the data of §11.2, point 2. Commentaries and audio descriptions, main Italian track | §3.1–3.2, §4.2, §4.8, §8, §10, §11.2 |
 | `src/audio.ts` | Reading of the audio windows with ffmpeg: timestamps not rebased, 2 s pre-roll without ffmpeg's cut after `-ss`, cut on the decoded timestamps, real start from `ashowinfo`, gaps over 2 ms filled; 8 kHz signal with 3 kHz low-pass, center, L+R (`analysisMix`) or (L − R)/2, without DRC; several tracks in the same read; energy in dBFS and bytes read. A window with less than 90% of the expected samples is `INPUT_UNREADABLE` | §4.2–4.3, §4.8, §11.2 |
@@ -51,8 +51,10 @@ The test `test/docs.test.ts` checks that this table lists all the `.ts` and
 | `src/selection.ts` | Tracks chosen one by one (`--donor-tracks`, `--reference-tracks`, study §8.1): reading of the lists (`parseTrackList`), check of the IDs against the two files (`checkSelection`, `BAD_ARGUMENTS`), reference tracks removed (`droppedReference`), used by build and checks |
 | `src/build.ts` | Build: from the plan to the commands (`planBuild`, pure function), with the facts read at the cut points (`readCutFacts`: TrueHD sync points, on-screen subtitles); intermediate with two `--sync` passes for the initial cut, `--split` or ffmpeg for FLAC at the end; final merge with explicit order, flags and compression; mkvmerge outcome, free space, work folder, leftovers, rename with a hard link (`commitBuild`), also in place of a final file that was already there, with the user's consent (`existingOutput`, `BuildRequest.replace`); `SUBTITLES_DROPPED_AT_CUT`, `MKVMERGE_WARNING`, `MERGE_FAILED`, `NO_SPACE`, `OUTPUT_EXISTS`, `OUTPUT_NOT_WRITABLE` | §6, §7, §13 |
 | `src/verify.ts` | Checks after the merge, between `buildMerge` and `commitBuild` (`verifyBuild`): the final file read like an input and compared with the reference and with `Build.tracks` (tracks, title and chapters; video with codec data, HDR and Dolby Vision metadata, frames and timestamps; packets of the reference tracks; start and end of the Italian within one codec packet; duration); transfer check on the final file (`OUTPUT_TRANSFER_OFFSET`, `OUTPUT_TRANSFER_UNVERIFIED`). A failed blocking check deletes the work folder: `VERIFY_FAILED` (`VerifyFailedError`, with the outcome of each check) | §4.7, §9.5 |
+| `src/dovi.ts` | The `dovi` command, first part: check of the two files (`checkDoviInputs`), tracks only the second has (`tracksOnlyInSource`), reading of the RPU with mkvextract and dovi_tool, windows of the video with ffmpeg (cuts, bars, brightness), offset in frames from the scene changes (`matchCuts`, `decideOffset`), bars and brightness against the declared ones; refusals (`DoviRefusedError`) | [Dolby Vision](../STUDIO-DOLBY-VISION.md) §4–5 |
+| `src/dovi-build.ts` | The `dovi` command, second part (`joinDovi`): RPU adapted to the video to keep, injection with dovi_tool, merge with mkvmerge (timestamps, colors, flags and track order as before), blocking checks (tracks, slices and timestamps, HDR10+, RPU read back, packets, duration), delivery | [Dolby Vision](../STUDIO-DOLBY-VISION.md) §4, §6–7 |
 | `src/report.ts` | The report (§11.3): shape (`Report`, `REPORT_FIELDS`), format version (`REPORT_FORMAT`), progress phases (`PROGRESS_PHASES`), writing with a temporary name and rename, default name; reading of the `--expect` report and comparison of fingerprints, roles, S and plan | §10–11 |
-| `src/cli.ts` | Command line (`runCli`): arguments, order of analyze and merge (`analyzePair`, choices, `buildMerge`, `verifyBuild`, `commitBuild`), choices asked in a terminal, `--expect` (`INPUT_CHANGED`), inputs after the merge (`--inputs`, `INPUT_NOT_DELETED`), `--progress json`, cancellation (`CANCELLED`), report always written and exit code from `exitCodeFor`. It doesn't touch the process: everything comes from `CliEnvironment` | §9.4, §10–11 |
+| `src/cli.ts` | Command line (`runCli`): arguments, order of analyze, merge and dovi (`analyzePair`, choices, `buildMerge`, `verifyBuild`, `commitBuild`), choices asked in a terminal, `--expect` (`INPUT_CHANGED`), inputs after the merge (`--inputs`, `INPUT_NOT_DELETED`), `--progress json`, cancellation (`CANCELLED`), report always written and exit code from `exitCodeFor`. It doesn't touch the process: everything comes from `CliEnvironment` | §9.4, §10–11 |
 | `src/bin.ts` | The `dyadrr` process: stop signals (SIGINT, SIGTERM, SIGHUP) on an `AbortController`, second signal, questions in a terminal with readline, exit code | §10 |
 | `src/runner.ts` | Job-file runner (`runRunner`): folders in the container and intervals (`RUNNER`), reading of the job (`parseJob`, `BAD_ARGUMENTS`), paths relative to `/data`, command-line arguments (`jobArguments`), one job at a time from `.job` to `.exit`, `.cancel` with a single SIGTERM, report written by the runner (`writeOutcomeReport`) when Dyadrr doesn't write it, jobs interrupted at startup (`INTERRUPTED`), `dyadrr.alive`, runner log on stderr (`logLine`) and in `dyadrr.runner.jsonl`, with rotation | §14.1 |
 | `src/runner-bin.ts` | The `dyadrr-runner` process, default command of the image: `--data`, stop signals, second signal, log lines on stderr | §14.1 |
@@ -63,9 +65,10 @@ The test `test/docs.test.ts` checks that this table lists all the `.ts` and
 
 ## Image
 
-- `Dockerfile`, in three stages: `build` compiles the TypeScript on the build
-  platform; `runtime` is the published image (Alpine 3.22 with Node 22, ffmpeg
-  6.1.2, mkvtoolnix 92.0 and tini, `dist/` and `package.json`); `test` adds
+- `Dockerfile`, in four stages: `build` compiles the TypeScript on the build
+  platform; `dovi-tool` downloads dovi_tool; `runtime` is the published image
+  (Alpine 3.22 with Node 22, ffmpeg 6.1.2, mkvtoolnix 92.0, tini and dovi_tool
+  2.3.4, `dist/` and `package.json`); `test` adds
   npm, the sources and the tests to `runtime`, to run the suite on the image
   (study §14.2). The `PATH` has `dyadrr`, `dyadrr-runner` and `dyadrr-pairs`.
 - `.github/workflows/image.yml` (**Image** workflow): build for amd64 and
@@ -132,6 +135,12 @@ None: the container (study §14, decision 7) is done since 0.12.0.
   `CANCELLED` with an `AbortSignal`, wrong arguments, `--inputs` on copies of
   the inputs. The last test launches the real process (`build/src/bin.js`) and
   stops it with SIGTERM.
+- `test/dovi.test.ts` tries `dyadrr dovi` on half-minute synthetic pairs
+  (`test/helpers/dovi.ts`): gray scenes in HDR10 and the same in P5, with an RPU
+  generated by dovi_tool. Same film, extra frames in one or the other, a lost
+  frame, another episode, different bars and brightness, an mkvmerge that alters
+  the file, the cancellation. Without dovi_tool the trials on files are skipped;
+  in CI they must run.
 - `test/runner.test.ts` tries the runner on a folder shaped like `/data`: job
   files read and turned into arguments, the real Dyadrr on 60 s MKVs (wrong
   jobs, a wrong value, `.cancel` during the analysis and before starting,
@@ -158,4 +167,5 @@ Outside `src/`, in `scripts/`; they aren't part of the library
 | `scripts/check-version.mjs` | Version and CHANGELOG check in PRs (`npm run check:version`) |
 | `scripts/changelog.mjs` | The release notes from the CHANGELOG section (**Release** workflow) |
 | `scripts/docs-diagrams.mjs` | The documentation diagrams, from Mermaid to SVG (`npm run docs:diagrams`) |
+| `scripts/install-dovi-tool.sh` | Downloads dovi_tool at the pinned version, with the checksum verified: used by the `Dockerfile` and the CI |
 | `scripts/docs-screens.mjs` | The terminal screens of the documentation (`npm run docs:screens`) |

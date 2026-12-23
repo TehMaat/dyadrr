@@ -12,6 +12,8 @@ export * from './measure.js';
 export * from './plan.js';
 export * from './build.js';
 export * from './verify.js';
+export * from './dovi.js';
+export * from './dovi-build.js';
 export * from './report.js';
 export * from './cli.js';
 export * from './runner.js';

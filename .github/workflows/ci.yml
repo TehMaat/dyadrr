@@ -20,6 +20,10 @@ jobs:
       # I test degli ingressi generano MKV veri (CONTRIBUTING.md, "Sviluppo").
       - name: Install ffmpeg and mkvtoolnix
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg mkvtoolnix
+      # Non è nei pacchetti: il binario del rilascio, con l'impronta (serve ai test di `dyadrr dovi`).
+      - name: Install dovi_tool
+        run: sh scripts/install-dovi-tool.sh "$RUNNER_TEMP/bin" && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: dovi_tool --version
       - run: mkvmerge --version && ffmpeg -version | head -n 1 && ffprobe -version | head -n 1
       - run: npm ci
       - run: npm test

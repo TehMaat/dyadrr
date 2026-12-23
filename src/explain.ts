@@ -32,6 +32,11 @@ export const EXPLANATION_KINDS = [
   'too-few-checkpoints',
   'low-coverage',
   'ending-without-italian',
+  'dovi-base-not-hdr10',
+  'dovi-missing',
+  'dovi-framing-differs',
+  'dovi-not-aligned',
+  'dovi-frames-differ',
   // Avvisi
   'original-language-not-common',
   'video-quality-uncertain',
@@ -63,6 +68,10 @@ export const EXPLANATION_KINDS = [
   'italian-off-in-output',
   'output-unverified',
   'input-not-deleted',
+  'dovi-master-differs',
+  'dovi-poor-rpu',
+  'dovi-bars-vary',
+  'dovi-tracks-left-out',
 ] as const;
 
 export const ADVICE_CODES = [
@@ -75,10 +84,11 @@ export const ADVICE_CODES = [
   'set-common-start',
   'set-common-end',
   'set-credits-start',
+  'use-same-service',
 ] as const;
 
 /** Il riepilogo di una coppia idonea (`summary` del report). */
-export const SUMMARY_KINDS = ['same-cut', 'same-picture'] as const;
+export const SUMMARY_KINDS = ['same-cut', 'same-picture', 'dolby-vision'] as const;
 
 /** Quanto si nota uno sfasamento tra la voce e le labbra (taratura `lipSync*`). */
 export const LIP_SYNC = ['unnoticed', 'noticeable', 'noticed'] as const;
@@ -172,6 +182,7 @@ const ADVICE_TEXT: Readonly<Record<AdviceCode, string>> = {
   'set-common-start': 'If the opening really differs, mark where the film in common starts with --common-start.',
   'set-common-end': 'If the ending really differs, mark where the film in common ends with --common-end.',
   'set-credits-start': 'If the end credits start elsewhere, mark where with --credits-start.',
+  'use-same-service': 'Take the two files from the same streaming service, and the same edition.',
 };
 
 function make(kind: ExplanationKind, text: string, facts: Record<string, Fact> = {}, advice: AdviceCode | null = null): Explanation {
@@ -639,7 +650,89 @@ export const outputUnverified = () =>
 export const inputNotDeleted = (file: string) =>
   make('input-not-deleted', `${file} was not deleted (changed since it was read, or not deletable): it stays where it is.`, { file });
 
+// ---------------------------------------------------------------- Dolby Vision
+
+/** Il primo file non può ricevere il Dolby Vision: `video` è quello che è (`SDR`, `HLG`, `DV`, `AV1`…). */
+export const doviBaseNotHdr10 = (video: string) =>
+  make(
+    'dovi-base-not-hdr10',
+    video === 'DV'
+      ? 'The first file already has Dolby Vision: the first must be the HDR10 or HDR10+ one, the second the Dolby Vision one.'
+      : `The first file is ${video}: Dolby Vision 8.1 needs an HEVC video in HDR10 or HDR10+.`,
+    { video },
+  );
+
+export const doviMissing = (profile: number | null) =>
+  make(
+    'dovi-missing',
+    profile === null
+      ? 'The second file has no Dolby Vision to take.'
+      : `The second file has Dolby Vision profile ${profile}, which is not one that can be joined (5 or 8).`,
+    { profile },
+  );
+
+export const doviFramingDiffers = (what: 'resolution' | 'bars', first: string, second: string) =>
+  make(
+    'dovi-framing-differs',
+    what === 'resolution'
+      ? `The two videos have different resolutions (${first} and ${second}): the Dolby Vision describes another picture.`
+      : `The two videos are framed differently (black bars ${first} and ${second}, left/right/top/bottom): the Dolby Vision describes another picture.`,
+    { what, first, second },
+    'use-same-service',
+  );
+
+export const doviNotAligned = (valid: number, windows: number) =>
+  make(
+    'dovi-not-aligned',
+    `The scene cuts of the two videos match in only ${valid} of ${windows} stretches: probably different edits, or not the same episode.`,
+    { valid, windows },
+    'use-same-service',
+  );
+
+/** `middle`: lo spostamento cambia lungo il film; altrimenti la differenza agli estremi è troppo lunga. */
+export const doviFramesDiffer = (where: 'middle' | 'start' | 'end', frames: number, differenceMs: number) =>
+  make(
+    'dovi-frames-differ',
+    where === 'middle'
+      ? `Somewhere in the middle one of the two videos has ${frames} frame(s) more than the other (${duration(differenceMs)}): from there the Dolby Vision would be on the wrong pictures.`
+      : `The two videos differ by ${duration(differenceMs)} at the ${where}: too much for a logo or a few extra frames, the edit may be another one.`,
+    { where, frames, differenceMs },
+    'use-same-service',
+  );
+
+export const doviMasterDiffers = (meanDifference: number, correlation: number | null) =>
+  make(
+    'dovi-master-differs',
+    'The brightness that the Dolby Vision declares is far from that of the video: the two files may come from different masters, and the picture may look too dark or too bright. Compare it on the TV with the original.',
+    { meanDifference, correlation },
+    'use-same-service',
+  );
+
+export const doviPoorRpu = () =>
+  make('dovi-poor-rpu', 'The Dolby Vision only has the brightness of each scene, without the corrections made by hand: it adds little to HDR10.');
+
+export const doviBarsVary = () =>
+  make(
+    'dovi-bars-vary',
+    'The black bars change along the video (or some stretches are very dark), and the second file does not say where: the Dolby Vision declares the largest picture for all of it.',
+  );
+
+export const doviTracksLeftOut = (tracks: string[]) =>
+  make(
+    'dovi-tracks-left-out',
+    `${tracks.length} track(s) that only the Dolby Vision file has are left out: ${tracks.join(', ')}.`,
+    { count: tracks.length, tracks: tracks.join(', ') },
+  );
+
 // ---------------------------------------------------------------- riepilogo
+
+/** Il riepilogo di `dyadrr dovi`. */
+export const doviSummary = (x: { fromProfile: number; offsetFrames: number; valid: number; windows: number; addedFrames: number }): Summary => ({
+  kind: 'dolby-vision',
+  text: `Dolby Vision 8.1 from the profile ${x.fromProfile} of the second file: ${x.offsetFrames === 0 ? 'the frames match one to one' : `${Math.abs(x.offsetFrames)} frame(s) apart at the start`}, checked in ${x.valid} of ${x.windows} stretches${x.addedFrames > 0 ? `; ${x.addedFrames} frame(s) that the second file does not have got their own` : ''}.`,
+  facts: { ...x },
+  advice: null,
+});
 
 /** Il riepilogo di una coppia idonea, dal report della decisione. */
 export function summary(x: {

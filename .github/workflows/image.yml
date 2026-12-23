@@ -2,8 +2,9 @@ name: Image
 
 # L'immagine Docker (studio §14.2): a ogni PR e a ogni push su main la si
 # costruisce per amd64 e arm64, si ripete tutta la suite (npm test) dentro
-# l'immagine amd64 e si controllano le versioni di Node, ffmpeg e mkvmerge;
-# su main la si pubblica su GHCR con i tag latest, sha-… e la versione.
+# l'immagine amd64 e si controllano le versioni di Node, ffmpeg, mkvmerge e
+# dovi_tool; su main la si pubblica su GHCR con i tag latest, sha-… e la
+# versione.
 
 on:
   push:
@@ -23,6 +24,7 @@ env:
   NODE_MAJOR: '22'
   FFMPEG_VERSION: '6.1.2'
   MKVMERGE_VERSION: '92.0'
+  DOVI_TOOL_VERSION: '2.3.4'
 
 jobs:
   image:
@@ -44,7 +46,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Run the test suite in the image
-        run: docker run --rm dyadrr:test
+        run: docker run --rm -e CI=true dyadrr:test
 
       - name: Build the image (amd64 and arm64)
         run: |
@@ -57,12 +59,14 @@ jobs:
         run: |
           for arch in amd64 arm64; do
             echo "== $arch"
-            docker run --rm --platform "linux/$arch" -e NODE_MAJOR -e FFMPEG_VERSION -e MKVMERGE_VERSION "dyadrr:$arch" sh -euc '
+            docker run --rm --platform "linux/$arch" -e NODE_MAJOR -e FFMPEG_VERSION -e MKVMERGE_VERSION -e DOVI_TOOL_VERSION "dyadrr:$arch" sh -euc '
               uname -m
               node --version | grep -E "^v$NODE_MAJOR\."
               ffmpeg -version | head -n 1 | grep -F "ffmpeg version $FFMPEG_VERSION"
               ffprobe -version | head -n 1
               mkvmerge --version | grep -F "mkvmerge v$MKVMERGE_VERSION "
+              dovi_tool --version | grep -Fx "dovi_tool $DOVI_TOOL_VERSION"
+              test -s /usr/share/licenses/dovi_tool/LICENSE
               dyadrr --version
               dyadrr-runner --version
               dyadrr-pairs --version

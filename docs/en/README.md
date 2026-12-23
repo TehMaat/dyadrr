@@ -33,7 +33,7 @@ AI coding assistant, directed and reviewed by the maintainer, and checked by
 | Document | Content |
 |---|---|
 | [STUDIO-DI-FATTIBILITA.md](../STUDIO-DI-FATTIBILITA.md) | The project: goal, method, rules, decisions taken and open, plan. It is the source of the decisions (in Italian only) |
-| [STUDIO-DOLBY-VISION.md](../STUDIO-DOLBY-VISION.md) | Dolby Vision without re-encoding: method, trials and the commands to try it on real files. Planned, not in the code yet (in Italian only) |
+| [STUDIO-DOLBY-VISION.md](../STUDIO-DOLBY-VISION.md) | Dolby Vision without re-encoding: method, trials and the commands to try it on real files. Joining two WEB-DLs is there since 0.42.0 (`dyadrr dovi`), the rest is planned (in Italian only) |
 | [Architecture](architecture.md) | Code modules and planned modules, image, tests |
 | [Workflow](workflow.md) | The GitHub Actions workflows, the branch cleanup, always up-to-date diagrams and screens |
 | [How it's made](how-its-made.md) | Full Vibe Coded: who writes the code and the documentation, and what keeps them reliable |

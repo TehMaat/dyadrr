@@ -41,6 +41,11 @@ formano una coppia.
 4. **Merge.** Le tracce italiane vengono spostate e tagliate solo all'inizio
    o alla fine, unite al riferimento e verificate prima di consegnare il file.
 
+**Dolby Vision.** Un secondo comando, `dyadrr dovi`, mette il Dolby Vision di un
+WEB-DL nel video HDR10 o HDR10+ di un altro dello stesso servizio, sempre senza
+ricodificare: il risultato è un profilo 8.1, che si vede bene anche dove il
+Dolby Vision non c'è ([come funziona](docs/it/cli.md#dolby-vision-da-un-altro-file)).
+
 > [!NOTE]
 > **Stato:** fase 1 chiusa nella 0.17.0, su 25 coppie reali e senza merge
 > sbagliati ([riassunto](docs/fase1/summary.md)); in corso la fase 2,

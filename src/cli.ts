@@ -48,6 +48,7 @@ import {
   reportDestination,
   writeReport,
   type ExpectedReport,
+  isMode,
   type Mode,
   type ProgressPhase,
   type Report,
@@ -57,11 +58,14 @@ import {
   type ReportWarning,
 } from './report.js';
 import { NO_SELECTION, parseTrackList, type TrackSelection } from './selection.js';
-import { DEFAULT_TOOLS, checkTools, type ToolPaths, type ToolVersions } from './tools.js';
+import { joinDovi, type DoviResult } from './dovi-build.js';
+import { DoviRefusedError, emptyDoviSection, type DoviOptions, type DoviSection } from './dovi.js';
+import { DEFAULT_TOOLS, checkDoviTools, checkTools, type ToolPaths, type ToolVersions } from './tools.js';
 import { VIDEO_CHECK, type VideoCheckMode } from './video.js';
 import { VerifyFailedError, verifyBuild, type Verification } from './verify.js';
 
-// Riga di comando (studio §10–11): `dyadrr analyze` e `dyadrr merge`. Su
+// Riga di comando (studio §10–11): `dyadrr analyze`, `dyadrr merge` e
+// `dyadrr dovi` (docs/STUDIO-DOLBY-VISION.md, §8). Su
 // stdout solo il percorso del report, su stderr l'avanzamento; il codice di
 // uscita viene dalla decisione (`exitCodeFor`). Il processo (segnali,
 // terminale, codice di uscita) sta in `bin.ts`: qui tutto arriva da
@@ -70,12 +74,13 @@ import { VerifyFailedError, verifyBuild, type Verification } from './verify.js';
 export const USAGE = `Usage:
   dyadrr analyze <a.mkv> <b.mkv> [options]
   dyadrr merge   <a.mkv> <b.mkv> --output <file> [options]
+  dyadrr dovi    <video.mkv> <dv.mkv> --output <file> [options]
 
 Options:
-  --output <file>                  final file (merge)
+  --output <file>                  final file (merge, dovi)
   --report <file>                  JSON report (default: dyadrr-<mode>-<time>.json here)
   --original-language <code>       original language of the film (eng, jpn, fr…)
-  --temp-dir <dir>                 temporary files (merge; default .dyadrr/ next to the output)
+  --temp-dir <dir>                 temporary files (merge, dovi; default .dyadrr/ next to the output)
   --expect <report>                confirmed analysis that the merge must match (merge)
   --expect-scope all|inputs        what --expect compares: everything (default) or only the inputs (merge)
   --progress json                  progress on stderr, one JSON line per event
@@ -93,6 +98,10 @@ Options:
   --common-start <h:mm:ss>         where the common material starts, within the measured one
   --common-end <h:mm:ss>           where the common material ends, within the measured one
   --help, --version
+
+dovi puts the Dolby Vision of the second file, as profile 8.1, in the HDR10 or
+HDR10+ video of the first: two versions from the same streaming service. It only
+takes --output, --report, --temp-dir and --progress, and needs dovi_tool.
 
 stdout: the path of the report. Exit codes: 0 eligible or merged, 20 refused,
 30 input or argument error, 40 internal, merge or verification error, 50 cancelled.
@@ -124,6 +133,8 @@ export interface CliEnvironment {
 const STRING_OPTIONS = ['output', 'report', 'original-language', 'temp-dir', 'expect', 'expect-scope', 'progress', 'inputs', 'video-check', 'donor-tracks', 'reference-tracks', 'credits-start', 'common-start', 'common-end'] as const;
 /** Il nome di ogni scelta senza i due trattini (`edge-mismatch`). */
 const choiceOption = (name: ChoiceName) => CHOICES[name].option.slice(2);
+/** Le opzioni di `dovi`: tutte le altre riguardano l'audio italiano. */
+const DOVI_OPTIONS: readonly string[] = ['output', 'report', 'temp-dir', 'progress'];
 const MERGE_ONLY = ['output', 'temp-dir', 'expect', 'expect-scope', 'inputs', 'donor-tracks', 'reference-tracks'] as const;
 
 /**
@@ -189,14 +200,17 @@ function parseArguments(argv: readonly string[]): Arguments {
   }
   const values = parsed.values as Record<string, string | undefined>;
   const [command, ...files] = parsed.positionals;
-  if (command !== 'analyze' && command !== 'merge') {
-    throw badArguments(command === undefined ? 'no command: analyze or merge' : `unknown command "${command}": analyze or merge`);
+  if (!isMode(command)) {
+    throw badArguments(command === undefined ? 'no command: analyze, merge or dovi' : `unknown command "${command}": analyze, merge or dovi`);
   }
   if (files.length !== 2) throw badArguments(`${command} takes two MKV files, ${files.length} given`);
   if (command === 'analyze') {
     for (const o of MERGE_ONLY) if (values[o] !== undefined) throw badArguments(`--${o} is only for merge`);
   } else if (values.output === undefined) {
-    throw badArguments('merge needs --output <file>');
+    throw badArguments(`${command} needs --output <file>`);
+  }
+  if (command === 'dovi') {
+    for (const o of Object.keys(values)) if (!DOVI_OPTIONS.includes(o)) throw badArguments(`--${o} is not for dovi`);
   }
   if (values.progress !== undefined && values.progress !== 'json') {
     throw badArguments(`--progress "${values.progress}" is not valid (expected json)`);
@@ -281,7 +295,7 @@ function salvage(argv: readonly string[]): { mode: Mode | null; files: string[];
     else if (a.startsWith('--report=')) report = a.slice('--report='.length);
   });
   const mode = positionals[0];
-  return { mode: mode === 'analyze' || mode === 'merge' ? mode : null, files: positionals.slice(1), report };
+  return { mode: isMode(mode) ? mode : null, files: positionals.slice(1), report };
 }
 
 // ---------------------------------------------------------------- scelte
@@ -340,6 +354,8 @@ interface State {
   creditsStartMs: number | null;
   commonBounds: GivenBounds;
   selection: TrackSelection;
+  dovi: DoviSection | null;
+  doviResult: DoviResult | null;
 }
 
 const emptyState = (): State => ({
@@ -360,6 +376,8 @@ const emptyState = (): State => ({
   creditsStartMs: null,
   commonBounds: { startMs: null, endMs: null },
   selection: NO_SELECTION,
+  dovi: null,
+  doviResult: null,
 });
 
 const inputChanged = (differences: string[]) =>
@@ -433,6 +451,11 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
     emit({ event: 'progress', phase: b.phase, step: b.step, steps: b.steps, percent: b.percent });
   };
 
+  const onDovi: DoviOptions['onProgress'] = ({ phase: p, ...rest }) => {
+    phase(p);
+    if (Object.keys(rest).length > 0) emit({ event: 'progress', phase: p, ...rest });
+  };
+
   const state = emptyState();
   let decision: Decision = 'eligible';
   let reasons: GivenReason[] = [];
@@ -447,8 +470,11 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
     state.calibration = io.calibration ?? loadCalibration();
     const cal = state.calibration;
     const originalLanguage = a.originalLanguage === null ? null : parseOriginalLanguage(a.originalLanguage);
-    state.choices = readGivenChoices(a.choices, io.env);
-    state.videoCheck = readVideoCheck(a.videoCheck, io.env);
+    // `dovi` non ha scelte: le variabili dell'audio italiano non lo riguardano.
+    if (a.mode !== 'dovi') {
+      state.choices = readGivenChoices(a.choices, io.env);
+      state.videoCheck = readVideoCheck(a.videoCheck, io.env);
+    }
     state.creditsStartMs = a.creditsStart === null ? null : parseCreditsStart(a.creditsStart);
     state.commonBounds = {
       startMs: a.commonStart === null ? null : parseClockOption('--common-start', a.commonStart),
@@ -461,6 +487,7 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
     const inputsChoice = a.mode === 'merge' ? readInputsChoice(a.inputs, io.env) : null;
     const tools = io.tools ?? DEFAULT_TOOLS;
     state.tools = await checkTools(tools);
+    if (a.mode === 'dovi') state.tools = { ...state.tools, dovi_tool: await checkDoviTools(tools) };
     const signal = io.signal;
     signal?.throwIfAborted();
 
@@ -469,7 +496,7 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
     // verifiche, e mai se è un ingresso o un report (§10).
     let replace: ExistingOutput | undefined;
     const ask = progressJson ? undefined : io.ask;
-    if (a.mode === 'merge') {
+    if (a.mode !== 'analyze') {
       const existing = await existingOutput(output!);
       const others = await Promise.all([...files, expectPath, reportPath].map((f) => (f === null ? null : existingOutput(f))));
       const protectedFile = others.some((o) => o !== null && existing !== null && o.dev === existing.dev && o.ino === existing.ino);
@@ -501,167 +528,188 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
     phase('read');
     for (const [i, file] of files.entries()) state.files[i] = await readInput(file, { calibration: cal, tools, signal });
     const inputs = state.files as [InputFile, InputFile];
-    // Con `--expect-scope inputs` solo le impronte: il resto lo decide l'analisi del merge
-    const all = state.expect?.scope === 'all';
-    if (expected) {
-      differ([
-        ...compareFingerprints(expected, inputs),
-        ...(all ? compareCreditsStart(expected, state.creditsStartMs) : []),
-        ...(all ? compareCommonBounds(expected, state.commonBounds) : []),
-      ]);
-    }
 
-    const analysis = await analyzePair(inputs, originalLanguage, cal, {
-      tools,
-      choices: state.choices,
-      signal,
-      onProgress: onMeasure,
-      videoCheck: state.videoCheck.value,
-      creditsStartMs: state.creditsStartMs,
-      commonBounds: state.commonBounds,
-      selection: state.selection,
-    });
-    state.analysis = analysis;
-    state.plan = analysis.plan;
-    const d = analysis.report;
-    if (d.decision !== 'eligible') {
-      decision = d.decision;
-      reasons = d.reasons;
-      errorCode = d.decision === 'error' ? (d.reasons[0]?.code as ErrorCode) : undefined;
-    } else if (a.mode === 'merge') {
-      const roles = d.roles!;
-      const reference = inputs[roles.reference];
-      const donor = inputs[roles.donor];
-      const offsetMs = d.offset!.offsetMs;
-      if (expected && all) differ(compareRolesAndOffset(expected, inputs, roles, offsetMs));
-
-      // Le scelte in sospeso: in un terminale si chiedono, una alla volta,
-      // ricalcolando il piano dopo ogni risposta (§10).
-      let plan = analysis.plan!;
-      const given: GivenChoices = { ...state.choices };
-      const planWith = (choices: GivenChoices, selection: TrackSelection) => {
-        const common = { ...analysis.measurement!.boundaries!, continuesElsewhere: analysis.report.commonMaterial?.continuesElsewhere };
-        return planPair(reference, donor, offsetMs, common, choices, cal, { tools, signal, offsetFromVideo: d.offset!.source === 'video', selection });
-      };
-
-      // Con un'analisi confermata, una scelta nata solo dall'elenco delle
-      // tracce non era nel report: non ferma il merge, vale il valore prudente (§8.1).
-      while (expected && state.selection.donor) {
-        const born = (Object.keys(PRUDENT_CHOICES) as (keyof typeof PRUDENT_CHOICES)[]).filter((n) => plan.pending.includes(n));
-        if (born.length === 0) break;
-        const confirmed = expected.choices.find((c) => c.name === 'italian');
-        const italian = given.italian ?? (confirmed && 'value' in confirmed ? { value: confirmed.value as 'all' | 'main', origin: confirmed.origin } : undefined);
-        const without = await planWith({ ...given, ...(italian ? { italian } : {}) }, { donor: null, reference: state.selection.reference });
-        const name = born.find((n) => !without.choices.find((c) => c.name === n)!.needed);
-        if (name === undefined) break;
-        (given as Record<string, unknown>)[name] = { value: PRUDENT_CHOICES[name], origin: 'default' };
-        plan = await planWith(given, state.selection);
-        state.plan = plan;
+    if (a.mode === 'dovi') {
+      const [video, source] = inputs;
+      for (const f of inputs) {
+        if (f.truncated) throw new DyadrrError('INPUT_TRUNCATED', `${f.path}: ${f.integrity.detail ?? 'truncated'}`);
       }
-      while (ask) {
-        const name = PROMPT_ORDER.find((n) => plan.pending.includes(n));
-        if (name === undefined) break;
-        const choice = plan.choices.find((c) => c.name === name)!;
-        const values: readonly string[] = CHOICES[name].values;
-        const question = [
-          `A choice is needed: ${CHOICES[name].option} (${CHOICE_TITLES[name]})`,
-          ...choice.effects.map((e) => `  ${e.value}: ${describeEffect(e)}`),
-          // Una conferma (`--video-offset`): "no" la nega, e il merge si ferma con CHOICE_REQUIRED.
-          values.length === 1 ? `Choose ${values[0]} or no: ` : `Choose ${values.join(' or ')}: `,
-        ].join('\n');
-        let answer: string | null;
-        do {
-          answer = await ask(question);
-          signal?.throwIfAborted();
-          answer = answer?.trim() ?? null;
-          if (values.length === 1 && answer === 'no') answer = null;
-        } while (answer !== null && !values.includes(answer));
-        if (answer === null) break;
-        (given as Record<string, unknown>)[name] = { value: answer, origin: 'prompt' };
-        plan = await planWith(given, state.selection);
-        state.plan = plan;
+      state.dovi = emptyDoviSection();
+      state.doviResult = await joinDovi(
+        {
+          video,
+          source,
+          output: output!,
+          ...(a.tempDir === null ? {} : { tempDir: at(a.tempDir) }),
+          ...(replace ? { replace } : {}),
+          ...(io.freeSpace ? { freeSpace: io.freeSpace } : {}),
+        },
+        state.dovi,
+        { tools, calibration: cal, signal, onProgress: onDovi },
+      );
+    } else {
+      // Con `--expect-scope inputs` solo le impronte: il resto lo decide l'analisi del merge
+      const all = state.expect?.scope === 'all';
+      if (expected) {
+        differ([
+          ...compareFingerprints(expected, inputs),
+          ...(all ? compareCreditsStart(expected, state.creditsStartMs) : []),
+          ...(all ? compareCommonBounds(expected, state.commonBounds) : []),
+        ]);
       }
-      assertNoPendingChoices(plan.choices);
-      if (expected && all) differ(comparePlan(expected, plan));
 
-      // Il controllo del finale con le scelte date (§9.7): un valore di
-      // --edge-mismatch può lasciare il finale senza italiano.
-      state.analysis = { ...analysis, ending: applyEndingCheck(d, endingInput(analysis.measurement!.credits, plan), cal) };
+      const analysis = await analyzePair(inputs, originalLanguage, cal, {
+        tools,
+        choices: state.choices,
+        signal,
+        onProgress: onMeasure,
+        videoCheck: state.videoCheck.value,
+        creditsStartMs: state.creditsStartMs,
+        commonBounds: state.commonBounds,
+        selection: state.selection,
+      });
+      state.analysis = analysis;
+      state.plan = analysis.plan;
+      const d = analysis.report;
       if (d.decision !== 'eligible') {
         decision = d.decision;
         reasons = d.reasons;
-      } else {
-        const build = await buildMerge(
-          {
-            reference,
-            donor,
-            plan,
-            output: output!,
-            ...(a.tempDir === null ? {} : { tempDir: at(a.tempDir) }),
-            ...(replace ? { replace } : {}),
-          },
-          { tools, signal, onProgress: onBuild, ...(io.freeSpace ? { freeSpace: io.freeSpace } : {}) },
-        );
-        state.build = build;
-        phase('verify');
-        try {
-          state.verification = await verifyBuild(
-            { reference, plan, measureTrackId: analysis.measurement!.pair.referenceTrackId },
-            build,
-            cal,
-            { tools, signal },
-          );
-        } catch (e) {
-          if (e instanceof VerifyFailedError) state.verification = e.verification;
-          throw e;
-        }
-        if (signal?.aborted) {
-          await discardBuild(build);
-          signal.throwIfAborted();
-        }
-        await commitBuild(build);
-        state.delivered = true;
-        state.sizeBytes = (await stat(build.output)).size;
+        errorCode = d.decision === 'error' ? (d.reasons[0]?.code as ErrorCode) : undefined;
+      } else if (a.mode === 'merge') {
+        const roles = d.roles!;
+        const reference = inputs[roles.reference];
+        const donor = inputs[roles.donor];
+        const offsetMs = d.offset!.offsetMs;
+        if (expected && all) differ(compareRolesAndOffset(expected, inputs, roles, offsetMs));
 
-        // Gli ingressi dopo la consegna (§10.2): si cancellano solo con un consenso esplicito.
-        let choice: Pick<ReportInputs, 'value' | 'origin'> | null = inputsChoice;
-        if (choice === null && ask) {
-          const values: readonly string[] = INPUTS_OPTION.values;
+        // Le scelte in sospeso: in un terminale si chiedono, una alla volta,
+        // ricalcolando il piano dopo ogni risposta (§10).
+        let plan = analysis.plan!;
+        const given: GivenChoices = { ...state.choices };
+        const planWith = (choices: GivenChoices, selection: TrackSelection) => {
+          const common = { ...analysis.measurement!.boundaries!, continuesElsewhere: analysis.report.commonMaterial?.continuesElsewhere };
+          return planPair(reference, donor, offsetMs, common, choices, cal, { tools, signal, offsetFromVideo: d.offset!.source === 'video', selection });
+        };
+
+        // Con un'analisi confermata, una scelta nata solo dall'elenco delle
+        // tracce non era nel report: non ferma il merge, vale il valore prudente (§8.1).
+        while (expected && state.selection.donor) {
+          const born = (Object.keys(PRUDENT_CHOICES) as (keyof typeof PRUDENT_CHOICES)[]).filter((n) => plan.pending.includes(n));
+          if (born.length === 0) break;
+          const confirmed = expected.choices.find((c) => c.name === 'italian');
+          const italian = given.italian ?? (confirmed && 'value' in confirmed ? { value: confirmed.value as 'all' | 'main', origin: confirmed.origin } : undefined);
+          const without = await planWith({ ...given, ...(italian ? { italian } : {}) }, { donor: null, reference: state.selection.reference });
+          const name = born.find((n) => !without.choices.find((c) => c.name === n)!.needed);
+          if (name === undefined) break;
+          (given as Record<string, unknown>)[name] = { value: PRUDENT_CHOICES[name], origin: 'default' };
+          plan = await planWith(given, state.selection);
+          state.plan = plan;
+        }
+        while (ask) {
+          const name = PROMPT_ORDER.find((n) => plan.pending.includes(n));
+          if (name === undefined) break;
+          const choice = plan.choices.find((c) => c.name === name)!;
+          const values: readonly string[] = CHOICES[name].values;
           const question = [
-            `The merge is complete: ${build.output}`,
-            `Delete the two inputs (${INPUTS_OPTION.option})?`,
-            ...inputs.map((f) => `  ${f.path}`),
-            `Choose ${values.join(' or ')}: `,
+            `A choice is needed: ${CHOICES[name].option} (${CHOICE_TITLES[name]})`,
+            ...choice.effects.map((e) => `  ${e.value}: ${describeEffect(e)}`),
+            // Una conferma (`--video-offset`): "no" la nega, e il merge si ferma con CHOICE_REQUIRED.
+            values.length === 1 ? `Choose ${values[0]} or no: ` : `Choose ${values.join(' or ')}: `,
           ].join('\n');
           let answer: string | null;
-          do answer = (await ask(question))?.trim() ?? null;
-          while (answer !== null && !signal?.aborted && !values.includes(answer));
-          if (answer !== null && !signal?.aborted) choice = { value: answer as InputsValue, origin: 'prompt' };
+          do {
+            answer = await ask(question);
+            signal?.throwIfAborted();
+            answer = answer?.trim() ?? null;
+            if (values.length === 1 && answer === 'no') answer = null;
+          } while (answer !== null && !values.includes(answer));
+          if (answer === null) break;
+          (given as Record<string, unknown>)[name] = { value: answer, origin: 'prompt' };
+          plan = await planWith(given, state.selection);
+          state.plan = plan;
         }
-        choice ??= { value: 'keep', origin: 'default' };
-        const deleted: string[] = [];
-        if (choice.value === 'delete' && !signal?.aborted) {
-          for (const f of inputs) {
-            const notDeleted = (why: string) =>
-              state.inputWarnings.push({
-                code: 'INPUT_NOT_DELETED',
-                message: `${f.path}: not deleted: ${why}`,
-                explanation: explain.inputNotDeleted(basename(f.path)),
-              });
-            try {
-              const st = await stat(f.path);
-              if (st.size !== f.fingerprint.size || st.mtime.toISOString() !== f.fingerprint.modifiedAt) {
-                notDeleted('it changed since it was read');
-                continue;
+        assertNoPendingChoices(plan.choices);
+        if (expected && all) differ(comparePlan(expected, plan));
+
+        // Il controllo del finale con le scelte date (§9.7): un valore di
+        // --edge-mismatch può lasciare il finale senza italiano.
+        state.analysis = { ...analysis, ending: applyEndingCheck(d, endingInput(analysis.measurement!.credits, plan), cal) };
+        if (d.decision !== 'eligible') {
+          decision = d.decision;
+          reasons = d.reasons;
+        } else {
+          const build = await buildMerge(
+            {
+              reference,
+              donor,
+              plan,
+              output: output!,
+              ...(a.tempDir === null ? {} : { tempDir: at(a.tempDir) }),
+              ...(replace ? { replace } : {}),
+            },
+            { tools, signal, onProgress: onBuild, ...(io.freeSpace ? { freeSpace: io.freeSpace } : {}) },
+          );
+          state.build = build;
+          phase('verify');
+          try {
+            state.verification = await verifyBuild(
+              { reference, plan, measureTrackId: analysis.measurement!.pair.referenceTrackId },
+              build,
+              cal,
+              { tools, signal },
+            );
+          } catch (e) {
+            if (e instanceof VerifyFailedError) state.verification = e.verification;
+            throw e;
+          }
+          if (signal?.aborted) {
+            await discardBuild(build);
+            signal.throwIfAborted();
+          }
+          await commitBuild(build);
+          state.delivered = true;
+          state.sizeBytes = (await stat(build.output)).size;
+
+          // Gli ingressi dopo la consegna (§10.2): si cancellano solo con un consenso esplicito.
+          let choice: Pick<ReportInputs, 'value' | 'origin'> | null = inputsChoice;
+          if (choice === null && ask) {
+            const values: readonly string[] = INPUTS_OPTION.values;
+            const question = [
+              `The merge is complete: ${build.output}`,
+              `Delete the two inputs (${INPUTS_OPTION.option})?`,
+              ...inputs.map((f) => `  ${f.path}`),
+              `Choose ${values.join(' or ')}: `,
+            ].join('\n');
+            let answer: string | null;
+            do answer = (await ask(question))?.trim() ?? null;
+            while (answer !== null && !signal?.aborted && !values.includes(answer));
+            if (answer !== null && !signal?.aborted) choice = { value: answer as InputsValue, origin: 'prompt' };
+          }
+          choice ??= { value: 'keep', origin: 'default' };
+          const deleted: string[] = [];
+          if (choice.value === 'delete' && !signal?.aborted) {
+            for (const f of inputs) {
+              const notDeleted = (why: string) =>
+                state.inputWarnings.push({
+                  code: 'INPUT_NOT_DELETED',
+                  message: `${f.path}: not deleted: ${why}`,
+                  explanation: explain.inputNotDeleted(basename(f.path)),
+                });
+              try {
+                const st = await stat(f.path);
+                if (st.size !== f.fingerprint.size || st.mtime.toISOString() !== f.fingerprint.modifiedAt) {
+                  notDeleted('it changed since it was read');
+                  continue;
+                }
+                await rm(f.path);
+                deleted.push(f.path);
+              } catch (e) {
+                notDeleted((e as NodeJS.ErrnoException).code ?? String(e));
               }
-              await rm(f.path);
-              deleted.push(f.path);
-            } catch (e) {
-              notDeleted((e as NodeJS.ErrnoException).code ?? String(e));
             }
           }
+          state.inputs = { ...choice, deleted };
         }
-        state.inputs = { ...choice, deleted };
       }
     }
   } catch (e) {
@@ -670,6 +718,9 @@ export async function runCli(argv: readonly string[], io: CliEnvironment): Promi
       const why = io.signal.reason instanceof Error ? io.signal.reason.message : 'stopped by a signal';
       reasons = [{ code: 'CANCELLED', message: `cancelled: ${why}` }];
       errorCode = undefined;
+    } else if (e instanceof DoviRefusedError) {
+      decision = 'refused';
+      reasons = [{ code: e.code, message: e.message, explanation: e.explanation }];
     } else {
       decision = 'error';
       errorCode = e instanceof DyadrrError ? e.code : 'INTERNAL';
@@ -756,6 +807,16 @@ type GivenReason = Omit<ReportReason, 'explanation'> & { explanation?: Explanati
 
 /** Il riepilogo di una coppia idonea (§12.1), dal report della decisione. */
 function summaryOf(state: State): Summary | null {
+  const x = state.dovi;
+  if (x?.source?.profile != null && x.offsetFrames !== null && x.added) {
+    return explain.doviSummary({
+      fromProfile: x.source.profile,
+      offsetFrames: x.offsetFrames,
+      valid: x.windows.filter((w) => w.valid).length,
+      windows: x.windows.length,
+      addedFrames: x.added.start + x.added.end,
+    });
+  }
   const d = state.analysis?.report;
   if (!d?.offset || !d.commonMaterial) return null;
   return explain.summary({
@@ -808,7 +869,10 @@ function assemble(x: {
     ...sourced(state.build?.warnings, 'build'),
     ...sourced(state.verification?.warnings, 'verify'),
     ...sourced(state.inputWarnings, 'inputs'),
+    ...sourced(state.dovi?.warnings, 'dovi'),
   ];
+  // Gli avvisi stanno tutti in `warnings`.
+  const doviSection = state.dovi && (({ warnings: _warnings, ...rest }) => rest)(state.dovi);
   const output = state.build
     ? {
       path: state.build.output,
@@ -819,7 +883,17 @@ function assemble(x: {
       verification: state.verification,
       inputs: state.inputs,
     }
-    : null;
+    : state.doviResult
+      ? {
+        path: state.doviResult.output,
+        delivered: true,
+        sizeBytes: state.doviResult.sizeBytes,
+        durationMs: state.doviResult.durationMs,
+        build: null,
+        verification: null,
+        inputs: null,
+      }
+      : null;
   return {
     format: REPORT_FORMAT,
     dyadrr: dyadrrVersion(),
@@ -844,6 +918,7 @@ function assemble(x: {
       differences: state.expect.differences,
     },
     output,
+    dovi: doviSection,
     warnings,
   };
 }

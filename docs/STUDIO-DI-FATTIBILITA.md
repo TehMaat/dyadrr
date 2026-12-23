@@ -1,6 +1,6 @@
 # Dyadrr: studio di fattibilità
 
-Stato: bozza 0.51, dicembre 2026.
+Stato: bozza 0.52, dicembre 2026.
 
 I film delle prove reali hanno un titolo di fantasia al posto di quello vero ([nomi](it/README.md#nomi)); le misure sono quelle reali.
 
@@ -57,7 +57,7 @@ Il nome viene da *diade*: due elementi che formano una coppia.
 | P5 | Le differenze di framerate non si gestiscono | Con velocità diverse il merge si rifiuta |
 | P6 | Sottotitoli in PGS (HDMV) o di testo (SubRip, SSA/ASS, WebVTT) | Si spostano nel tempo come l'audio, senza toccarli (il testo dalla 0.21) |
 | P7 | Fa fede il video di qualità maggiore | Vedi "Ruoli" (§3.2) |
-| P8 | Del video si possono cambiare **solo i metadati dinamici** (RPU e livello di miglioramento del Dolby Vision, HDR10+), a funzione accesa (0.51) | Le slice del livello base restano identiche bit per bit, con gli stessi tempi, e una verifica bloccante lo controlla. Metodo e prove in [STUDIO-DOLBY-VISION.md](STUDIO-DOLBY-VISION.md). **Non ancora nel codice**: oggi il video resta identico, Dolby Vision compreso (§9.5) |
+| P8 | Del video si possono cambiare **solo i metadati dinamici** (RPU e livello di miglioramento del Dolby Vision, HDR10+), a funzione accesa (0.51) | Le slice del livello base restano identiche bit per bit, con gli stessi tempi, e una verifica bloccante lo controlla. Metodo e prove in [STUDIO-DOLBY-VISION.md](STUDIO-DOLBY-VISION.md). Dalla 0.52 vale per il comando `dovi`; nel merge il video resta identico, Dolby Vision compreso (§9.5) |
 
 ### 2.2 Ipotesi
 
@@ -677,6 +677,7 @@ I valori **provvisori** sono fissati prima della taratura sulle coppie reali (§
 | Controllo del video (§4.10, 0.36) | soglia di scena 0,12; finestre di 60 s (dalla 0.40 una per tratto dell'audio, più quelle del buco massimo: numero e finestre valide minime non sono più parametri, taratura 8); almeno 3 tagli accoppiati per finestra; buco massimo 30 min; fascia delle tracce di misura dallo spostamento del video ±200 ms; tutti **provvisori** | soglia 0,02–0,5; finestre di 10 s – 5 min; 2–20 tagli (intero); 5–60 min; 50–1000 ms |
 | Titoli verificati con le immagini (§4.6, 0.45) | somiglianza del picco almeno 0,6 e calo di almeno 0,1 ad almeno 1 s dal picco, **provvisori** (`creditsImageNccMin`, `creditsImageMargin`, taratura 10) | 0,3–0,99; 0,01–0,5 |
 | Spiegazioni (§12.1, 0.47) | sfasamento tra voce e labbra che non si nota sotto 40 ms, che si nota da 90 ms (`lipSyncUnnoticedMs`, `lipSyncNoticedMs`); salto da una scena in su da 1 s (`sceneJumpMs`); taratura 11. Cambiano solo le parole delle spiegazioni, mai la decisione | 10–200 ms e 20–500 ms, il primo sotto il secondo; 0,2–10 s |
+| Dolby Vision ([studio](STUDIO-DOLBY-VISION.md) §5, 0.52) | 8 finestre, almeno 4 valide; tagli almeno il doppio del secondo spostamento; al più 30 s di differenza agli estremi; bande uguali entro l'1% del lato; avviso oltre 150 unità PQ di scarto mediano o sotto 0,5 di correlazione; taratura 12, tutti **provvisori** | 2–30 e 1–30, le seconde non sopra le prime; 1,2–10; 0–120 s; 0,1–5%; 20–1000; 0–0,99 |
 
 I parametri dei moduli non ancora scritti entrano nel file insieme ai moduli che li usano. Il pre-roll e le soglie della lettura delle finestre non sono parametri di taratura ma costanti del metodo (§4.3).
 
@@ -991,7 +992,7 @@ Decisione 6 (§17), per la riga di comando. In Wayfinderr la pulizia la fa Wayfi
 
 - **Versione del formato:** `format`, un intero, oggi **1**. Si alza solo con una modifica incompatibile: un campo tolto o cambiato di significato. Un campo o un evento nuovo non la alza; chi legge ignora quello che non conosce. Le righe di `--progress json` seguono la stessa versione.
 - **Campi,** in quest'ordine:
-  1. intestazione: `format`, `dyadrr` (la versione), `mode` (`analyze`, `merge`, `null` se il comando non si riconosce), `startedAt` e `finishedAt` (ISO 8601, UTC), `durationMs`, `tools` (versioni di mkvmerge, ffprobe e ffmpeg, `null` se non lette), `arguments` (file, `--output`, `--report`, `--original-language`, `--temp-dir`, `--expect`, `--progress`, scelte da opzione e da variabile d'ambiente, dalla 0.36 `--video-check` con la sua origine, dalla 0.50 `donorTracks` e `referenceTracks`, §8.1), `calibration` (versione, tutti i valori, quali sono provvisori);
+  1. intestazione: `format`, `dyadrr` (la versione), `mode` (`analyze`, `merge`, `dovi` dalla 0.52, `null` se il comando non si riconosce), `startedAt` e `finishedAt` (ISO 8601, UTC), `durationMs`, `tools` (versioni di mkvmerge, ffprobe e ffmpeg, `null` se non lette), `arguments` (file, `--output`, `--report`, `--original-language`, `--temp-dir`, `--expect`, `--progress`, scelte da opzione e da variabile d'ambiente, dalla 0.36 `--video-check` con la sua origine, dalla 0.50 `donorTracks` e `referenceTracks`, §8.1), `calibration` (versione, tutti i valori, quali sono provvisori);
   2. `decision` e `reasons`: un solo motivo per un rifiuto, un errore (il codice) o un annullamento (`CANCELLED`); nessuno per una coppia idonea. Dalla 0.47 ogni motivo ha `explanation` (§12.1), `null` per un errore o un annullamento; `summary`, il riepilogo di una coppia idonea (§12.1), `null` altrimenti;
   3. `inputs`: i due file nell'ordine in cui sono passati, come li legge Dyadrr (impronta, durate, integrità, video, tracce, italiano sì o no); `null` per un file non letto;
   4. `roles`: indici di riferimento e donatore in `inputs`, con il motivo; il controllo del video; lingua originale e lingua di misura; le coppie di tracce provate;
@@ -1181,7 +1182,7 @@ Il protocollo di §14 visto dal runner. Wayfinderr ne scrive l'altra metà (§15
 
     | Chiave | Valore | Opzione |
     |---|---|---|
-    | `command` | `analyze` o `merge`, obbligatoria | il comando |
+    | `command` | `analyze`, `merge` o `dovi` (0.52), obbligatoria | il comando |
     | `input` | un percorso; due righe, una per ingresso | i due file |
     | `output`, `temp-dir`, `expect` | un percorso | `--output`, `--temp-dir`, `--expect` |
     | `original-language` | un codice di lingua | `--original-language` |
@@ -1191,7 +1192,7 @@ Il protocollo di §14 visto dal runner. Wayfinderr ne scrive l'altra metà (§15
     | `credits-start`, `common-start`, `common-end` | un istante, `h:mm:ss` o ms (0.43, 0.44; §4.6, §4.11) | `--credits-start`, `--common-start`, `--common-end` |
     | `inputs` | `keep` o `delete` (Wayfinderr passa sempre `keep`, §15) | `--inputs` |
 
-  - Sono `BAD_ARGUMENTS`, decisi dal runner: una riga senza `=`, una chiave sconosciuta, una chiave ripetuta (salvo `input`), `command` mancante o diverso da `analyze` e `merge`, un percorso non valido. Non ci sono `report` e `progress`: li decide il runner. Tutto il resto (numero degli ingressi, valori delle scelte, opzioni solo per merge) lo controlla la riga di comando, come per chi la lancia a mano.
+  - Sono `BAD_ARGUMENTS`, decisi dal runner: una riga senza `=`, una chiave sconosciuta, una chiave ripetuta (salvo `input`), `command` mancante o diverso da `analyze`, `merge` e `dovi`, un percorso non valido. Non ci sono `report` e `progress`: li decide il runner. Tutto il resto (numero degli ingressi, valori delle scelte, opzioni solo per merge) lo controlla la riga di comando, come per chi la lancia a mano.
 - **Riga di comando:** `dyadrr <command> <ingresso> <ingresso> --<chiave>=<valore>… --report=<jobs>/<id>.json --progress=json`, con i percorsi tradotti, lanciata in `/data` con l'ambiente del container. Le variabili delle scelte nel Compose valgono come preimpostazioni (§10.1), ma Wayfinderr passa comunque sempre le scelte.
 - **Un lavoro.**
   1. I `.job` si prendono uno alla volta, dal più vecchio (data di modifica, poi nome). La cartella si guarda ogni secondo: niente notifiche del filesystem, che sulle cartelle montate da Docker Desktop o via rete non sono affidabili.
@@ -1219,7 +1220,7 @@ Il protocollo di §14 visto dal runner. Wayfinderr ne scrive l'altra metà (§15
 
 ### 14.2 L'immagine (0.14)
 
-- **Base:** `alpine:3.22`, con i pacchetti di Alpine `nodejs` 22, `ffmpeg` **6.1.2**, `mkvtoolnix` **92.0** e `tini` 0.19.
+- **Base:** `alpine:3.22`, con i pacchetti di Alpine `nodejs` 22, `ffmpeg` **6.1.2**, `mkvtoolnix` **92.0** e `tini` 0.19. Dalla 0.52 anche `dovi_tool` **2.3.4**, che Alpine non ha: il binario statico del rilascio, con l'impronta scritta in `scripts/install-dovi-tool.sh` e la licenza (MIT) nell'immagine.
   - **Perché Alpine 3.22 e non l'ultima.** `node:22-alpine` oggi è Alpine 3.24, che ha ffmpeg 8.1 (la 3.23 ha la 8.0). Il metodo di lettura delle finestre è provato su ffmpeg 6.1.1 e 7.0.2 e legge messaggi il cui formato è garantito solo lì (§4.3, §13). La 3.22 ha la 6.1.2: la stessa versione minore della CI (Ubuntu 24.04, 6.1.1). mkvtoolnix 92.0 supera v57; la CI ha v82, e la suite ripetuta sull'immagine copre la differenza.
   - **Node dai pacchetti di Alpine**, non da `node:22-alpine3.22`: le immagini di Node per una versione di Alpine non più recente smettono di essere aggiornate (oggi ferme alla 22.22.3), mentre il pacchetto `nodejs` della 3.22 riceve gli aggiornamenti di sicurezza (22.23.2).
   - **Versioni fissate** con il vincolo `~` di apk sulla versione del programma: la revisione di Alpine (`-rN`) può cambiare per una correzione di sicurezza, la versione no. Se Alpine la cambiasse dentro il ramo, la costruzione dell'immagine fallisce e la si rivede a mano. Le versioni usate finiscono comunque in ogni report (§11.2).
@@ -1458,7 +1459,7 @@ La conferma resta sempre all'utente.
 | File troncati | File finale mezzo vuoto | Controllo di integrità (§4.8) |
 | Tag di lingua sbagliati | Ruoli sbagliati o rifiuto | Report delle tracce; correzione con mkvpropedit |
 | Cartelle Windows lente in Docker Desktop | Analisi e merge lenti | File nel filesystem di WSL2; in produzione, dischi locali |
-| Dolby Vision di un file nel video di un altro (previsto, P8) | Con un master diverso, un file valido con la luminosità sbagliata | Controlli e rischi in [STUDIO-DOLBY-VISION.md](STUDIO-DOLBY-VISION.md) (§5.3, §10) |
+| Dolby Vision di un file nel video di un altro (`dyadrr dovi`, P8) | Con un master diverso, un file valido con la luminosità sbagliata | Controlli e rischi in [STUDIO-DOLBY-VISION.md](STUDIO-DOLBY-VISION.md) (§5.3, §10) |
 | Poco spazio | Merge impossibile | Controllo dello spazio (errore riprovabile) |
 | Versioni diverse di ffmpeg o mkvtoolnix | Comportamenti e soglie diversi | Versioni fissate e scritte nel report; suite ripetuta sull'immagine finale |
 
@@ -1874,3 +1875,10 @@ Restano aperti, per la fase 2: le categorie `non-english` e `two-discs`; un `dub
   - **Provato su file sintetici:** da P7 a 8.1 e l'ibrido da due file, con slice e tempi identici; lo spostamento in fotogrammi si trova dai cambi di scena scritti nella RPU, senza audio.
   - **Manca:** le prove su file veri, che lancia il maintainer con `scripts/dovi-prove.mjs`. Decidono le soglie e se l'ibrido con un disco è affidabile.
   - **Cosa non cambia:** il codice, il metodo, la taratura e i report di oggi.
+- **0.52:** il Dolby Vision di un WEB-DL nel video HDR10 o HDR10+ di un altro dello stesso servizio (TehMaat/dyadrr#103, dalla 0.42.0): comando `dovi`. Metodo e limiti in [STUDIO-DOLBY-VISION.md](STUDIO-DOLBY-VISION.md) (§8).
+  - **P8 ora vale nel codice**, solo per questo comando: nel merge il video resta identico, Dolby Vision compreso.
+  - **Perimetro:** approvato dal maintainer in TehMaat/dyadrr#103. Solo due file, il secondo in P5 o P8; le tracce che ha solo il secondo restano fuori, con un avviso. P7, passaggio unico con l'audio italiano e HDR10+ dal secondo file vengono dopo.
+  - **Taratura:** versione 12, valori `dovi…` tutti provvisori (una sola coppia vera). Il master diverso è un avviso, non un rifiuto.
+  - **Report:** campo nuovo `dovi`, fasi `rpu`, `align`, `extract` e `inject`; il formato resta 1.
+  - **Immagine:** dovi_tool 2.3.4, dal suo rilascio con l'impronta controllata (§14.2).
+  - **Cosa non cambia:** analyze, merge e i loro report. Nessuna voce in `ANALYSIS_CHANGES` (§15).

@@ -7,7 +7,7 @@ import { CHOICES, CHOICE_NAMES } from './choices.js';
 import { VIDEO_CHECK } from './video.js';
 import { INPUTS_OPTION, writeOutcomeReport, type Outcome } from './cli.js';
 import { DyadrrError, exitCodeFor, type ErrorCode } from './codes.js';
-import { dyadrrVersion, type Mode, type Report } from './report.js';
+import { dyadrrVersion, isMode, type Mode, type Report } from './report.js';
 
 // Il runner dei file job (studio §14.1): nel container prende i lavori che
 // Wayfinderr scrive nella cartella dei job, uno alla volta, e lancia la riga
@@ -114,7 +114,7 @@ export function parseJob(text: string): Job {
     else options.push([key, value]);
   });
   if (command === undefined) throw badJob('command is missing');
-  if (command !== 'analyze' && command !== 'merge') throw badJob(`unknown command "${command}": analyze or merge`);
+  if (!isMode(command)) throw badJob(`unknown command "${command}": analyze, merge or dovi`);
   return { command, inputs, options };
 }
 
@@ -399,7 +399,7 @@ function salvageJob(text: string, dataDir: string): { mode: Mode | null; files: 
       return p;
     }
   });
-  return { mode: command === 'analyze' || command === 'merge' ? command : null, files };
+  return { mode: isMode(command) ? command : null, files };
 }
 
 /**

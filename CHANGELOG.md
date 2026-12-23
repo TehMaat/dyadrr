@@ -4,6 +4,17 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-23
+
+### New
+
+- **Dolby Vision from another file**: the new command `dyadrr dovi <video.mkv> <dv.mkv> --output <file>` puts the Dolby Vision of a WEB-DL (profile 5 or 8) into the HDR10 or HDR10+ video of another WEB-DL from the same service, without re-encoding. The result is profile 8.1: Dolby Vision on a compatible TV, the original HDR10 or HDR10+ everywhere else. The two videos are aligned to the exact frame on their scene changes; extra frames at the start or at the end are fine, a lost frame in the middle is refused. Video, audio, subtitles, chapters and title are those of the first file; the tracks only the second has are left out, with a warning. Before the file is delivered the picture, the timestamps and the HDR10+ are checked to be identical bit by bit, and the Dolby Vision is read back. New refusals `DOVI_BASE_NOT_HDR10`, `DOVI_MISSING`, `DOVI_FRAMING_DIFFERS`, `DOVI_NOT_ALIGNED`, `DOVI_FRAMES_DIFFER`; new warnings `DOVI_MASTER_DIFFERS`, `DOVI_POOR_RPU`, `DOVI_BARS_VARY`, `DOVI_TRACKS_LEFT_OUT`. The job runner accepts `command=dovi`; the report has the new `dovi` field and the phases `rpu`, `align`, `extract` and `inject` (#103).
+
+### Upgrade notes
+
+- The Docker image now includes dovi_tool 2.3.4 (MIT). From source it is needed only for `dyadrr dovi`: `sudo sh scripts/install-dovi-tool.sh /usr/local/bin` (#103).
+- Calibration version 12: the `dovi…` values, all provisional. `analyze` and `merge` don't read them: no `dyadrr-pairs` report becomes stale (#103).
+
 ## [0.41.0] - 2026-12-22
 
 ### New

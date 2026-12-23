@@ -33,6 +33,7 @@ glossario breve dello studio è in §20.
 | **Report** | Il file JSON che ogni esecuzione scrive: decisione, motivi, misure, piano, avvisi. È il contratto con Wayfinderr ([Report](report.md)) |
 | **Riferimento** | Il file di cui si tengono video, capitoli e tracce, di norma il video migliore (§3.2) |
 | **Rifiuto** | La coppia non va unita, per un motivo con un codice; uscita 20 ([Codici](codes.md#rifiuti)) |
+| **RPU** | I metadati Dolby Vision di un fotogramma: luminosità, correzioni, bande nere. `dyadrr dovi` li porta da un file all'altro ([studio](../STUDIO-DOLBY-VISION.md)) |
 | **Runner** | `dyadrr-runner`, il processo che nel container esegue i file job uno alla volta ([Container](container.md)) |
 | **S** | Lo spostamento, in millisecondi: posizione nel riferimento − posizione nel donatore. Uno solo per tutto il film (§4.1) |
 | **Scelta** | Un comportamento che decide chi usa Dyadrr (`--tail`, `--italian`…), con un'opzione, una variabile o una domanda; si chiede solo se serve ([CLI](cli.md#scelte)) |

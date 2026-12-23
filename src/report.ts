@@ -7,6 +7,7 @@ import { CHOICES, type ChoiceName, type GivenChoices } from './choices.js';
 import { DyadrrError, type Decision, type ErrorCode, type RefusalCode } from './codes.js';
 import type { CreditsMeasure } from './credits.js';
 import type { AlternateMeasure, Check, DecisionReport, EndingReport, Match, Warning } from './decision.js';
+import type { DoviSection } from './dovi.js';
 import type { Explanation, Summary } from './explain.js';
 import type { Fingerprint, InputFile } from './inputs.js';
 import type { MeasuredTransferProbe, Measurement, TransferCandidate, PairAnalysis, PairTrial, TrackPair } from './measure.js';
@@ -49,6 +50,7 @@ export const REPORT_FIELDS = [
   'plan',
   'expect',
   'output',
+  'dovi',
   'warnings',
 ] as const;
 
@@ -64,12 +66,19 @@ export const PROGRESS_PHASES = [
   'credits',
   'plan',
   'intermediate',
+  'rpu',
+  'align',
+  'extract',
+  'inject',
   'merge',
   'verify',
 ] as const;
 export type ProgressPhase = (typeof PROGRESS_PHASES)[number];
 
-export type Mode = 'analyze' | 'merge';
+/** I comandi: `dovi` (studio sul Dolby Vision, §8) dalla 0.42.0. */
+export const MODES = ['analyze', 'merge', 'dovi'] as const;
+export type Mode = (typeof MODES)[number];
+export const isMode = (x: unknown): x is Mode => (MODES as readonly unknown[]).includes(x);
 
 // ---------------------------------------------------------------- tipi
 
@@ -193,7 +202,7 @@ export interface ReportInputs {
   deleted: string[];
 }
 
-export type WarningSource = 'analysis' | 'plan' | 'build' | 'verify' | 'inputs';
+export type WarningSource = 'analysis' | 'plan' | 'build' | 'verify' | 'inputs' | 'dovi';
 /** Ogni avviso ha la sua spiegazione (§12.1, dalla 0.39.0); `null` solo nei report più vecchi. */
 export type ReportWarning = Omit<Warning, 'explanation'> & { explanation: Explanation | null; source: WarningSource };
 
@@ -219,6 +228,8 @@ export interface Report {
   plan: ReportPlan | null;
   expect: ReportExpect | null;
   output: ReportOutput | null;
+  /** Il lavoro di `dyadrr dovi` (dalla 0.42.0); `null` per gli altri comandi. Assente nei report più vecchi. */
+  dovi?: Omit<DoviSection, 'warnings'> | null;
   warnings: ReportWarning[];
 }
 

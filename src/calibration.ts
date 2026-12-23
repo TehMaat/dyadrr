@@ -128,6 +128,24 @@ export const CALIBRATION_LIMITS = {
   lipSyncNoticedMs: { min: 20, max: 500 },
   /** Un salto dello spostamento da qui in su è una scena in più o in meno, sotto è uno scivolamento (§12.1), in ms. */
   sceneJumpMs: { min: 200, max: 10_000 },
+  /**
+   * Dolby Vision (studio sul Dolby Vision, §5 e §8, dalla taratura 12):
+   * finestre del video lette per l'allineamento. La loro durata, la soglia dei
+   * tagli e i tagli minimi sono quelli del controllo del video (`video*`).
+   */
+  doviWindows: { min: 2, max: 30, integer: true },
+  /** Finestre che devono dare uno spostamento sicuro. Mai più di `doviWindows`. */
+  doviMinWindows: { min: 1, max: 30, integer: true },
+  /** Una finestra è sicura se i tagli allo spostamento migliore sono almeno così tante volte quelli al secondo. */
+  doviMatchRatioMin: { min: 1.2, max: 10 },
+  /** Differenza massima tra i due file all'inizio e alla fine, in ms: oltre, il montaggio può essere un altro. */
+  doviMaxEdgeMs: { min: 0, max: 120_000 },
+  /** Bande nere uguali se differiscono al più di questa frazione del lato (e comunque di 4 pixel). */
+  doviBarsFraction: { min: 0.001, max: 0.05 },
+  /** Scarto mediano tra la luminosità dichiarata e quella misurata oltre cui scatta `DOVI_MASTER_DIFFERS`, in unità PQ su 4095. */
+  doviLumaMaxDifference: { min: 20, max: 1000 },
+  /** Correlazione tra le due sotto cui scatta `DOVI_MASTER_DIFFERS`. */
+  doviLumaMinCorrelation: { min: 0, max: 0.99 },
 } as const satisfies Record<string, Limit>;
 
 export type CalibrationName = keyof typeof CALIBRATION_LIMITS;
@@ -185,6 +203,10 @@ export function parseCalibration(raw: unknown): Calibration {
 
   if (parsed.lipSyncUnnoticedMs >= parsed.lipSyncNoticedMs) {
     throw bad(`lipSyncUnnoticedMs = ${parsed.lipSyncUnnoticedMs} is not below lipSyncNoticedMs = ${parsed.lipSyncNoticedMs}`);
+  }
+
+  if (parsed.doviMinWindows > parsed.doviWindows) {
+    throw bad(`doviMinWindows = ${parsed.doviMinWindows} is above doviWindows = ${parsed.doviWindows}: no pair could pass`);
   }
 
   if (parsed.weakPeakNccMin > parsed.nccMin) {
