@@ -176,6 +176,16 @@ const improntaSlice = (f, tolti) =>
     p.on('close', () => resolve({ n, md5: h.digest('hex') }));
   });
 
+/**
+ * Le intestazioni del video (VPS, SPS, PPS), senza doppioni: quelle del contenitore e quelle dentro il
+ * flusso. mkvextract le ripete a ogni fotogramma chiave anche quando l'originale le ha solo nel
+ * contenitore: contano i valori, non quante volte ci sono.
+ */
+const intestazioniVideo = (f) => {
+  const flusso = esegui('ffmpeg', ['-v', 'error', '-i', f, '-map', '0:v:0', '-c', 'copy', '-bsf:v', 'hevc_mp4toannexb,filter_units=pass_types=32-34', '-f', 'hevc', '-'], { encoding: 'latin1' });
+  return [...new Set(flusso.split(/\0*\0\0\x01/).map((x) => x.replace(/\0+$/, '')).filter(Boolean))].sort().join('\0\0\x01');
+};
+
 /** Il file finale: il video nuovo con i tempi di quello vecchio, tutto il resto dall'originale. */
 const rimetti = (hevc, tempiFile, originale, traccia, uscita) => {
   const p = traccia.properties;
@@ -188,8 +198,9 @@ const rimetti = (hevc, tempiFile, originale, traccia, uscita) => {
   if (p.default_duration) esegui('mkvpropedit', ['-q', uscita, '--edit', 'track:v1', '--set', `default-duration=${p.default_duration}`]);
 };
 const verifica = async (originale, finale, attesa) => {
-  const [[a, b], [c, d]] = await Promise.all(['32-63', '35|62-63'].map((tolti) => Promise.all([originale, finale].map((f) => improntaSlice(f, tolti)))));
+  const [[a, b], [c, d]] = await Promise.all(['32-63', '32-35|62-63'].map((tolti) => Promise.all([originale, finale].map((f) => improntaSlice(f, tolti)))));
   scrivi(`- Slice del livello base e tempi: ${a.md5 === b.md5 ? '**identici**' : '**DIVERSI**'} (${a.n} e ${b.n} fotogrammi).`);
+  scrivi(`- Intestazioni del video (VPS, SPS, PPS): ${intestazioniVideo(originale) === intestazioniVideo(finale) ? 'identiche' : '**DIVERSE**'}.`);
   scrivi(`- Tutto il resto del video, tranne Dolby Vision e AUD: ${c.md5 === d.md5 ? 'identico' : 'diverso (atteso solo se si è aggiunto l\'HDR10+)'}.`);
   await conPipe(finale, 0, ['dovi_tool', 'extract-rpu', '-', '-o', tmp('riletta.rpu')]);
   if (attesa) scrivi(`- RPU riletta dal file finale: ${readFileSync(tmp('riletta.rpu')).equals(readFileSync(attesa)) ? '**identica** a' : '**DIVERSA** da'} quella iniettata.`);

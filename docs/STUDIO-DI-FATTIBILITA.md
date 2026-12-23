@@ -57,7 +57,7 @@ Il nome viene da *diade*: due elementi che formano una coppia.
 | P5 | Le differenze di framerate non si gestiscono | Con velocità diverse il merge si rifiuta |
 | P6 | Sottotitoli in PGS (HDMV) o di testo (SubRip, SSA/ASS, WebVTT) | Si spostano nel tempo come l'audio, senza toccarli (il testo dalla 0.21) |
 | P7 | Fa fede il video di qualità maggiore | Vedi "Ruoli" (§3.2) |
-| P8 | Del video si possono cambiare **solo i metadati dinamici** (RPU e livello di miglioramento del Dolby Vision, HDR10+), a funzione accesa (0.50) | Le slice del livello base restano identiche bit per bit, con gli stessi tempi, e una verifica bloccante lo controlla. Metodo e prove in [STUDIO-DOLBY-VISION.md](STUDIO-DOLBY-VISION.md). **Non ancora nel codice**: oggi il video resta identico, Dolby Vision compreso (§9.5) |
+| P8 | Del video si possono cambiare **solo i metadati dinamici** (RPU e livello di miglioramento del Dolby Vision, HDR10+), a funzione accesa (0.51) | Le slice del livello base restano identiche bit per bit, con gli stessi tempi, e una verifica bloccante lo controlla. Metodo e prove in [STUDIO-DOLBY-VISION.md](STUDIO-DOLBY-VISION.md). **Non ancora nel codice**: oggi il video resta identico, Dolby Vision compreso (§9.5) |
 
 ### 2.2 Ipotesi
 

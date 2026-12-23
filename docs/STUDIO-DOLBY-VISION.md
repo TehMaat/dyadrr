@@ -69,7 +69,7 @@ Quelle dello studio principale (§2.1) valgono tutte. Se ne aggiunge una:
 2. **Conversione in un passaggio.** `mkvextract` scrive in una FIFO, `dovi_tool -m 2 convert --discard` la legge e scrive il video nuovo. Un solo temporaneo.
 3. **Remux** (§6) e **verifiche** (§7).
 
-- **Perché non ffmpeg nella pipe:** `hevc_mp4toannexb` ripete VPS, SPS e PPS prima di ogni fotogramma chiave (4 invece di 2 nel campione). È innocuo, ma non è «solo il Dolby Vision». Con mkvextract tutto il resto del flusso è identico.
+- **Perché non ffmpeg nella pipe:** `hevc_mp4toannexb` ripete VPS, SPS e PPS prima di ogni fotogramma chiave (4 invece di 2 nel campione). È innocuo, ma non è «solo il Dolby Vision». Con mkvextract tutto il resto del flusso è identico, se l'originale le ripete già. Se le ha solo nel contenitore, anche mkvextract le ripete a ogni fotogramma chiave: cambia quante volte ci sono, non i valori (§7).
 - **Perché non l'MKV diretto in `convert`:** lo stesso `dovi_tool` lo dichiara sperimentale, e il risultato è diverso da quello della pipe.
 
 ---
@@ -160,7 +160,7 @@ Il video grezzo non ha contenitore: quello che ci stava scritto si rimette dal f
 Tutte bloccanti, in aggiunta a quelle dello studio principale (§9.5). La verifica `video` di oggi, che vuole lo stesso Dolby Vision del riferimento, cambia solo per questi lavori.
 
 1. **Slice e tempi.** L'impronta di ogni fotogramma con le sole slice, e il suo tempo, uguali nell'originale e nel finale. Si fa con ffmpeg (`filter_units=remove_types=32-63`, `framemd5`), senza decodificare. Un solo bit cambiato si vede.
-2. **Tutto il resto del flusso**, tranne NAL 35, 62 e 63: identico, a meno che si sia aggiunto l'HDR10+.
+2. **Tutto il resto del flusso**, tranne NAL 32–35, 62 e 63: identico, a meno che si sia aggiunto l'HDR10+. VPS, SPS e PPS (NAL 32–34) si confrontano a parte e senza doppioni, contando anche quelli del contenitore: gli stessi valori, anche se ripetuti un numero diverso di volte.
 3. **RPU.** Riletta dal file finale, identica a quella preparata (ibrido); una per fotogramma.
 4. **Configurazione.** Profilo 8.1, nessun livello di miglioramento.
 5. **HDR10+**, se portato: un messaggio per fotogramma.
@@ -315,6 +315,11 @@ Le issue dei punti 2–4 si aprono con i risultati della fase 0.
 - **Rifiuti provati:** P5 come destinazione, file senza Dolby Vision, altro film, fotogramma perso a metà.
 - **`inject-rpu` con numeri diversi:** «mismatched lengths. video 1447, RPU 1360», poi scrive comunque ed esce con 0.
 - **Immagini decodificate** identiche prima e dopo l'iniezione, oltre alle slice.
+- **Primo caso su file veri** (caso 4 di §9.2, nell'immagine di Dyadrr: mkvtoolnix 92, ffmpeg 6.1.2): un episodio di 28 minuti, 39955 fotogrammi, P5 e HDR10+ dello stesso servizio.
+  - Spostamento 0 in 8 finestre su 8. Slice, tempi, HDR10+ e RPU riletta identici. 235 secondi in tutto.
+  - Il televisore segnala Dolby Vision, profilo 8.
+  - L1 contro il video: media, scarto mediano 11, dispersione 113, correlazione 0,733; massimo, scarto mediano −86. La correlazione è più bassa che nella coppia sintetica con un altro master: le soglie di §5.3 non si possono fissare sui file sintetici.
+  - Manca il confronto della luminosità a occhio con il WEB-DL originale.
 
 ## 13. Riferimenti
 
