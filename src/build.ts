@@ -24,7 +24,9 @@ import { DEFAULT_TOOLS, runTool, runToolStreaming, type RunOptions, type ToolNam
 //    `--split parts:` sull'intermedio, o con un remux di ffmpeg per FLAC.
 // 2. Unione finale (§6.2): il riferimento per primo, gli intermedi senza
 //    capitoli né tag, ordine delle tracce e flag espliciti, PGS compressi
-//    come nell'originale, sottotitoli di testo non compressi.
+//    come nell'originale, sottotitoli di testo non compressi. Se il
+//    riferimento dichiara l'ordine dei campi, che mkvmerge non copia, lo si
+//    rimette con mkvpropedit.
 //
 // `planBuild` è una funzione pura: dal piano e dai fatti letti nei punti di
 // taglio (`readCutFacts`) ai comandi. `buildMerge` li esegue; il file resta
@@ -813,6 +815,33 @@ const exists = (path: string) => lstat(path).then(() => true, () => false);
 /** Il nome di una cartella di lavoro: host e processo che la usano (§6.4). */
 const JOB_NAME = /^job-(.+)-(\d+)-[0-9a-f]{8}$/;
 
+/** L'ordine dei campi secondo ffprobe, con i valori di FlagInterlaced e FieldOrder nel contenitore. */
+const FIELD_ORDERS: Readonly<Record<string, readonly string[]>> = {
+  progressive: ['interlaced=2'],
+  tt: ['interlaced=1', 'field-order=1'],
+  bb: ['interlaced=1', 'field-order=6'],
+  tb: ['interlaced=1', 'field-order=9'],
+  bt: ['interlaced=1', 'field-order=14'],
+};
+
+/**
+ * Le proprietà di mkvpropedit che rimettono in `file` l'ordine dei campi del
+ * video di `source`: mkvmerge non copia FlagInterlaced (#107), che i file
+ * scritti da ffmpeg dichiarano. Vuoto se non manca niente. Un file che non si
+ * legge non è un errore qui: lo trovano le verifiche.
+ */
+export async function lostFieldOrder(source: InputFile, file: string, run: RunOptions & { tools: ToolPaths }): Promise<readonly string[]> {
+  const read = async (path: string, stream: number | string) => {
+    const { stdout } = await runTool(run.tools, 'ffprobe', [
+      '-v', 'error', '-select_streams', String(stream), '-show_entries', 'stream=field_order', '-of', 'default=nw=1:nk=1', path,
+    ], run);
+    return stdout.trim();
+  };
+  const wanted = await read(source.path, source.tracks.find((t) => t.id === source.video.trackId)?.streamIndex ?? 'v:0');
+  const properties = FIELD_ORDERS[wanted];
+  return properties === undefined || (await read(file, 'v:0')) === wanted ? [] : properties;
+}
+
 function processAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -1050,6 +1079,17 @@ export async function buildMerge(request: BuildRequest, options: BuildOptions = 
         throw new DyadrrError('MERGE_FAILED', `${step.tool} exited with ${result.exitCode} but wrote no ${step.output}`);
       }
       for (const file of step.done) await rm(file, { force: true });
+    }
+    const properties = await lostFieldOrder(reference, build.file, { tools, signal: options.signal });
+    if (properties.length > 0) {
+      const args = [build.file, '--edit', 'track:v1', ...properties.flatMap((p) => ['--set', p])];
+      const result = await runToolStreaming(tools, 'mkvpropedit', args, { signal: options.signal, env: { LC_ALL: 'C.UTF-8' } });
+      const outcome = mkvmergeOutcome(result);
+      build.commands.push({ tool: 'mkvpropedit', args, exitCode: result.exitCode, warnings: outcome.warnings, errors: outcome.errors });
+      if (!outcome.ok) {
+        const why = outcome.errors.join('; ') || result.stderr.trim() || result.stdout.trim();
+        throw new DyadrrError('MERGE_FAILED', `mkvpropedit failed (exit code ${result.exitCode}): ${why}`);
+      }
     }
     return build;
   } catch (e) {

@@ -4,6 +4,12 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.42.2] - 2026-12-23
+
+### Fixed
+
+- **Files written by ffmpeg**: `dovi` and `merge` no longer discard the final file with `VERIFY_FAILED` when the video to keep comes from an MKV written by ffmpeg. The mastering display values, which mkvmerge rewrites with fewer digits, are compared as numbers, and the progressive or interlaced flag, which mkvmerge drops, is put back (#107).
+
 ## [0.42.1] - 2026-12-23
 
 ### Fixed

@@ -21,7 +21,7 @@ import type { InputFile, InputTrack } from '../src/inputs.js';
 import type { Report } from '../src/report.js';
 import { DEFAULT_TOOLS, checkDoviTools, parseDoviToolVersion, type ToolPaths } from '../src/tools.js';
 import { FPS, doviFile, frameCount, hasDoviTool, hdr10File, shortCalibration, shots } from './helpers/dovi.js';
-import { run, tempDir } from './helpers/mkv.js';
+import { run, tempDir, writtenByFfmpeg } from './helpers/mkv.js';
 
 const dir = tempDir();
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -247,6 +247,15 @@ test('P5 e HDR10 dello stesso film: un file 8.1 con tutto quello del primo', onF
   assert.match(run('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_streams', output]), /dv_profile=8[\s\S]*dv_bl_signal_compatibility_id=1/);
   // Niente avanzi.
   assert.ok(!existsSync(join(dir, '.dyadrr')));
+});
+
+test('primo file scritto da ffmpeg: passa le verifiche, e il video resta dichiarato progressivo (#107)', onFiles, async () => {
+  const [a, b] = await Promise.all([video(), p5()]);
+  const first = await writtenByFfmpeg(a, [join(dir, 'video-eng.mka')], join(dir, 'ffmpeg.mkv'));
+  const { code, output, report } = await dovi('ffmpeg-pair', [first, b]);
+  assert.equal(code, 0, JSON.stringify(report.reasons));
+  assert.ok(report.dovi?.checks.length === 5 && report.dovi.checks.every((c) => c.result === 'pass'));
+  assert.match(run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_streams', output]), /field_order=progressive/);
 });
 
 test('fotogrammi in più nel video, bande e valori statici: la RPU si adatta al primo file', onFiles, async () => {

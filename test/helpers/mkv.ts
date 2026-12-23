@@ -87,3 +87,25 @@ export function realShift(original: string, shifted: string): number {
   const [x, y] = [last(a), last(b)];
   return y.reduce((sum, t, i) => sum + t - x[i]!, 0) / n;
 }
+
+/**
+ * Un MKV scritto da ffmpeg (#107) dal primo video di `video` e dalle altre
+ * tracce di `others`: dichiara il video progressivo, e il monitor di mastering
+ * in doppia precisione. Il passaggio in MP4 rende esatti i valori che
+ * mkvmerge ha arrotondato.
+ */
+export async function writtenByFfmpeg(video: string, others: readonly string[], output: string): Promise<string> {
+  const mastered = `${output}.mastered.mkv`;
+  const mp4 = `${output}.mp4`;
+  await runAsync('mkvmerge', [
+    '-q', '-o', mastered, '--max-content-light', '0:1000', '--max-frame-light', '0:400',
+    '--chromaticity-coordinates', '0:0.68,0.32,0.265,0.69,0.15,0.06', '--white-colour-coordinates', '0:0.3127,0.329',
+    '--max-luminance', '0:1000', '--min-luminance', '0:0.005', video,
+  ]);
+  await runAsync('ffmpeg', ['-v', 'error', '-y', '-i', mastered, '-map', '0:v:0', '-c', 'copy', mp4]);
+  await runAsync('ffmpeg', [
+    '-v', 'error', '-y', ...[mp4, ...others].flatMap((f) => ['-i', f]), '-map', '0:v', ...others.flatMap((_, i) => ['-map', String(i + 1)]),
+    '-c', 'copy', '-field_order:v', 'progressive', ...others.flatMap((_, i) => [`-metadata:s:${i + 1}`, 'language=eng']), output,
+  ]);
+  return settle(output);
+}
