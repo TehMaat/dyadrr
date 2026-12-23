@@ -17,7 +17,7 @@ In the examples the rips are in `/media/film` and the film names are invented.
 | Program | Version | Why | Check |
 |---|---|---|---|
 | Node | 22 | Dyadrr is compiled TypeScript | `node --version` |
-| mkvtoolnix | at least v57 | `mkvmerge` reads the tracks and merges the files; with `dovi` also `mkvextract` and `mkvpropedit`; `mkvinfo` is needed by the tests | `mkvmerge --version` |
+| mkvtoolnix | at least v57 | `mkvmerge` reads the tracks and merges the files; with `dovi` also `mkvextract` and `mkvpropedit`; `mkvpropedit` is also needed by `merge` if the reference declares the video progressive or interlaced, like files written by ffmpeg; `mkvinfo` is needed by the tests | `mkvmerge --version` |
 | ffmpeg and ffprobe | at least 6.1 | Reads the audio windows for the measurement; in the merge only the cut points and the end of FLAC tracks, always without re-encoding | `ffmpeg -version` |
 | [dovi_tool](https://github.com/quietvoid/dovi_tool) | at least 2.3.4 | Only for [`dyadrr dovi`](cli.md#dolby-vision-from-another-file): it reads and writes the Dolby Vision metadata. `analyze` and `merge` work without it | `dovi_tool --version` |
 

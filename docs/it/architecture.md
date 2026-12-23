@@ -124,7 +124,7 @@ Nessuno: il container (studio §14, decisione 7) è fatto dalla 0.12.0.
   ai tagli.
 - `test/verify.test.ts` verifica file costruiti da MKV di 30 s di rumore rosa
   in 5.1, con l'italiano che condivide i canali non centrali dell'inglese:
-  riferimento HEVC HDR10, anche senza tag statistici; trasferimento a zero
+  riferimento HEVC HDR10+, anche senza tag statistici o scritto da ffmpeg; trasferimento a zero
   sul file finale e con uno S sbagliato di 40 ms; `VERIFY_FAILED` con errori
   iniettati (`Build.tracks` alterato, file cambiato con mkvpropedit o
   troncato).

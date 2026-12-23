@@ -123,8 +123,8 @@ None: the container (study §14, decision 7) is done since 0.12.0.
   checks after the merge, which check the AC3, TrueHD and FLAC tolerances at
   the cuts.
 - `test/verify.test.ts` verifies files built from 30 s MKVs of 5.1 pink noise,
-  with the Italian sharing the non-center channels of the English: HEVC HDR10
-  reference, also without statistics tags; zero transfer on the final file
+  with the Italian sharing the non-center channels of the English: HEVC HDR10+
+  reference, also without statistics tags or written by ffmpeg; zero transfer on the final file
   and with an S wrong by 40 ms; `VERIFY_FAILED` with injected errors
   (`Build.tracks` altered, file changed with mkvpropedit or truncated).
 - `test/cli.test.ts` runs the command line (`runCli`) on 60 s MKVs of 5.1 pink

@@ -148,6 +148,7 @@ Il video grezzo non ha contenitore: quello che ci stava scritto si rimette dal f
 |---|---|
 | Tempi dei fotogrammi | `mkvextract timestamps_v2` → `mkvmerge --timestamps`. L'ultima riga è la **fine** dell'ultimo fotogramma, non un fotogramma in più |
 | Durata dichiarata di un fotogramma | `mkvpropedit --set default-duration`. Con `--timestamps` mkvmerge la ricava dai tempi arrotondati al millisecondo, e un 23,976 diventa 23,810 anche passando `--default-duration` |
+| Video progressivo o interlacciato | `mkvpropedit --set interlaced`, se il primo file lo dichiarava: mkvmerge non lo copia (TehMaat/dyadrr#107) |
 | Nome, lingua, flag, ritaglio | Opzioni esplicite, come per le altre tracce (studio principale §6.2) |
 | Valori HDR10 del contenitore | Opzioni esplicite, se l'originale li ha: nella prova andavano persi |
 | Configurazione Dolby Vision | La scrive mkvmerge leggendo la RPU: profilo 8, compatibilità 1 |

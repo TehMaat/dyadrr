@@ -8,9 +8,9 @@ import { DyadrrError } from '../src/codes.js';
 import { DEFAULT_TOOLS } from '../src/tools.js';
 import { readInput, type InputFile } from '../src/inputs.js';
 import { planMerge, startCuts, type Plan } from '../src/plan.js';
-import { PACKET_TOLERANCE_MS, VerifyFailedError, packetToleranceMs, probeFile, verifyBuild } from '../src/verify.js';
+import { PACKET_TOLERANCE_MS, VerifyFailedError, packetToleranceMs, probeFile, sameVideoField, verifyBuild } from '../src/verify.js';
 import { addHdr10Plus } from './helpers/hdr10plus.js';
-import { run, runAsync, settle, tempDir } from './helpers/mkv.js';
+import { run, runAsync, settle, tempDir, writtenByFfmpeg } from './helpers/mkv.js';
 import { writeSup } from './helpers/pgs.js';
 
 // Verifiche dopo il merge su MKV veri, generati al volo (studio §9.5; §15, 1a
@@ -168,6 +168,37 @@ test('metadati del primo fotogramma: letti con i valori, HDR10+ compreso (#104)'
   // Elementi vuoti sarebbero sempre uguali: un valore diverso si deve vedere.
   assert.deepEqual(same, first);
   assert.notDeepEqual(other, first);
+});
+
+test('sameVideoField: un valore riscritto in precisione singola è lo stesso, uno diverso no (#107)', () => {
+  const list = (red: string, extra: object = {}) => [{ side_data_type: 'Mastering display metadata', red_x: red, ...extra }];
+  assert.ok(sameVideoField(list('11408507/16777216'), list('17/25')));
+  assert.ok(sameVideoField(list('0/1'), list('0/5')));
+  assert.ok(!sameVideoField(list('6801/10000'), list('17/25')));
+  assert.ok(!sameVideoField(list('17/25', { red_y: '8/25' }), list('17/25')));
+  assert.ok(!sameVideoField([], list('17/25')) && !sameVideoField(null, list('17/25')));
+  // Fuori dalle side data niente tolleranza: 24000/1001 non è 23976/1000.
+  assert.ok(!sameVideoField('48000/2002', '24000/1001'));
+  assert.ok(!sameVideoField(null, 'progressive'));
+});
+
+test('riferimento scritto da ffmpeg: il merge passa, e il video resta dichiarato progressivo (#107)', async () => {
+  const path = await writtenByFfmpeg(p('ref-video.mkv'), [p('eng.mka')], p('ffmpeg-reference.mkv'));
+  const ref = await readInput(path, { calibration: cal });
+  const declared = (file: string) => run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_streams', '-of', 'json', file]);
+  assert.match(declared(path), /"field_order": "progressive"[\s\S]*"red_x": "17\/25"/);
+  const pl = plan(S, ref);
+  const b = await build(pl, ref);
+  assert.deepEqual(b.commands.at(-1)!.args, [b.file, '--edit', 'track:v1', '--set', 'interlaced=2']);
+  const v = await verifyBuild({ reference: ref, plan: pl, measureTrackId: MEASURE }, b, cal);
+  assert.equal(v.result, 'pass');
+  assert.match(declared(b.file), /"field_order": "progressive"/);
+  await commitBuild(b);
+
+  // Un valore cambiato davvero si vede ancora.
+  const other = await build(pl, ref);
+  run('mkvpropedit', ['-q', other.file, '--edit', 'track:v1', '--set', 'max-luminance=4000']);
+  await assert.rejects(verifyBuild({ reference: ref, plan: pl, measureTrackId: MEASURE }, other, cal), failed(['video']));
 });
 
 test('italiano che parte dopo 10 s: mkvmerge -J non ne dà l\'inizio, lo si legge dal primo pacchetto', async () => {

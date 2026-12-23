@@ -9,6 +9,7 @@ import {
   commitBuild,
   createJobDir,
   discardBuild,
+  lostFieldOrder,
   mkvmergeOutcome,
   statfsFree,
   type ExistingOutput,
@@ -34,7 +35,7 @@ import * as explain from './explain.js';
 import { readInput, type InputFile } from './inputs.js';
 import { isTextSubtitle } from './plan.js';
 import { runTool, runToolPiped, runToolStreaming, type ToolName } from './tools.js';
-import { OutputUnreadable, TIMESTAMP_ROUNDING_MS, countPackets, probeFile, type Probed } from './verify.js';
+import { OutputUnreadable, TIMESTAMP_ROUNDING_MS, countPackets, probeFile, sameVideoField, type Probed } from './verify.js';
 
 // Costruzione e verifiche di `dyadrr dovi` (docs/STUDIO-DOLBY-VISION.md, §4 e
 // §6): la RPU preparata per il video da tenere, iniettata nel suo flusso con
@@ -301,10 +302,11 @@ async function build(
   await step('merge', 'mkvmerge', remuxArguments(video, properties, injected, m.timesFile, output));
   await rm(injected);
   // Con --timestamps mkvmerge ricava la durata di un fotogramma dai tempi, arrotondati al ms: si rimette quella dichiarata.
-  if (typeof properties.default_duration === 'number') {
-    const position = video.tracks.findIndex((t) => t.id === video.video.trackId) + 1;
-    await step('merge', 'mkvpropedit', [output, '--edit', `track:${position}`, '--set', `default-duration=${properties.default_duration}`]);
-  }
+  const lost = [
+    ...(typeof properties.default_duration === 'number' ? [`default-duration=${properties.default_duration}`] : []),
+    ...(await lostFieldOrder(video, output, { tools: o.tools, signal: o.signal })),
+  ];
+  if (lost.length > 0) await step('merge', 'mkvpropedit', [output, '--edit', 'track:v1', ...lost.flatMap((p) => ['--set', p])]);
   return output;
 }
 
@@ -416,7 +418,7 @@ async function verify(
   if (headersWas !== headersIs) picture.push('the headers of the video (VPS, SPS, PPS) changed');
   const [fieldsWas, fieldsIs] = [withoutDolbyVision(was.video), withoutDolbyVision(is.video)];
   for (const [field, wanted] of Object.entries(fieldsWas)) {
-    if (!same(fieldsIs[field], wanted)) picture.push(`${field} ${show(fieldsIs[field])}, expected ${show(wanted)}`);
+    if (!sameVideoField(fieldsIs[field], wanted)) picture.push(`${field} ${show(fieldsIs[field])}, expected ${show(wanted)}`);
   }
   if (out.video.hdr !== 'DV' || out.video.dvProfile !== 8) picture.push(`the video is ${out.video.hdr} (profile ${show(out.video.dvProfile)}), expected Dolby Vision profile 8`);
   add('video', picture);

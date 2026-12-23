@@ -251,6 +251,31 @@ export async function countPackets(file: InputFile, run: Run, fail: (why: string
 
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Quanto può cambiare, in proporzione, un numero riscritto in precisione singola, con un margine. */
+const SINGLE_PRECISION = 1e-6;
+
+const fraction = (x: unknown) => {
+  const m = typeof x === 'string' ? /^(-?\d+)\/([1-9]\d*)$/.exec(x) : null;
+  return m ? Number(m[1]) / Number(m[2]) : null;
+};
+
+/**
+ * Se un campo di `Probed.video` è rimasto lo stesso. Le frazioni dentro le
+ * side data (il monitor di mastering) si confrontano come numeri: mkvmerge le
+ * riscrive in precisione singola, e 17/25 diventa 11408507/16777216 (#107).
+ * Tutto il resto, framerate compreso, deve essere identico.
+ */
+export function sameVideoField(a: unknown, b: unknown): boolean {
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return same(a, b);
+  const [keysA, keysB] = [Object.keys(a), Object.keys(b)];
+  if (Array.isArray(a) !== Array.isArray(b) || !same(keysA, keysB)) return false;
+  return keysA.every((k) => {
+    const [x, y] = [(a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]];
+    const [n, m] = [fraction(x), fraction(y)];
+    return n !== null && m !== null ? Math.abs(n - m) <= SINGLE_PRECISION * Math.max(Math.abs(n), Math.abs(m)) : sameVideoField(x, y);
+  });
+}
 const show = (x: unknown) => (x === null || x === undefined ? 'none' : JSON.stringify(x));
 
 /** La fine di una traccia: dagli ultimi cluster, altrimenti dai tag statistici (§4.3). */
@@ -383,7 +408,7 @@ async function verify(request: VerifyRequest, build: Build, cal: Calibration, op
     const codecPrivate = refProbe.codecPrivate.get(refVideo.id);
     if (codecPrivate === undefined || codecPrivate !== outProbe.codecPrivate.get(v.id)) problems.push('codec private data differ');
     for (const [field, wanted] of Object.entries(refProbe.video)) {
-      if (!same(outProbe.video[field], wanted)) problems.push(`${field} ${show(outProbe.video[field])}, expected ${show(wanted)}`);
+      if (!sameVideoField(outProbe.video[field], wanted)) problems.push(`${field} ${show(outProbe.video[field])}, expected ${show(wanted)}`);
     }
     if (out.video.trackId !== v.id || out.video.hdr !== reference.video.hdr || out.video.dvProfile !== reference.video.dvProfile) {
       problems.push(`HDR ${out.video.hdr} (Dolby Vision profile ${show(out.video.dvProfile)}), expected ${reference.video.hdr} (${show(reference.video.dvProfile)})`);

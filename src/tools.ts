@@ -7,8 +7,9 @@ import { DyadrrError } from './codes.js';
 // Programmi esterni (studio §13): mkvmerge, ffprobe e ffmpeg si lanciano come
 // processi, mai come librerie. Un programma che manca è `TOOL_MISSING`; un
 // mkvmerge più vecchio di v57 o un ffmpeg più vecchio di 6.1 è `TOOL_TOO_OLD`.
-// mkvextract, mkvpropedit e dovi_tool servono solo a `dyadrr dovi`: `analyze` e
-// `merge` non li cercano.
+// mkvextract e dovi_tool servono solo a `dyadrr dovi`: `analyze` e `merge` non
+// li cercano. mkvpropedit serve sempre a `dovi`; a `merge` solo se il
+// riferimento dichiara l'ordine dei campi (#107), e allora si scopre lì se manca.
 
 export type ToolName = 'mkvmerge' | 'ffprobe' | 'ffmpeg' | 'mkvextract' | 'mkvpropedit' | 'dovi_tool';
 
@@ -340,7 +341,7 @@ export function parseDoviToolVersion(text: string): number[] | null {
   return m && m.slice(1).map(Number);
 }
 
-/** I programmi che servono solo a `dyadrr dovi`: mkvextract, mkvpropedit e dovi_tool. Restituisce la versione di dovi_tool. */
+/** I programmi in più che servono a `dyadrr dovi`: mkvextract, mkvpropedit e dovi_tool. Restituisce la versione di dovi_tool. */
 export async function checkDoviTools(paths: ToolPaths = DEFAULT_TOOLS): Promise<string> {
   for (const tool of ['mkvextract', 'mkvpropedit'] as const) {
     const { stdout } = await runTool(paths, tool, ['--version']);
