@@ -319,7 +319,7 @@ Le issue dei punti 2–4 si aprono con i risultati della fase 0.
   - Spostamento 0 in 8 finestre su 8. Slice, tempi, HDR10+ e RPU riletta identici. 235 secondi in tutto.
   - Il televisore segnala Dolby Vision, profilo 8.
   - L1 contro il video: media, scarto mediano 11, dispersione 113, correlazione 0,733; massimo, scarto mediano −86. La correlazione è più bassa che nella coppia sintetica con un altro master: le soglie di §5.3 non si possono fissare sui file sintetici.
-  - Manca il confronto della luminosità a occhio con il WEB-DL originale.
+  - Sul televisore la luminosità è simile a quella del WEB-DL originale (confronto a occhio). Quindi, almeno in questa coppia, una dispersione di 113 e una correlazione di 0,733 non indicano un master diverso.
 
 ## 13. Riferimenti
 
