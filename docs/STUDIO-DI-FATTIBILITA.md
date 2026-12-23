@@ -1,6 +1,6 @@
 # Dyadrr: studio di fattibilità
 
-Stato: bozza 0.50, dicembre 2026.
+Stato: bozza 0.51, dicembre 2026.
 
 I film delle prove reali hanno un titolo di fantasia al posto di quello vero ([nomi](it/README.md#nomi)); le misure sono quelle reali.
 
@@ -57,6 +57,7 @@ Il nome viene da *diade*: due elementi che formano una coppia.
 | P5 | Le differenze di framerate non si gestiscono | Con velocità diverse il merge si rifiuta |
 | P6 | Sottotitoli in PGS (HDMV) o di testo (SubRip, SSA/ASS, WebVTT) | Si spostano nel tempo come l'audio, senza toccarli (il testo dalla 0.21) |
 | P7 | Fa fede il video di qualità maggiore | Vedi "Ruoli" (§3.2) |
+| P8 | Del video si possono cambiare **solo i metadati dinamici** (RPU e livello di miglioramento del Dolby Vision, HDR10+), a funzione accesa (0.51) | Le slice del livello base restano identiche bit per bit, con gli stessi tempi, e una verifica bloccante lo controlla. Metodo e prove in [STUDIO-DOLBY-VISION.md](STUDIO-DOLBY-VISION.md). **Non ancora nel codice**: oggi il video resta identico, Dolby Vision compreso (§9.5) |
 
 ### 2.2 Ipotesi
 
@@ -1457,6 +1458,7 @@ La conferma resta sempre all'utente.
 | File troncati | File finale mezzo vuoto | Controllo di integrità (§4.8) |
 | Tag di lingua sbagliati | Ruoli sbagliati o rifiuto | Report delle tracce; correzione con mkvpropedit |
 | Cartelle Windows lente in Docker Desktop | Analisi e merge lenti | File nel filesystem di WSL2; in produzione, dischi locali |
+| Dolby Vision di un file nel video di un altro (previsto, P8) | Con un master diverso, un file valido con la luminosità sbagliata | Controlli e rischi in [STUDIO-DOLBY-VISION.md](STUDIO-DOLBY-VISION.md) (§5.3, §10) |
 | Poco spazio | Merge impossibile | Controllo dello spazio (errore riprovabile) |
 | Versioni diverse di ffmpeg o mkvtoolnix | Comportamenti e soglie diversi | Versioni fissate e scritte nel report; suite ripetuta sull'immagine finale |
 
@@ -1867,3 +1869,8 @@ Restano aperti, per la fase 2: le categorie `non-english` e `two-discs`; un `dub
   - **Perimetro:** approvato dal maintainer in TehMaat/dyadrr#101. Scelte fatte qui: l'audio in più dopo quello del riferimento, non dopo l'italiano, perché le tracce di sempre non si spostino; il valore prudente con origine `default` solo per una scelta che il piano senza elenco non chiede.
   - **Cosa non cambia:** i ruoli, il video, la misura, la taratura, e ogni merge senza le due opzioni.
   - **Analisi:** non cambia; nessuna voce in `ANALYSIS_CHANGES` (§15).
+- **0.51:** studio del Dolby Vision senza ricodifica (TehMaat/dyadrr#99), in un documento a sé: [STUDIO-DOLBY-VISION.md](STUDIO-DOLBY-VISION.md).
+  - **Premessa nuova, P8** (§2.1): del video si possono cambiare solo i metadati dinamici, mai le slice. P1 non cambia.
+  - **Provato su file sintetici:** da P7 a 8.1 e l'ibrido da due file, con slice e tempi identici; lo spostamento in fotogrammi si trova dai cambi di scena scritti nella RPU, senza audio.
+  - **Manca:** le prove su file veri, che lancia il maintainer con `scripts/dovi-prove.mjs`. Decidono le soglie e se l'ibrido con un disco è affidabile.
+  - **Cosa non cambia:** il codice, il metodo, la taratura e i report di oggi.
