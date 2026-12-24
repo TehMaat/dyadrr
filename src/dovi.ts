@@ -8,7 +8,7 @@ import * as explain from './explain.js';
 import type { Explanation } from './explain.js';
 import type { InputFile, InputTrack } from './inputs.js';
 import { trackLanguage } from './languages.js';
-import { runTool, runToolChunks, runToolOnTrack, type RunOptions, type ToolName, type ToolPaths } from './tools.js';
+import { guiPercent, runTool, runToolChunks, runToolOnTrack, runToolStreaming, withoutGuiLines, type RunOptions, type ToolName, type ToolPaths } from './tools.js';
 
 // `dyadrr dovi` (docs/STUDIO-DOLBY-VISION.md, §4–§5 e §8): il Dolby Vision di
 // un WEB-DL, convertito in 8.1, nel video HDR10 o HDR10+ di un altro WEB-DL
@@ -209,8 +209,8 @@ const rpuFailed = (why: string) => new DyadrrError('MERGE_FAILED', why);
 const unreadable = (file: InputFile) => (why: string) => new DyadrrError('INPUT_UNREADABLE', `${file.path}: ${why}`);
 
 /** La RPU di un file, una per fotogramma, letta senza scrivere il video. `mode` 3 converte da P5, 2 da P8. */
-export async function extractRpu(o: DoviOptions, path: string, trackId: number, output: string, mode: 2 | 3 | null, fail: (why: string) => Error): Promise<void> {
-  const r = await runToolOnTrack(o.tools, path, trackId, 'dovi_tool', [...(mode === null ? [] : ['-m', String(mode)]), 'extract-rpu', '-', '-o', output], o);
+export async function extractRpu(o: DoviOptions, path: string, trackId: number, output: string, mode: 2 | 3 | null, fail: (why: string) => Error, onPercent?: (percent: number) => void): Promise<void> {
+  const r = await runToolOnTrack(o.tools, path, trackId, 'dovi_tool', [...(mode === null ? [] : ['-m', String(mode)]), 'extract-rpu', '-', '-o', output], { signal: o.signal, onPercent });
   // Il codice di mkvextract è quello che conta se dovi_tool si è fermato per primo, e viceversa: si dicono tutti e due.
   if (r.extract.exitCode !== 0 || r.tool.exitCode !== 0) {
     throw fail(`the Dolby Vision metadata cannot be read (mkvextract ${r.extract.exitCode}, dovi_tool ${r.tool.exitCode}): ${(r.tool.stderr.trim() || r.extract.stderr.trim()).slice(-500)}`);
@@ -228,8 +228,15 @@ export async function rpuSummary(o: DoviOptions, rpu: string): Promise<{ frames:
 }
 
 /** I tempi dei fotogrammi in ordine di visione, dal contenitore. L'ultima riga di mkvextract è la fine dell'ultimo. */
-async function frameTimes(o: DoviOptions, file: InputFile, output: string): Promise<number[]> {
-  await runOk(o, 'mkvextract', ['-q', file.path, 'timestamps_v2', `${file.video.trackId}:${output}`], unreadable(file));
+async function frameTimes(o: DoviOptions, file: InputFile, output: string, onPercent: (percent: number) => void): Promise<number[]> {
+  const r = await runToolStreaming(o.tools, 'mkvextract', ['--gui-mode', file.path, 'timestamps_v2', `${file.video.trackId}:${output}`], {
+    signal: o.signal,
+    onLine: (line) => {
+      const percent = guiPercent(line);
+      if (percent !== null) onPercent(percent);
+    },
+  });
+  if (r.exitCode !== 0) throw unreadable(file)(`mkvextract failed (exit code ${r.exitCode}): ${(r.stderr.trim() || withoutGuiLines(r.stdout).trim()).slice(-500)}`);
   return (await readFile(output, 'utf8')).split('\n').slice(1).filter((l) => l !== '').map(Number).slice(0, -1);
 }
 
@@ -548,16 +555,25 @@ export async function measureDovi(inputs: DoviInputs, dir: string, section: Dovi
   }
 
   // La RPU, già in 8.1, e i tempi del video da tenere.
-  o.onProgress?.({ phase: 'rpu' });
+  // Due letture intere, una per file: ognuna pesa quanto il suo file.
+  o.onProgress?.({ phase: 'rpu', percent: null });
+  const share = source.fingerprint.size / (source.fingerprint.size + video.fingerprint.size);
+  let shown = -1;
+  const onRead = (from: number, part: number) => (percent: number) => {
+    const now = Math.floor(100 * from + percent * part);
+    if (now <= shown) return;
+    shown = now;
+    o.onProgress?.({ phase: 'rpu', percent: now });
+  };
   const rpu = join(dir, 'source.rpu');
-  await extractRpu(o, source.path, source.video.trackId, rpu, source.video.dvProfile === 5 ? 3 : 2, unreadable(source));
+  await extractRpu(o, source.path, source.video.trackId, rpu, source.video.dvProfile === 5 ? 3 : 2, unreadable(source), onRead(0, share));
   const summary = await rpuSummary(o, rpu);
   section.source = { profile: source.video.dvProfile, ...summary };
   if (!summary.levels.includes(2) && !summary.levels.includes(8)) {
     warn('DOVI_POOR_RPU', `the Dolby Vision has no trims (levels ${summary.levels.join(', ')}, neither 2 nor 8)`, explain.doviPoorRpu());
   }
   const timesFile = join(dir, 'times.txt');
-  const timesMs = await frameTimes(o, video, timesFile);
+  const timesMs = await frameTimes(o, video, timesFile, onRead(share, 1 - share));
   section.videoFrames = timesMs.length;
   const file = (name: string) => join(dir, name);
   await runOk(o, 'dovi_tool', ['export', '-i', rpu, '-d', `scenes=${file('scenes.txt')}`, '-l', `level1=${file('l1.csv')},level5=${file('l5.csv')}`], rpuFailed);

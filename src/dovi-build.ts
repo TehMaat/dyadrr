@@ -34,7 +34,7 @@ import {
 import * as explain from './explain.js';
 import { readInput, type InputFile } from './inputs.js';
 import { isTextSubtitle } from './plan.js';
-import { runTool, runToolPiped, runToolStreaming, type ToolName } from './tools.js';
+import { guiPercent, runTool, runToolPiped, runToolStreaming, type ToolName } from './tools.js';
 import { OutputUnreadable, TIMESTAMP_ROUNDING_MS, countPackets, probeFile, sameVideoField, type Probed } from './verify.js';
 
 // Costruzione e verifiche di `dyadrr dovi` (docs/STUDIO-DOLBY-VISION.md, §4 e
@@ -276,8 +276,8 @@ async function build(
       signal: o.signal,
       env: { LC_ALL: 'C.UTF-8' },
       onLine: (line) => {
-        const p = /^#GUI#progress (\d{1,3})%/.exec(line);
-        if (p) o.onProgress?.({ phase, percent: Number(p[1]) });
+        const percent = guiPercent(line);
+        if (percent !== null) o.onProgress?.({ phase, percent });
       },
     });
     // I programmi di mkvtoolnix escono con 1 per un avviso; dovi_tool no.

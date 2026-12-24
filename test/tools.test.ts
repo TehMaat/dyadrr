@@ -10,8 +10,10 @@ import {
   MIN_MKVMERGE_MAJOR,
   checkTools,
   ffmpegRelease,
+  guiPercent,
   parseFfmpegVersion,
   parseMkvmergeVersion,
+  withoutGuiLines,
 } from '../src/tools.js';
 import { tempDir } from './helpers/mkv.js';
 
@@ -104,4 +106,10 @@ test('TOOL_TOO_OLD: ffmpeg più vecchio di 6.1', async () => {
   ] as const) {
     assert.equal((await checkTools(ffmpeg(name, text))).ffmpeg, version, name);
   }
+});
+
+test('mkvtoolnix con --gui-mode: avanzamento e messaggi', () => {
+  assert.equal(guiPercent('#GUI#progress 42%'), 42);
+  assert.equal(guiPercent('#GUI#begin_scanning_playlists'), null);
+  assert.equal(withoutGuiLines('#GUI#progress 3%\r\n#GUI#error The file cannot be read.\n'), 'The file cannot be read.\n');
 });

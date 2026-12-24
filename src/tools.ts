@@ -191,12 +191,36 @@ export function runToolChunks(
   });
 }
 
+/** L'avanzamento in una riga di mkvtoolnix con `--gui-mode`; `null` se dice altro. */
+export function guiPercent(line: string): number | null {
+  const m = /^#GUI#progress (\d{1,3})%/.exec(line);
+  return m ? Number(m[1]) : null;
+}
+
+/** Legge gli avanzamenti da un flusso a pezzi. */
+function guiPercents(onPercent: (percent: number) => void) {
+  let pending = '';
+  return (chunk: Buffer) => {
+    const lines = (pending + chunk.toString('latin1')).split(/\r?\n|\r/);
+    pending = lines.pop()!;
+    for (const line of lines) {
+      const percent = guiPercent(line);
+      if (percent !== null) onPercent(percent);
+    }
+  };
+}
+
+/** Il testo di mkvtoolnix con `--gui-mode` per un messaggio d'errore: senza avanzamento e senza prefissi. */
+export const withoutGuiLines = (text: string): string =>
+  text.split(/\r?\n|\r/).filter((l) => !/^#GUI#(progress|begin_|end_)/.test(l)).map((l) => l.replace(/^#GUI#(error|warning) /, '')).join('\n');
+
 /**
  * Il video grezzo di un MKV (`mkvextract`) sull'ingresso di un altro
  * programma, senza scriverlo su disco. Passa da una FIFO nella cartella
  * temporanea del sistema (una cartella di rete può non averne): `mkvextract`
  * non scrive su stdout, e `ffmpeg -bsf hevc_mp4toannexb` ripeterebbe VPS, SPS
- * e PPS prima di ogni fotogramma chiave. Restituisce l'esito dei due.
+ * e PPS prima di ogni fotogramma chiave. Restituisce l'esito dei due; con
+ * `onPercent`, dice anche quanto file ha letto mkvextract.
  */
 export async function runToolOnTrack(
   paths: ToolPaths,
@@ -204,7 +228,7 @@ export async function runToolOnTrack(
   trackId: number,
   tool: ToolName,
   args: readonly string[],
-  options: RunOptions = {},
+  options: RunOptions & { onPercent?: ((percent: number) => void) | undefined } = {},
 ): Promise<{ extract: ExitedTool; tool: ExitedTool }> {
   options.signal?.throwIfAborted();
   const dir = await mkdtemp(join(tmpdir(), 'dyadrr-'));
@@ -216,7 +240,7 @@ export async function runToolOnTrack(
     return await new Promise((resolve, reject) => {
       // Il lettore apre la FIFO da una shell: aperta qui bloccherebbe Node finché non c'è chi scrive.
       const children = [
-        spawn(paths.mkvextract, ['-q', file, 'tracks', `${trackId}:${fifo}`], { stdio: ['ignore', 'pipe', 'pipe'], signal: options.signal }),
+        spawn(paths.mkvextract, [options.onPercent ? '--gui-mode' : '-q', file, 'tracks', `${trackId}:${fifo}`], { stdio: ['ignore', 'pipe', 'pipe'], signal: options.signal }),
         spawn('sh', ['-c', 'f=$1; shift; exec "$@" < "$f"', 'sh', fifo, paths[tool], ...args], { stdio: ['ignore', 'pipe', 'pipe'], signal: options.signal }),
       ] as const;
       const names = ['mkvextract', tool] as const;
@@ -226,6 +250,7 @@ export async function runToolOnTrack(
         // mkvextract scrive gli errori su stdout
         child.stdout.on('data', (d: Buffer) => text.push(d));
         child.stderr.on('data', (d: Buffer) => text.push(d));
+        if (i === 0 && options.onPercent) child.stdout.on('data', guiPercents(options.onPercent));
         const other = children[1 - i]!;
         child.on('error', (error: NodeJS.ErrnoException) => {
           other.kill();
@@ -233,7 +258,8 @@ export async function runToolOnTrack(
         });
         child.on('close', (code) => {
           if (options.signal?.aborted) return;
-          results[i] = { stderr: Buffer.concat(text).toString('utf8'), exitCode: code };
+          const said = Buffer.concat(text).toString('utf8');
+          results[i] = { stderr: i === 0 && options.onPercent ? withoutGuiLines(said) : said, exitCode: code };
           // Chi resta aspetterebbe per sempre l'altro capo della FIFO.
           if (code !== 0) other.kill();
           if (results[0] && results[1]) resolve({ extract: results[0], tool: results[1] });
