@@ -4,6 +4,12 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-24
+
+### New
+
+- **`dovi`**: with `--progress json`, the reading of the Dolby Vision (`rpu`) now says how far it is, in percent. It is one of the longest phases on a film, and looked stuck (#111).
+
 ## [0.42.3] - 2026-12-23
 
 ### Fixed

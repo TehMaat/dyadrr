@@ -238,6 +238,12 @@ test('P5 e HDR10 dello stesso film: un file 8.1 con tutto quello del primo', onF
 
   const phases = stderr.split('\n').filter((l) => l).map((l) => JSON.parse(l) as { event: string; phase?: string }).filter((e) => e.event === 'phase').map((e) => e.phase);
   assert.deepEqual(phases, ['read', 'rpu', 'align', 'extract', 'inject', 'merge', 'verify']);
+  // Nella lettura del Dolby Vision l'avanzamento sale fino in fondo, un file dopo l'altro (#111).
+  const read = stderr.split('\n').filter((l) => l).map((l) => JSON.parse(l) as { event: string; phase?: string; percent?: number | null }).filter((e) => e.event === 'progress' && e.phase === 'rpu').map((e) => e.percent);
+  assert.equal(read[0], null);
+  assert.equal(read.at(-1), 100);
+  const known = read.slice(1) as number[];
+  assert.deepEqual(known, [...new Set(known)].sort((x, y) => x - y));
 
   const id = JSON.parse(run('mkvmerge', ['-J', output])) as { container: { properties: { title?: string } }; tracks: { type: string; properties: Record<string, unknown> }[]; chapters: unknown[] };
   assert.equal(id.container.properties.title, 'Episodio di prova');

@@ -68,7 +68,7 @@ Con `--progress json`, su stderr una riga JSON per evento, con `event`,
 |---|---|---|
 | `phase` | `phase` | All'inizio di ogni fase |
 | `progress` | `phase`, `done`, `total` (`null` se non si sa prima); `outcomes` nei punti di conferma | Dentro le fasi dell'analisi e `align` |
-| `progress` | `phase`, `step`, `steps`, `percent` (`null` finché mkvmerge non lo dice) | Dentro `intermediate` e `merge`; con `dovi`, senza `step` e `steps`, dentro `extract`, `inject` e `merge` |
+| `progress` | `phase`, `step`, `steps`, `percent` (`null` finché mkvtoolnix non lo dice) | Dentro `intermediate` e `merge`; con `dovi`, senza `step` e `steps`, dentro `rpu`, `extract`, `inject` e `merge` |
 | `end` | `decision`, `exitCode` | Per ultimo, appena scritto il report |
 
 Il test `test/docs.test.ts` controlla che questa tabella elenchi le fasi,

@@ -1,6 +1,6 @@
 # Dyadrr: studio di fattibilità
 
-Stato: bozza 0.55, dicembre 2026.
+Stato: bozza 0.56, dicembre 2026.
 
 I film delle prove reali hanno un titolo di fantasia al posto di quello vero ([nomi](it/README.md#nomi)); le misure sono quelle reali.
 
@@ -1894,3 +1894,4 @@ Restano aperti, per la fase 2: le categorie `non-english` e `two-discs`; un `dub
   - **Visto:** su un UHD con il TrueHD giapponese tenuto e l'AC-3 scartato, un file buono finiva in `VERIFY_FAILED` dopo 4 ore di merge, per 0,292 ms. Il video finisce a 7486479 ms esatti, ma l'inizio dell'ultimo fotogramma, scritto al millisecondo, dà 7486478,708; mkvmerge dichiara 7486480. Due arrotondamenti opposti superano 1 ms. L'AC-3, che finisce 17 ms dopo il video, di solito lo nasconde.
   - **Perché un fotogramma:** è il margine che la verifica del video ammette già sulla fine della traccia, e `dovi` sulla durata. Un file tronco lo scoprono il numero di pacchetti di ogni traccia del riferimento e la fine di ogni traccia italiana.
   - **Cosa non cambia:** l'analisi, la taratura e il formato del report; `minMs` e `maxMs` della verifica sono più larghi.
+- **0.56:** `dovi` dice a che punto è anche mentre legge il Dolby Vision (fase `rpu`, TehMaat/dyadrr#111, dalla 0.43.0). Sono due letture intere, una per file, e ognuna pesa quanto il suo file: la percentuale viene da mkvextract con `--gui-mode`. Non cambiano i controlli, la taratura e il report.
