@@ -11,6 +11,7 @@ import { CALIBRATION_LIMITS, CALIBRATION_NAMES, loadCalibration } from '../src/c
 import { ADVICE_CODES, EXPLANATION_KINDS, SUMMARY_KINDS } from '../src/explain.js';
 import { PROGRESS_PHASES, REPORT_FIELDS, REPORT_FORMAT } from '../src/report.js';
 import { INPUTS_OPTION } from '../src/cli.js';
+import { RUNNER } from '../src/runner.js';
 import { VIDEO_CHECK } from '../src/video.js';
 import { PAIR_CATEGORIES, PAIR_KEYS, PHASE1_CATEGORIES, SUMMARY_FIELDS, VERDICTS } from '../src/pairs.js';
 
@@ -18,7 +19,7 @@ import { PAIR_CATEGORIES, PAIR_KEYS, PHASE1_CATEGORIES, SUMMARY_FIELDS, VERDICTS
 const ROOT = resolve(__dirname, '..', '..');
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
 
-/** Le variabili d'ambiente lette dal codice. */
+/** Le variabili d'ambiente della riga di comando; quella del runner è `RUNNER.jobsEnv`. */
 const PROGRAM_ENVS = [
   ...CHOICE_NAMES.flatMap((n): string[] => { const env: string | null = CHOICES[n].env; return env === null ? [] : [env]; }),
   INPUTS_OPTION.env,
@@ -176,7 +177,7 @@ test('cli.md riporta ogni scelta con opzione, variabile d\'ambiente e valori, ne
 
   // Le variabili del codice, più quelle del Compose di CONTAINER.md (`${DYADRR_TAG:-latest}`).
   const compose = [...read('docs/it/container.md').matchAll(/\$\{(DYADRR_[A-Z_]+):-/g)].map((m) => m[1]!);
-  const envs = new Set<string>([...PROGRAM_ENVS, ...compose]);
+  const envs = new Set<string>([...PROGRAM_ENVS, RUNNER.jobsEnv, ...compose]);
   for (const doc of markdownFiles().filter((f) => f !== 'CHANGELOG.md')) {
     for (const [, name] of read(doc).matchAll(/\b(DYADRR_[A-Z_]+)\b/g)) {
       assert.ok(envs.has(name!), `${doc} mentions ${name}, which does not exist`);

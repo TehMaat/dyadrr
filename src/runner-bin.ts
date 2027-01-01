@@ -12,8 +12,10 @@ const USAGE = `Usage: dyadrr-runner [--data <dir>]
 
 Runs the Dyadrr jobs that Wayfinderr writes in <dir>/${RUNNER.jobs}/,
 one at a time. <dir> (default ${RUNNER.dataDir}) holds the shared folders, the
-watched folder as <dir>/${RUNNER.watch}. Stop it with SIGTERM: a running job is
-cancelled and closed first.
+watched folder as <dir>/${RUNNER.watch}. With one folder mounted as <dir>, set
+${RUNNER.jobsEnv} to the folder of the jobs (for example
+${RUNNER.dataDir}/.wayfinderr/dyadrr/jobs): <dir>/${RUNNER.watch} is then not needed. Stop
+it with SIGTERM: a running job is cancelled and closed first.
 `;
 
 let values;
@@ -51,6 +53,6 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
 }
 
 // Avvio, stop ed errori li scrive il runner.
-runRunner({ dataDir: values.data ?? RUNNER.dataDir, signal: controller.signal, log }).catch(() => {
+runRunner({ dataDir: values.data ?? RUNNER.dataDir, jobsDir: process.env[RUNNER.jobsEnv], signal: controller.signal, log }).catch(() => {
   process.exitCode = 1;
 });

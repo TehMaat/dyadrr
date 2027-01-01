@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { USAGE } from '../src/cli.js';
 import { DyadrrError } from '../src/codes.js';
@@ -137,7 +137,7 @@ test('file job: chiavi e percorsi relativi alle cartelle montate; BAD_ARGUMENTS 
   bad(['input=watch/a.mkv'], /command is missing/);
   bad(['command=analyse'], /unknown command "analyse"/);
   for (const path of ['/data/watch/a.mkv', 'watch/../a.mkv', 'watch//a.mkv', './watch/a.mkv', 'watch/', '']) {
-    bad(['command=merge', `input=${path}`], /is not a path relative to the mounted folders/);
+    bad(['command=merge', `input=${path}`], /is not a path relative to the shared folders/);
   }
   bad(['command=merge', 'input=watch/a.mkv', 'input=watch/b.mkv', 'expect=../a.json'], /"\.\.\/a\.json" is not a path/);
 });
@@ -334,6 +334,68 @@ test('cartelle montate: una in sola lettura si dice ro; la cartella sorvegliata 
   }
 });
 
+test('una sola cartella montata (DYADRR_JOBS_DIR): i lavori fuori da watch/, che non serve; una cartella che manca', async () => {
+  const data = join(dir, 'data-root');
+  const jobs = join(data, '.wayfinderr/dyadrr/jobs');
+  const file = (id: string, ext: string) => join(jobs, `${id}.${ext}`);
+  for (const folder of ['rip', 'webdl', 'merge']) mkdirSync(join(data, folder), { recursive: true });
+  const launched = join(data, 'launched');
+  const fake = join(data, 'fake-dyadrr.cjs');
+  writeFileSync(fake, `
+const fs = require('fs');
+const report = process.argv.find((a) => a.startsWith('--report=')).slice('--report='.length);
+fs.appendFileSync(${JSON.stringify(launched)}, process.argv.slice(2, 6).join(' ') + '\\n');
+fs.writeFileSync(report, JSON.stringify({ decision: 'eligible', reasons: [] }));
+`);
+  const lines: RunnerLogEntry[] = [];
+  const stop = new AbortController();
+  const running = runRunner({ dataDir: data, jobsDir: jobs, signal: stop.signal, dyadrr: [process.execPath, fake], log: (l) => lines.push(l), pollMs: 20, aliveMs: 100 });
+  // Il runner crea la cartella dei job: può partire prima di Wayfinderr.
+  await until('dyadrr.alive', () => existsSync(join(jobs, RUNNER.alive)));
+  for (const [i, command] of ['analyze', 'merge', 'dovi'].entries()) {
+    const output = command === 'analyze' ? [] : ['output=merge/out.mkv'];
+    writeFileSync(file(`.${command}`, 'tmp'), ['command=' + command, 'input=rip/a.mkv', 'input=webdl/b.mkv', ...output, ''].join('\n'));
+    renameSync(file(`.${command}`, 'tmp'), file(`${i}-${command}`, 'job'));
+    await until(command, () => existsSync(file(`${i}-${command}`, 'exit')));
+    assert.equal(read(file(`${i}-${command}`, 'exit')), '0\n');
+  }
+  writeJob(file('missing', 'job'), ['command=analyze', 'input=rip/a.mkv', 'input=seeding/Film/Film.mkv']);
+  await until('the missing exit line', () => lines.some((l) => l.job === 'missing' && l.code !== undefined));
+  stop.abort();
+  await running;
+
+  const paths = `${join(data, 'rip/a.mkv')} ${join(data, 'webdl/b.mkv')}`;
+  const output = `--output=${join(data, 'merge/out.mkv')}`;
+  assert.deepEqual(read(launched).trim().split('\n'), [
+    `analyze ${paths} --report=${file('0-analyze', 'json')}`,
+    `merge ${paths} ${output}`,
+    `dovi ${paths} ${output}`,
+  ]);
+  const why = `${join(data, 'seeding/Film/Film.mkv')}: there is no folder seeding in ${data}`;
+  assert.deepEqual(report(file('missing', 'json')).reasons, [{ code: 'INPUT_UNREADABLE', message: why, explanation: null }]);
+  // All'avvio la cartella montata, non le sue sottocartelle.
+  assert.deepEqual(lines.slice(0, 2).map((l) => l.msg), [`dyadrr ${dyadrrVersion()}, jobs in ${jobs}`, `mounted: ${data} (rw)`]);
+  assert.equal(existsSync(join(data, RUNNER.watch)), false);
+});
+
+test('una sola cartella montata: senza /data, o con la cartella dei job che non si scrive, il runner non parte', async () => {
+  const start = async (data: string, jobsDir: string) => {
+    const lines: RunnerLogEntry[] = [];
+    await assert.rejects(runRunner({ dataDir: data, jobsDir, signal: new AbortController().signal, log: (l) => lines.push(l) }));
+    return lines.map((l) => l.msg).slice(1);
+  };
+  const nowhere = join(dir, 'nowhere');
+  // Relativa: rispetto a /data.
+  assert.deepEqual(await start(nowhere, '.wayfinderr/dyadrr/jobs'), ['mounted: none', `error: ${nowhere} is missing: mount the shared folder there`]);
+  assert.equal(existsSync(nowhere), false);
+  // Un file al posto di una cartella: non si crea nemmeno da root.
+  const data = join(dir, 'data-root-file');
+  mkdirSync(data);
+  writeFileSync(join(data, '.wayfinderr'), '');
+  const jobs = join(data, '.wayfinderr/dyadrr/jobs');
+  assert.deepEqual(await start(data, jobs), [`mounted: ${data} (rw)`, `error: ${jobs} is not writable (ENOTDIR): mount ${data} read-write, or check DYADRR_JOBS_DIR`]);
+});
+
 test('INTERRUPTED: .run rimasti all\'avvio e Dyadrr ucciso; INTERNAL senza report; lo stop del runner annulla con un solo SIGTERM', async () => {
   const { data, file } = dataDir('data-2');
   const fake = join(data, 'fake-dyadrr.cjs');
@@ -411,8 +473,8 @@ setInterval(() => {}, 1000);
 
 test('processo: dyadrr-runner senza la cartella sorvegliata non parte; con SIGTERM si ferma', async () => {
   const bin = resolve(__dirname, '..', 'src', 'runner-bin.js');
-  const start = (args: string[]) => {
-    const child = spawn(process.execPath, [bin, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const start = (args: string[], env: NodeJS.ProcessEnv = {}) => {
+    const child = spawn(process.execPath, [bin, ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
     let out = '';
     child.stdout.on('data', (d: Buffer) => (out += d.toString()));
     child.stderr.on('data', (d: Buffer) => (out += d.toString()));
@@ -434,6 +496,18 @@ test('processo: dyadrr-runner senza la cartella sorvegliata non parte; con SIGTE
   assert.equal(await runner.code, 0, runner.out());
   assert.match(runner.out(), /^dyadrr-runner: dyadrr \d+\.\d+\.\d+, jobs in .*\ndyadrr-runner: mounted: watch \(rw\)\ndyadrr-runner: SIGTERM: stopping\ndyadrr-runner: stopped\n$/s);
   assert.deepEqual(logEntries(join(jobs, RUNNER.logFile)).map(withoutTime).map((l) => l.msg).slice(-2), ['SIGTERM: stopping', 'stopped']);
+
+  // DYADRR_JOBS_DIR: la stessa cartella senza watch/. Vuota vale come assente.
+  const root = join(dir, 'data-env');
+  mkdirSync(root);
+  const rootJobs = join(root, '.wayfinderr/dyadrr/jobs');
+  const single = start(['--data', root], { [RUNNER.jobsEnv]: rootJobs });
+  await until('dyadrr.alive', () => existsSync(join(rootJobs, RUNNER.alive)), 10_000);
+  single.child.kill('SIGTERM');
+  assert.equal(await single.code, 0, single.out());
+  const empty = start(['--data', root], { [RUNNER.jobsEnv]: '' });
+  assert.equal(await empty.code, 1);
+  assert.match(empty.out(), /watch is missing: mount the watched folder there/);
 });
 
 test('dyadrr.runner.jsonl: rotazione oltre il limite; un file che non si scrive non ferma il runner e si dice una volta', async () => {

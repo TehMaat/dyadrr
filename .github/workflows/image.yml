@@ -97,6 +97,23 @@ jobs:
           tail -n 1 "$jobs/dyadrr.runner.jsonl" | grep -F '"msg":"stopped"'
           test "$(docker inspect -f '{{.State.ExitCode}}' runner)" = 0
 
+      # Una sola cartella montata come /data: i job fuori da watch/, che non c'è (#117).
+      - name: Run a job with a single folder
+        run: |
+          data="$RUNNER_TEMP/single"
+          jobs="$data/.wayfinderr/dyadrr/jobs"
+          mkdir -p "$data/rip" "$jobs"
+          docker run -d --name single -e DYADRR_JOBS_DIR=/data/.wayfinderr/dyadrr/jobs -v "$data:/data" dyadrr:amd64
+          timeout 30 sh -c "until [ -f '$jobs/dyadrr.alive' ]; do sleep 1; done"
+          printf 'command=analyze\ninput=rip/a.mkv\ninput=rip/b.mkv\n' > "$jobs/.smoke.tmp"
+          mv "$jobs/.smoke.tmp" "$jobs/smoke.job"
+          timeout 60 sh -c "until [ -f '$jobs/smoke.exit' ]; do sleep 1; done"
+          docker stop single
+          docker logs single
+          test "$(cat "$jobs/smoke.exit")" = 30
+          grep -F '"msg":"mounted: /data (rw)"' "$jobs/dyadrr.runner.jsonl"
+          test ! -e "$data/watch"
+
       # Le coppie reali della fase 1 (§15): un elenco di una coppia che non
       # c'è; la serie finisce e il riassunto dice l'errore.
       - name: Run a list of pairs

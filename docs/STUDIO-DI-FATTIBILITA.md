@@ -1,6 +1,6 @@
 # Dyadrr: studio di fattibilità
 
-Stato: bozza 0.56, dicembre 2026.
+Stato: bozza 0.57, gennaio 2027.
 
 I film delle prove reali hanno un titolo di fantasia al posto di quello vero ([nomi](it/README.md#nomi)); le misure sono quelle reali.
 
@@ -1175,6 +1175,7 @@ Il protocollo di §14 visto dal runner. Wayfinderr ne scrive l'altra metà (§15
 - **Percorsi nel job.** Relativi a `/data`, separati da `/`, con il nome della cartella montata come primo elemento: `watch/Film (2).mkv`, `downloads/Film/Film.mkv`. Wayfinderr sostituisce il proprio percorso di ogni cartella con il suo nome. Un percorso assoluto, vuoto o con un elemento vuoto, `.` o `..` è `BAD_ARGUMENTS`: non per sicurezza (Wayfinderr è fidato), ma perché è sempre un errore di chi scrive il job.
   - Il report riporta i percorsi del container (`/data/watch/…`): Wayfinderr fa il cammino inverso. `--expect` non confronta i percorsi (§10), quindi un report di analyze resta valido anche se cambia il punto di montaggio.
 - **Cartella dei job:** `/data/watch/.wayfinderr/dyadrr/jobs/`. Il runner la crea se manca.
+- **Una cartella sola (0.57, TehMaat/dyadrr#117).** Wayfinderr può montare come `/data` una sola cartella dell'host, con dentro quelle di lavoro e i nomi scelti dall'utente. La variabile `DYADRR_JOBS_DIR` dà allora la cartella dei job (`/data/.wayfinderr/dyadrr/jobs`), e `/data/watch` non serve. I percorsi nei job non cambiano: relativi a `/data`, con una sottocartella come primo elemento. All'avvio la riga `mounted:` dice solo `/data`, perché le sottocartelle possono essere tante e non c'entrare. Senza la variabile tutto resta com'era.
 - **Il file `<id>.job`.**
   - `<id>`: da 1 a 64 tra lettere ASCII, cifre, `-` e `_`, che comincia con una lettera o una cifra. Wayfinderr usa id che non si ripetono (per esempio un UUID). Un file con un altro nome si ignora: è il nome temporaneo con cui Wayfinderr lo scrive, prima di rinominarlo.
   - UTF-8, una riga `chiave=valore` per riga: la chiave è quello che precede il primo `=`, il valore tutto il resto, spazi compresi. Le righe vuote si ignorano, un CR in fondo alla riga si toglie.
@@ -1895,3 +1896,7 @@ Restano aperti, per la fase 2: le categorie `non-english` e `two-discs`; un `dub
   - **Perché un fotogramma:** è il margine che la verifica del video ammette già sulla fine della traccia, e `dovi` sulla durata. Un file tronco lo scoprono il numero di pacchetti di ogni traccia del riferimento e la fine di ogni traccia italiana.
   - **Cosa non cambia:** l'analisi, la taratura e il formato del report; `minMs` e `maxMs` della verifica sono più larghi.
 - **0.56:** `dovi` dice a che punto è anche mentre legge il Dolby Vision (fase `rpu`, TehMaat/dyadrr#111, dalla 0.43.0). Sono due letture intere, una per file, e ognuna pesa quanto il suo file: la percentuale viene da mkvextract con `--gui-mode`. Non cambiano i controlli, la taratura e il report.
+- **0.57:** una sola cartella montata come `/data` (§14.1, TehMaat/dyadrr#117, per TehMaat/wayfinderr#284).
+  - **Perché:** tra mount separati spostare un file vuol dire copiarlo; con una radice sola è una rinomina, e i nomi delle cartelle li sceglie Wayfinderr nelle sue impostazioni.
+  - **Perché una variabile:** riconoscere da soli la disposizione non è sicuro, il runner può partire prima che Wayfinderr crei la sua cartella. Così un'immagine nuova va anche con il Compose vecchio.
+  - **Cosa cambia in cambio:** i download e i film in seeding non sono più protetti da un mount in sola lettura. Dyadrr non sovrascrive mai un file e cancella gli ingressi solo con `inputs=delete`, che Wayfinderr non usa.
