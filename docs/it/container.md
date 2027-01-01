@@ -60,9 +60,9 @@ docker build --target test -t dyadrr:test . && docker run --rm dyadrr:test   # l
 | Nel container | Cosa è | Montata |
 |---|---|---|
 | `/data` | Cartella di lavoro: ogni cartella condivisa con Wayfinderr è una sua sottocartella, con un nome | — |
-| `/data/watch` | La cartella sorvegliata di Wayfinderr (`MAKEMKV_OUTPUT_DIR`): ingressi trattenuti, file finale, temporanei `.dyadrr/`, job. Obbligatoria e in scrittura: senza, o in sola lettura, il runner non parte | in scrittura |
-| `/data/<nome>` | Altre cartelle con ingressi possibili, per esempio i download (`downloads`) o i film in seeding (`seeding`) | di norma in sola lettura |
-| `/data/watch/.wayfinderr/dyadrr/jobs/` | La cartella dei job; il runner la crea se manca | — |
+| `/data/watch` | La cartella sorvegliata di Wayfinderr (`MAKEMKV_OUTPUT_DIR`): ingressi trattenuti, file finale, temporanei `.dyadrr/`, job. Obbligatoria e in scrittura: senza, o in sola lettura, il runner non parte (salvo con [una cartella sola](#una-cartella-sola)) | in scrittura |
+| `/data/<nome>` | Altre cartelle con ingressi possibili, per esempio i download (`downloads`) o i film in seeding (`seeding`) | di norma in sola lettura; le serie (`series`) in scrittura, perché `dovi` ci mette il file unito |
+| `/data/watch/.wayfinderr/dyadrr/jobs/` | La cartella dei job; il runner la crea se manca. Un'altra con `DYADRR_JOBS_DIR` ([sotto](#una-cartella-sola)) | — |
 
 I percorsi nel job sono **relativi a `/data`**, con `/`, e cominciano con il
 nome della cartella montata: `watch/Film (2).mkv`, `downloads/Film/Film.mkv`.
@@ -81,6 +81,31 @@ cartella sotto `/data` (per esempio `seeding/…` senza il mount di
 Lo stesso testo va nella riga `exit code` del [log del runner](#log-del-runner).
 Con la cartella montata e il file mancante decide Dyadrr (`cannot be read
 (ENOENT)`). La [FAQ](faq.md) dice come aggiungere il mount.
+
+### Una cartella sola
+
+Dalla 0.44.0 si può montare **una sola cartella** dell'host come `/data`, con
+dentro tutte quelle di lavoro, con i nomi che si vogliono. La variabile
+`DYADRR_JOBS_DIR` dice dove sono i job, e `/data/watch` non serve più:
+
+```yaml
+    environment:
+      - DYADRR_JOBS_DIR=/data/.wayfinderr/dyadrr/jobs
+    volumes:
+      - /mnt/data:/data
+```
+
+- È un percorso assoluto, o relativo a `/data`. Vuota vale come assente.
+- Il runner crea la cartella dei job se manca. Se non ci riesce, o se non la
+  può scrivere, non parte.
+- I percorsi nei job restano relativi a `/data` e cominciano con il nome di
+  una sua sottocartella: `rip/Film.mkv`, `merge/Film (2001).mkv`.
+- La riga `mounted:` dice solo la cartella montata: `mounted: /data (rw)`.
+- Un ingresso in una sottocartella che non c'è è `INPUT_UNREADABLE`, con `there
+  is no folder seeding in /data`.
+
+Wayfinderr la userà con TehMaat/wayfinderr#284. Senza la variabile non cambia
+niente.
 
 ## File della cartella dei job
 
@@ -217,7 +242,7 @@ dyadrr-runner: 3f2a…: exit code 30: /data/seeding/Film/Film.mkv: seeding is no
 | Riga (`msg`) | `level` |
 |---|---|
 | `dyadrr <versione>, jobs in <cartella>` (avvio) | `info` |
-| `mounted: <cartella> (rw\|ro), …` (avvio): le cartelle sotto `/data`, la sorvegliata per prima e poi per nome; `mounted: none` se non ce n'è | `info` |
+| `mounted: <cartella> (rw\|ro), …` (avvio): le cartelle sotto `/data`, la sorvegliata per prima e poi per nome; `mounted: none` se non ce n'è. Con `DYADRR_JOBS_DIR`, solo `/data` | `info` |
 | `<command> "<ingresso>" "<ingresso>"` (lavoro preso): `analyze`, `merge` o `dovi` e gli ingressi come nel job, tra virgolette (JSON) | `info` |
 | `exit code 0` | `info` |
 | `exit code <n>` con `n` diverso da 0, con `code`; per un errore (`decision` `error`) `exit code <n>: <messaggio>`, con la prima riga del messaggio del report | `warn` |
@@ -240,7 +265,9 @@ dyadrr-runner: 3f2a…: exit code 30: /data/seeding/Film/Film.mkv: seeding is no
 - **Senza cartella sorvegliata**, o con la cartella in sola lettura, il
   runner non parte (`error: /data/watch is missing: …` o `… is not writable:
   mount the watched folder read-write`) e le righe vanno solo su stderr: la
-  cartella dei job non si scrive.
+  cartella dei job non si scrive. Lo stesso con `DYADRR_JOBS_DIR`, se la
+  cartella dei job non si crea o non si scrive (`error: <cartella> is not
+  writable (<errore>): …`).
 
 ## Nel Compose di Wayfinderr
 
@@ -254,6 +281,7 @@ dyadrr-runner: 3f2a…: exit code 30: /data/seeding/Film/Film.mkv: seeding is no
     volumes:
       - ${MAKEMKV_OUTPUT_DIR:-./makemkv-output}:/data/watch
       - ${DOWNLOADS_DIR:-./downloads}:/data/downloads:ro
+      - ${SERIES_DIR:-./series}:/data/series
       - ${SEEDING_DIR:-./seeding}:/data/seeding:ro
 ```
 

@@ -4,6 +4,12 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.44.0] - 2027-01-01
+
+### New
+
+- **A single shared folder**: with `DYADRR_JOBS_DIR` the job runner takes the jobs from any folder, for example `/data/.wayfinderr/dyadrr/jobs`, and no longer needs `/data/watch`. So one folder of the host can be mounted as `/data`, with any names inside. Without the variable nothing changes (#117).
+
 ## [0.43.0] - 2026-12-24
 
 ### New

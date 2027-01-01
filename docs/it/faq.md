@@ -135,6 +135,11 @@ downloads (ro), seeding (ro)`), nella pagina **Logs** di Wayfinderr (sorgente
 sorvegliata è montata in sola lettura (`:ro`): il runner ci scrive i job, i
 temporanei e il file finale. Si toglie `:ro` dal mount di `/data/watch`.
 
+**`INPUT_UNREADABLE` con `there is no folder … in /data`.** Con [una cartella
+sola](container.md#una-cartella-sola) montata come `/data`, il file è in una
+sottocartella che lì non c'è: di solito Dyadrr e Wayfinderr montano due cartelle
+diverse dell'host.
+
 **`TOOL_MISSING` o `TOOL_TOO_OLD`.** Mancano mkvmerge, ffprobe o ffmpeg, o
 sono troppo vecchi ([Installazione](installation.md#requisiti)). Per
 `dovi` serve anche dovi_tool. Con l'immagine Docker non succede.
@@ -149,7 +154,8 @@ il report allegato (senza i percorsi personali, se si preferisce).
 ## Wayfinderr e Docker
 
 **Il runner non prende i lavori.** Deve essere montata la cartella sorvegliata
-su `/data/watch`; il runner riscrive `dyadrr.alive` ogni 5 secondi nella
+su `/data/watch`, o con [una cartella sola](container.md#una-cartella-sola)
+`DYADRR_JOBS_DIR` deve indicare la cartella dove Wayfinderr scrive i job; il runner riscrive `dyadrr.alive` ogni 5 secondi nella
 cartella dei job, e le sue righe sono in `dyadrr.runner.jsonl`
 ([Container](container.md)).
 

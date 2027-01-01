@@ -59,9 +59,9 @@ docker build --target test -t dyadrr:test . && docker run --rm dyadrr:test   # t
 | In the container | What it is | Mounted |
 |---|---|---|
 | `/data` | Working folder: every folder shared with Wayfinderr is a subfolder of it, with a name | — |
-| `/data/watch` | Wayfinderr's watched folder (`MAKEMKV_OUTPUT_DIR`): held inputs, final file, `.dyadrr/` temporary files, jobs. Required and writable: without it, or read-only, the runner doesn't start | writable |
-| `/data/<name>` | Other folders with possible inputs, for example the downloads (`downloads`) or the films being seeded (`seeding`) | usually read-only |
-| `/data/watch/.wayfinderr/dyadrr/jobs/` | The job folder; the runner creates it if missing | — |
+| `/data/watch` | Wayfinderr's watched folder (`MAKEMKV_OUTPUT_DIR`): held inputs, final file, `.dyadrr/` temporary files, jobs. Required and writable: without it, or read-only, the runner doesn't start (except with [a single folder](#a-single-folder)) | writable |
+| `/data/<name>` | Other folders with possible inputs, for example the downloads (`downloads`) or the films being seeded (`seeding`) | usually read-only; the series (`series`) writable, because `dovi` puts the joined file there |
+| `/data/watch/.wayfinderr/dyadrr/jobs/` | The job folder; the runner creates it if missing. Another one with `DYADRR_JOBS_DIR` ([below](#a-single-folder)) | — |
 
 The paths in the job are **relative to `/data`**, with `/`, and start with the
 name of the mounted folder: `watch/Film (2).mkv`, `downloads/Film/Film.mkv`.
@@ -80,6 +80,31 @@ doesn't launch Dyadrr and writes the report itself: `INPUT_UNREADABLE`, exit
 The same text goes into the `exit code` line of the [runner log](#runner-log).
 With the folder mounted and the file missing, Dyadrr decides (`cannot be read
 (ENOENT)`). The [FAQ](faq.md) says how to add the mount.
+
+### A single folder
+
+Since 0.44.0 you can mount **a single folder** of the host as `/data`, holding
+all the working folders, with any names. The `DYADRR_JOBS_DIR` variable says
+where the jobs are, and `/data/watch` is no longer needed:
+
+```yaml
+    environment:
+      - DYADRR_JOBS_DIR=/data/.wayfinderr/dyadrr/jobs
+    volumes:
+      - /mnt/data:/data
+```
+
+- It is an absolute path, or relative to `/data`. Empty counts as not set.
+- The runner creates the job folder if missing. If it can't, or can't write in
+  it, it doesn't start.
+- The paths in the jobs stay relative to `/data` and start with the name of one
+  of its subfolders: `rip/Film.mkv`, `merge/Film (2001).mkv`.
+- The `mounted:` line lists only the mounted folder: `mounted: /data (rw)`.
+- An input in a subfolder that isn't there is `INPUT_UNREADABLE`, with `there is
+  no folder seeding in /data`.
+
+Wayfinderr will use it with TehMaat/wayfinderr#284. Without the variable nothing
+changes.
 
 ## Files of the job folder
 
@@ -216,7 +241,7 @@ dyadrr-runner: 3f2a…: exit code 30: /data/seeding/Film/Film.mkv: seeding is no
 | Line (`msg`) | `level` |
 |---|---|
 | `dyadrr <version>, jobs in <folder>` (startup) | `info` |
-| `mounted: <folder> (rw\|ro), …` (startup): the folders under `/data`, the watched one first and then by name; `mounted: none` if there are none | `info` |
+| `mounted: <folder> (rw\|ro), …` (startup): the folders under `/data`, the watched one first and then by name; `mounted: none` if there are none. With `DYADRR_JOBS_DIR`, only `/data` | `info` |
 | `<command> "<input>" "<input>"` (job taken): `analyze`, `merge` or `dovi` and the inputs as in the job, in quotes (JSON) | `info` |
 | `exit code 0` | `info` |
 | `exit code <n>` with `n` other than 0, with `code`; for an error (`decision` `error`) `exit code <n>: <message>`, with the first line of the report message | `warn` |
@@ -240,7 +265,8 @@ dyadrr-runner: 3f2a…: exit code 30: /data/seeding/Film/Film.mkv: seeding is no
 - **Without the watched folder**, or with the folder read-only, the runner
   doesn't start (`error: /data/watch is missing: …` or `… is not writable:
   mount the watched folder read-write`) and the lines go only to stderr: the
-  job folder isn't written.
+  job folder isn't written. The same with `DYADRR_JOBS_DIR`, if the job folder
+  can't be created or written (`error: <folder> is not writable (<error>): …`).
 
 ## In Wayfinderr's Compose
 
@@ -254,6 +280,7 @@ dyadrr-runner: 3f2a…: exit code 30: /data/seeding/Film/Film.mkv: seeding is no
     volumes:
       - ${MAKEMKV_OUTPUT_DIR:-./makemkv-output}:/data/watch
       - ${DOWNLOADS_DIR:-./downloads}:/data/downloads:ro
+      - ${SERIES_DIR:-./series}:/data/series
       - ${SEEDING_DIR:-./seeding}:/data/seeding:ro
 ```
 

@@ -136,6 +136,11 @@ downloads (ro), seeding (ro)`), in Wayfinderr's **Logs** page (source
 is mounted read-only (`:ro`): the runner writes jobs, temporary files and the
 final file there. Remove `:ro` from the `/data/watch` mount.
 
+**`INPUT_UNREADABLE` with `there is no folder … in /data`.** With [a single
+folder](container.md#a-single-folder) mounted as `/data`, the file is in a
+subfolder that isn't there: usually Dyadrr and Wayfinderr mount two different
+folders of the host.
+
 **`TOOL_MISSING` or `TOOL_TOO_OLD`.** mkvmerge, ffprobe or ffmpeg are missing,
 or too old ([Installation](installation.md#requirements)). `dovi` also needs
 dovi_tool. It doesn't happen with the Docker image.
@@ -150,7 +155,8 @@ with the report attached (without the personal paths, if you prefer).
 ## Wayfinderr and Docker
 
 **The runner doesn't take the jobs.** The watched folder must be mounted on
-`/data/watch`; the runner rewrites `dyadrr.alive` every 5 seconds in the job
+`/data/watch`, or with [a single folder](container.md#a-single-folder)
+`DYADRR_JOBS_DIR` must be the folder Wayfinderr writes the jobs in; the runner rewrites `dyadrr.alive` every 5 seconds in the job
 folder, and its lines are in `dyadrr.runner.jsonl` ([Container](container.md)).
 
 **The files written belong to root.** The container runs as root: with the

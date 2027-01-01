@@ -96,6 +96,7 @@ the `merge` profile:
     volumes:
       - ${MAKEMKV_OUTPUT_DIR:-./makemkv-output}:/data/watch
       - ${DOWNLOADS_DIR:-./downloads}:/data/downloads:ro
+      - ${SERIES_DIR:-./series}:/data/series
       - ${SEEDING_DIR:-./seeding}:/data/seeding:ro
 ```
 
@@ -106,7 +107,7 @@ docker compose --profile merge up -d dyadrr
 To check that it runs: the runner rewrites `dyadrr.alive` every 5 seconds in
 the job folder, and its lines are in `docker compose logs dyadrr` and in
 `dyadrr.runner.jsonl`. The second line lists the mounted folders, for example
-`mounted: watch (rw), downloads (ro), seeding (ro)`: every folder Wayfinderr
+`mounted: watch (rw), downloads (ro), seeding (ro), series (rw)`: every folder Wayfinderr
 passes files from must be there ([FAQ](faq.md)).
 
 ### Compose variables
@@ -118,11 +119,13 @@ They go in the `.env` file next to the Compose.
 | `DYADRR_TAG` | `latest` | The image tag: a version to stay put |
 | `MAKEMKV_OUTPUT_DIR` | `./makemkv-output` | Wayfinderr's watched folder, mounted writable on `/data/watch`: held rips, final files, jobs |
 | `DOWNLOADS_DIR` | `./downloads` | The downloads, mounted read-only on `/data/downloads` |
+| `SERIES_DIR` | `./series` | The WEB-DL episodes, mounted writable on `/data/series`: `dovi` joins the two versions of an episode there (TehMaat/wayfinderr#238) |
 | `SEEDING_DIR` | `./seeding` | The films published locally, where they are being seeded, mounted read-only on `/data/seeding` (TehMaat/wayfinderr#86) |
 
 The merge choices and the rips after the merge are passed by Wayfinderr in
 every job file, from its settings: the `DYADRR_*` variables of the command line
-aren't needed in the Compose.
+aren't needed in the Compose. `DYADRR_JOBS_DIR` belongs to the runner: it is only
+needed when mounting [a single folder](container.md#a-single-folder).
 
 ## From source
 
