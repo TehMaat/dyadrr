@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative as systemRelative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ERROR_CODES, REFUSAL_CODES, WARNING_CODES, exitCodeFor } from '../src/codes.js';
 import { CHOICES, CHOICE_NAMES } from '../src/choices.js';
@@ -14,6 +14,9 @@ import { INPUTS_OPTION } from '../src/cli.js';
 import { RUNNER } from '../src/runner.js';
 import { VIDEO_CHECK } from '../src/video.js';
 import { PAIR_CATEGORIES, PAIR_KEYS, PHASE1_CATEGORIES, SUMMARY_FIELDS, VERDICTS } from '../src/pairs.js';
+
+/** Come nei documenti: con / anche su Windows. */
+const relative = (from: string, to: string) => systemRelative(from, to).replaceAll('\\', '/');
 
 // I test girano da build/test/.
 const ROOT = resolve(__dirname, '..', '..');

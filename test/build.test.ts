@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -28,6 +28,7 @@ import { DEFAULT_TOOLS } from '../src/tools.js';
 import { verifyBuild } from '../src/verify.js';
 import { run, runAsync, settle, tempDir } from './helpers/mkv.js';
 import { laceTrack } from './helpers/lacing.js';
+import { fakeProgram } from './helpers/program.js';
 import { writeSup } from './helpers/pgs.js';
 
 // Costruzione su MKV veri, generati al volo (studio §6, §7; §15, 1a). Il
@@ -110,6 +111,9 @@ before(async () => {
       '--language', '0:ita', p('ita-full.ass'),
     ]),
   ]);
+  // Su Windows due mkvmerge lanciati nello stesso istante danno gli stessi UID
+  // ai sottotitoli, che nei .sup non ne hanno: due film veri non nascono insieme.
+  await runAsync('mkvpropedit', ['-q', p('reference.mkv'), '--edit', 'track:3', '--set', 'track-uid=1003', '--edit', 'track:4', '--set', 'track-uid=1004']);
   reference = await readInput(settle(p('reference.mkv')), { calibration: cal });
   donor = await readInput(settle(p('donor.mkv')), { calibration: cal });
   textDonor = await readInput(settle(p('text-donor.mkv')), { calibration: cal });
@@ -498,10 +502,10 @@ test('NO_SPACE: con un disco piccolo ci si ferma prima di scrivere', async () =>
 
 /** Un mkvmerge finto: lancia quello vero, poi aggiunge `extra` all'uscita ed esce con `exit`. */
 function wrapper(name: string, extra: string, exit: number, real = true): string {
-  const path = p(name);
-  writeFileSync(path, `#!/bin/sh\n${real ? 'mkvmerge "$@" || exit $?\n' : ''}echo '${extra}'\nexit ${exit}\n`);
-  chmodSync(path, 0o755);
-  return path;
+  return fakeProgram(dir, name, `
+const code = ${real} ? real('mkvmerge') : 0;
+if (code === 0) console.log(${JSON.stringify(extra)});
+process.exitCode = code || ${exit};`);
 }
 
 test('MKVMERGE_WARNING: mkvmerge esce con 1, il file si accetta e ogni avviso va nel report', async () => {

@@ -107,6 +107,25 @@ dentro tutte quelle di lavoro, con i nomi che si vogliono. La variabile
 Wayfinderr la userà con TehMaat/wayfinderr#284. Senza la variabile non cambia
 niente.
 
+### Senza Docker
+
+Il runner gira anche direttamente sul sistema, per esempio su Windows. Ogni
+cartella condivisa ha allora il suo percorso, con `--folder`:
+
+```powershell
+dyadrr-runner --folder watch=D:\Film --folder downloads=E:\Download
+```
+
+- `watch` è la cartella sorvegliata di Wayfinderr e ci vuole sempre; i job
+  stanno lì dentro, in `.wayfinderr/dyadrr/jobs/`. I percorsi sono assoluti.
+- I nomi sono quelli dei percorsi nei job (`downloads/Film/Film.mkv`): i job
+  non cambiano. Un nome che non c'è è `BAD_ARGUMENTS`.
+- `--data` non si usa insieme, e `DYADRR_JOBS_DIR` non vale.
+- Il report riporta i percorsi veri (`D:\Film\…`).
+- Su Windows non ci sono segnali: il runner chiede a Dyadrr di fermarsi con un
+  messaggio, con lo stesso effetto (`cancelled`, uscita 50, nessun temporaneo).
+  Se il runner viene chiuso a forza, Dyadrr si ferma da solo.
+
 ## File della cartella dei job
 
 | File | Chi lo scrive | Cosa contiene |

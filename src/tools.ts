@@ -1,7 +1,10 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcessByStdio } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Readable, Writable } from 'node:stream';
 import { DyadrrError } from './codes.js';
 
 // Programmi esterni (studio §13): mkvmerge, ffprobe e ffmpeg si lanciano come
@@ -217,7 +220,8 @@ export const withoutGuiLines = (text: string): string =>
 /**
  * Il video grezzo di un MKV (`mkvextract`) sull'ingresso di un altro
  * programma, senza scriverlo su disco. Passa da una FIFO nella cartella
- * temporanea del sistema (una cartella di rete può non averne): `mkvextract`
+ * temporanea del sistema (una cartella di rete può non averne), o su Windows
+ * da una named pipe (`runOnPipe`): `mkvextract`
  * non scrive su stdout, e `ffmpeg -bsf hevc_mp4toannexb` ripeterebbe VPS, SPS
  * e PPS prima di ogni fotogramma chiave. Restituisce l'esito dei due; con
  * `onPercent`, dice anche quanto file ha letto mkvextract.
@@ -231,45 +235,89 @@ export async function runToolOnTrack(
   options: RunOptions & { onPercent?: ((percent: number) => void) | undefined } = {},
 ): Promise<{ extract: ExitedTool; tool: ExitedTool }> {
   options.signal?.throwIfAborted();
+  if (process.platform === 'win32') return runOnPipe(paths, file, trackId, tool, args, options);
   const dir = await mkdtemp(join(tmpdir(), 'dyadrr-'));
   const fifo = join(dir, 'video');
   try {
     await new Promise<void>((resolve, reject) => {
       execFile('mkfifo', [fifo], (error) => (error ? reject(new DyadrrError('TOOL_MISSING', `mkfifo failed: ${error.message}`)) : resolve()));
     });
-    return await new Promise((resolve, reject) => {
+    return await bothEnds(paths, tool, [
+      spawn(paths.mkvextract, extractArguments(file, trackId, fifo, options), { stdio: ['ignore', 'pipe', 'pipe'], signal: options.signal }),
       // Il lettore apre la FIFO da una shell: aperta qui bloccherebbe Node finché non c'è chi scrive.
-      const children = [
-        spawn(paths.mkvextract, [options.onPercent ? '--gui-mode' : '-q', file, 'tracks', `${trackId}:${fifo}`], { stdio: ['ignore', 'pipe', 'pipe'], signal: options.signal }),
-        spawn('sh', ['-c', 'f=$1; shift; exec "$@" < "$f"', 'sh', fifo, paths[tool], ...args], { stdio: ['ignore', 'pipe', 'pipe'], signal: options.signal }),
-      ] as const;
-      const names = ['mkvextract', tool] as const;
-      const results: (ExitedTool | null)[] = [null, null];
-      children.forEach((child, i) => {
-        const text: Buffer[] = [];
-        // mkvextract scrive gli errori su stdout
-        child.stdout.on('data', (d: Buffer) => text.push(d));
-        child.stderr.on('data', (d: Buffer) => text.push(d));
-        if (i === 0 && options.onPercent) child.stdout.on('data', guiPercents(options.onPercent));
-        const other = children[1 - i]!;
-        child.on('error', (error: NodeJS.ErrnoException) => {
-          other.kill();
-          reject(options.signal?.aborted ? options.signal.reason : spawnError(paths, names[i]!, error.code ?? String(error)));
-        });
-        child.on('close', (code) => {
-          if (options.signal?.aborted) return;
-          const said = Buffer.concat(text).toString('utf8');
-          results[i] = { stderr: i === 0 && options.onPercent ? withoutGuiLines(said) : said, exitCode: code };
-          // Chi resta aspetterebbe per sempre l'altro capo della FIFO.
-          if (code !== 0) other.kill();
-          if (results[0] && results[1]) resolve({ extract: results[0], tool: results[1] });
-        });
-      });
-    });
+      spawn('sh', ['-c', 'f=$1; shift; exec "$@" < "$f"', 'sh', fifo, paths[tool], ...args], { stdio: ['ignore', 'pipe', 'pipe'], signal: options.signal }),
+    ], options);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 }
+
+type TrackOptions = RunOptions & { onPercent?: ((percent: number) => void) | undefined };
+type TrackResult = { extract: ExitedTool; tool: ExitedTool };
+
+const extractArguments = (file: string, trackId: number, to: string, options: TrackOptions): string[] =>
+  [options.onPercent ? '--gui-mode' : '-q', file, 'tracks', `${trackId}:${to}`];
+
+/** `runToolOnTrack` su Windows: mkvextract scrive su una named pipe, e Node la passa all'altro programma. */
+async function runOnPipe(
+  paths: ToolPaths,
+  file: string,
+  trackId: number,
+  tool: ToolName,
+  args: readonly string[],
+  options: TrackOptions,
+): Promise<TrackResult> {
+  const pipe = `\\\\.\\pipe\\dyadrr-${randomUUID()}`;
+  const server = createServer();
+  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(pipe, resolve));
+  try {
+    const reader = spawn(paths[tool], args, { stdio: ['pipe', 'pipe', 'pipe'], signal: options.signal, windowsHide: true });
+    // Un programma che esce prima della fine: lo dice il suo codice di uscita.
+    reader.stdin.on('error', () => {});
+    let connected = false;
+    server.on('connection', (socket) => {
+      connected = true;
+      socket.on('error', () => reader.stdin.end());
+      socket.pipe(reader.stdin);
+    });
+    const extract = spawn(paths.mkvextract, extractArguments(file, trackId, pipe, options), { stdio: ['ignore', 'pipe', 'pipe'], signal: options.signal, windowsHide: true });
+    // Se non ha mai scritto, chi legge aspetterebbe per sempre.
+    extract.on('close', () => connected || reader.stdin.end());
+    return await bothEnds(paths, tool, [extract, reader], options);
+  } finally {
+    server.close();
+  }
+}
+
+/** Aspetta mkvextract e il programma che legge da lui, e ne raccoglie gli esiti. */
+function bothEnds(paths: ToolPaths, tool: ToolName, children: readonly [TrackChild, TrackChild], options: TrackOptions): Promise<TrackResult> {
+  return new Promise((resolve, reject) => {
+    const names = ['mkvextract', tool] as const;
+    const results: (ExitedTool | null)[] = [null, null];
+    children.forEach((child, i) => {
+      const text: Buffer[] = [];
+      // mkvextract scrive gli errori su stdout
+      child.stdout.on('data', (d: Buffer) => text.push(d));
+      child.stderr.on('data', (d: Buffer) => text.push(d));
+      if (i === 0 && options.onPercent) child.stdout.on('data', guiPercents(options.onPercent));
+      const other = children[1 - i]!;
+      child.on('error', (error: NodeJS.ErrnoException) => {
+        other.kill();
+        reject(options.signal?.aborted ? options.signal.reason : spawnError(paths, names[i]!, error.code ?? String(error)));
+      });
+      child.on('close', (code) => {
+        if (options.signal?.aborted) return;
+        const said = Buffer.concat(text).toString('utf8');
+        results[i] = { stderr: i === 0 && options.onPercent ? withoutGuiLines(said) : said, exitCode: code };
+        // Chi resta aspetterebbe per sempre l'altro capo.
+        if (code !== 0) other.kill();
+        if (results[0] && results[1]) resolve({ extract: results[0], tool: results[1] });
+      });
+    });
+  });
+}
+
+type TrackChild = ChildProcessByStdio<Writable | null, Readable, Readable>;
 
 export interface MkvmergeVersion {
   major: number;

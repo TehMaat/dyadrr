@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
@@ -6,6 +5,7 @@ import { loadCalibration, type Calibration, type CalibrationName } from './calib
 import { writeOutcomeReport } from './cli.js';
 import { DyadrrError, EXIT_CODES, exitCodeFor, type Decision } from './codes.js';
 import { isConfident, type AnchorOutcome, type ContradictionShape, type Match } from './decision.js';
+import { launchDyadrr } from './launch.js';
 import { parseOriginalLanguage } from './languages.js';
 import { CONTENT_MARGIN_DB, bestPair, type TrackPair } from './measure.js';
 import { REPORT_FORMAT, dyadrrVersion, type Report } from './report.js';
@@ -1127,27 +1127,19 @@ export async function runPairs(o: PairsOptions): Promise<number> {
  * con il solo esito, come il runner (§14.1).
  */
 async function analyze(argv: string[], files: string[], file: (ext: string) => string, cwd: string, o: PairsOptions): Promise<void> {
-  const [command, ...args] = o.dyadrr ?? [process.execPath, join(__dirname, 'bin.js')];
   const startedAt = new Date();
   // In un gruppo di processi proprio: il Ctrl-C di un terminale arriva a
   // tutto il gruppo, e con il SIGTERM di `stop` Dyadrr riceverebbe due
   // segnali, che lo fanno uscire senza report (§10).
-  const child = spawn(command!, [...args, ...argv], {
+  const { child, stop } = launchDyadrr([...(o.dyadrr ?? [process.execPath, join(__dirname, 'bin.js')]), ...argv], {
     cwd,
     env: o.env ?? process.env,
-    stdio: ['ignore', 'ignore', 'pipe'],
     detached: true,
   });
   const logStream = createWriteStream(file('log'));
   const logged = new Promise<void>((done) => logStream.on('close', () => done()));
-  child.stderr.pipe(logStream);
+  child.stderr!.pipe(logStream);
 
-  let stopped = false;
-  const stop = () => {
-    if (stopped || child.exitCode !== null || child.signalCode !== null) return;
-    stopped = true;
-    child.kill('SIGTERM');
-  };
   o.signal?.addEventListener('abort', stop);
   const end = await new Promise<{ code: number | null; signal: NodeJS.Signals | null; error?: Error }>((done) => {
     child.on('error', (error) => done({ code: null, signal: null, error }));

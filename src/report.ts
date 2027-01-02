@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import type { Build } from './build.js';
 import type { Calibration } from './calibration.js';
@@ -9,6 +9,7 @@ import type { CreditsMeasure } from './credits.js';
 import type { AlternateMeasure, Check, DecisionReport, EndingReport, Match, Warning } from './decision.js';
 import type { DoviSection } from './dovi.js';
 import type { Explanation, Summary } from './explain.js';
+import { replaceFile } from './files.js';
 import type { Fingerprint, InputFile } from './inputs.js';
 import type { MeasuredTransferProbe, Measurement, TransferCandidate, PairAnalysis, PairTrial, TrackPair } from './measure.js';
 import type { Plan, PlanChoice } from './plan.js';
@@ -340,7 +341,7 @@ export async function writeReport(path: string, report: Report): Promise<void> {
   const temp = join(dirname(path), `.${basename(path)}.${process.pid}.tmp`);
   try {
     await writeFile(temp, `${JSON.stringify(ordered, null, 2)}\n`);
-    await rename(temp, path);
+    await replaceFile(temp, path);
   } catch (e) {
     await rm(temp, { force: true });
     throw e;

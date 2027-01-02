@@ -4,6 +4,13 @@ Every notable change of Dyadrr, one section per version, newest first. Versions 
 
 ## [Unreleased]
 
+## [0.45.0] - 2027-01-02
+
+### New
+
+- **Windows without Docker**: `analyze`, `merge`, `dovi` and the job runner now work on Windows, with ffmpeg, MKVToolNix and dovi_tool in the `PATH`. Cancelling a job, or stopping the runner, closes Dyadrr cleanly there too: no program left running, no temporary files left (#96).
+- **`dyadrr-runner --folder <name>=<path>`**: gives each shared folder its own path, for example `--folder watch=D:\Films --folder downloads=E:\Downloads`, instead of subfolders of `/data`. With Docker nothing changes (#96).
+
 ## [0.44.0] - 2027-01-01
 
 ### New

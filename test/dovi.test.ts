@@ -1,6 +1,6 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runCli } from '../src/cli.js';
 import {
@@ -22,6 +22,7 @@ import type { Report } from '../src/report.js';
 import { DEFAULT_TOOLS, checkDoviTools, parseDoviToolVersion, type ToolPaths } from '../src/tools.js';
 import { FPS, doviFile, frameCount, hasDoviTool, hdr10File, shortCalibration, shots } from './helpers/dovi.js';
 import { run, tempDir, writtenByFfmpeg } from './helpers/mkv.js';
+import { fakeProgram } from './helpers/program.js';
 
 const dir = tempDir();
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -160,12 +161,7 @@ test('il remux rimette lingua, nome, flag e colori del contenitore, e l\'ordine 
 test('dovi_tool: versione, TOOL_MISSING e TOOL_TOO_OLD', async () => {
   assert.deepEqual(parseDoviToolVersion('dovi_tool 2.3.4\n'), [2, 3, 4]);
   assert.equal(parseDoviToolVersion('altro 2.3.4'), null);
-  const fake = (name: string, text: string) => {
-    const path = join(dir, name);
-    writeFileSync(path, `#!/bin/sh\necho '${text}'\n`);
-    chmodSync(path, 0o755);
-    return path;
-  };
+  const fake = (name: string, text: string) => fakeProgram(dir, name, `console.log(${JSON.stringify(text)});`);
   const code = (wanted: string) => (e: unknown) => (e as { code?: string }).code === wanted;
   await assert.rejects(checkDoviTools({ ...DEFAULT_TOOLS, dovi_tool: join(dir, 'missing') }), code('TOOL_MISSING'));
   await assert.rejects(checkDoviTools({ ...DEFAULT_TOOLS, dovi_tool: fake('impostor', 'ciao') }), code('TOOL_MISSING'));
@@ -342,9 +338,7 @@ test('luminosità lontana e bande che cambiano: DOVI_MASTER_DIFFERS e DOVI_BARS_
 
 test('se il file finale non è quello previsto: VERIFY_FAILED, e nessun file', onFiles, async () => {
   // Un mkvmerge che cambia il titolo quando scrive.
-  const wrapper = join(dir, 'mkvmerge-title');
-  writeFileSync(wrapper, '#!/bin/sh\ncase "$1" in\n  -J|--version) exec mkvmerge "$@";;\n  *) exec mkvmerge --title Altro "$@";;\nesac\n');
-  chmodSync(wrapper, 0o755);
+  const wrapper = fakeProgram(dir, 'mkvmerge-title', `process.exitCode = real('mkvmerge', ['-J', '--version'].includes(args[0]) ? args : ['--title', 'Altro', ...args]);`);
   const [a, b] = await Promise.all([video(), p5()]);
   const { code, output, report } = await dovi('broken', [a, b], [], { ...DEFAULT_TOOLS, mkvmerge: wrapper });
   assert.equal(code, 40);
@@ -358,9 +352,7 @@ test('se il file finale non è quello previsto: VERIFY_FAILED, e nessun file', o
 test('annullato durante la lettura del Dolby Vision: CANCELLED, niente avanzi', onFiles, async () => {
   const [a, b] = await Promise.all([video(), p5()]);
   const controller = new AbortController();
-  const slow = join(dir, 'dovi-slow');
-  writeFileSync(slow, '#!/bin/sh\ncase "$1" in\n  --version) exec dovi_tool "$@";;\n  *) exec sleep 30;;\nesac\n');
-  chmodSync(slow, 0o755);
+  const slow = fakeProgram(dir, 'dovi-slow', `if (args[0] === '--version') process.exitCode = real('dovi_tool'); else setTimeout(() => {}, 30_000);`);
   setTimeout(() => controller.abort(new Error('basta')), 1500);
   const { code, output, report } = await dovi('stopped', [a, b], [], { ...DEFAULT_TOOLS, dovi_tool: slow }, controller.signal);
   assert.equal(code, 50);

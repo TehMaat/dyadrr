@@ -142,6 +142,17 @@ Su macOS con Homebrew:
 brew install node@22 ffmpeg mkvtoolnix
 ```
 
+Su Windows servono nel `PATH` i file `.exe` di ffmpeg 6.1, MKVToolNix e
+dovi_tool. Questo script li scarica, alle versioni provate e con l'impronta
+controllata:
+
+```powershell
+powershell -File scripts\install-windows-tools.ps1 C:\dyadrr-tools
+```
+
+Il runner senza Docker vuole il percorso di ogni cartella: [Senza
+Docker](container.md#senza-docker).
+
 Poi:
 
 ```bash

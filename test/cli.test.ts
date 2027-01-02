@@ -9,6 +9,7 @@ import { CancelledError } from '../src/codes.js';
 import { readInput } from '../src/inputs.js';
 import { PROGRESS_PHASES, REPORT_FIELDS, REPORT_FORMAT, reportDestination, type Report } from '../src/report.js';
 import { runAsync, settle, tempDir } from './helpers/mkv.js';
+import { WINDOWS } from './helpers/program.js';
 
 // Riga di comando e report (studio §10–11) su MKV veri, generati al volo. Il
 // "film" sono 60 s di rumore rosa in 5.1, un rumore diverso per canale. Il
@@ -536,7 +537,7 @@ test('CANCELLED: un segnale di stop durante il merge o durante l\'analisi; tempo
   assert.deepEqual(reasons(a), ['CANCELLED']);
   assert.equal(a.report!.measurement, null);
   // Senza --report il nome viene da modalità e ora.
-  assert.match(a.stdout, /\/dyadrr-analyze-\d{8}T\d{6}Z\.json\n$/);
+  assert.match(a.stdout, /[\\/]dyadrr-analyze-\d{8}T\d{6}Z\.json\n$/);
 });
 
 test('report: un annullamento o un errore non sostituiscono il report di un\'esecuzione finita', async () => {
@@ -551,7 +552,7 @@ test('report: un annullamento o un errore non sostituiscono il report di un\'ese
   const cancelled = await cli(['analyze', 'reference.mkv', 'donor.mkv', '--report', 'kept.json'], { signal: stop.signal });
   assert.equal(cancelled.code, 50, cancelled.stderr);
   assert.equal(readFileSync(p('kept.json'), 'utf8'), kept, 'the finished report is untouched');
-  assert.match(cancelled.stdout, /\/kept-cancelled-\d{8}T\d{6}Z\.json\n$/);
+  assert.match(cancelled.stdout, /[\\/]kept-cancelled-\d{8}T\d{6}Z\.json\n$/);
   assert.equal(cancelled.report!.decision, 'cancelled');
   assert.equal(cancelled.report!.arguments.report, cancelled.stdout.trim());
   assert.match(cancelled.stderr, /kept\.json is of a finished run and is not overwritten: this report is .*kept-cancelled-/);
@@ -559,13 +560,13 @@ test('report: un annullamento o un errore non sostituiscono il report di un\'ese
   const error = await cli(['analyze', 'reference.mkv', '--report', 'kept.json']);
   assert.equal(error.code, 30);
   assert.equal(readFileSync(p('kept.json'), 'utf8'), kept);
-  assert.match(error.stdout, /\/kept-error-\d{8}T\d{6}Z\.json\n$/);
+  assert.match(error.stdout, /[\\/]kept-error-\d{8}T\d{6}Z\.json\n$/);
   assert.deepEqual(reasons(error), ['BAD_ARGUMENTS']);
 
   // Con --progress json stderr resta fatto di sole righe JSON: basta stdout.
   const quiet = await cli(['analyze', 'reference.mkv', 'donor.mkv', '--report', 'kept.json', '--progress', 'json'], { signal: stop.signal });
   assert.equal(quiet.code, 50);
-  assert.match(quiet.stdout, /\/kept-cancelled-/);
+  assert.match(quiet.stdout, /[\\/]kept-cancelled-/);
   assert.deepEqual(quiet.events.map((e) => e.event), ['end']);
 
   // Un report che non conclude si sostituisce, anche con un altro che non conclude.
@@ -744,7 +745,7 @@ test('riga di comando: rifiuto con uscita 20, OUTPUT_EXISTS prima di leggere gli
   assert.deepEqual(exists.report!.inputs, [null, null]);
 });
 
-test('processo: SIGTERM durante l\'analisi dà il report "cancelled" e l\'uscita 50; --version', async () => {
+test('processo: SIGTERM durante l\'analisi dà il report "cancelled" e l\'uscita 50; --version', { skip: WINDOWS && 'no signals on Windows' }, async () => {
   const bin = resolve(__dirname, '..', 'src', 'bin.js');
   const node = (args: string[]) => spawn(process.execPath, [bin, ...args], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
 

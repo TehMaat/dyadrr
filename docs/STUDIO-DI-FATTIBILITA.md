@@ -1,6 +1,6 @@
 # Dyadrr: studio di fattibilità
 
-Stato: bozza 0.57, gennaio 2027.
+Stato: bozza 0.58, gennaio 2027.
 
 I film delle prove reali hanno un titolo di fantasia al posto di quello vero ([nomi](it/README.md#nomi)); le misure sono quelle reali.
 
@@ -1176,6 +1176,7 @@ Il protocollo di §14 visto dal runner. Wayfinderr ne scrive l'altra metà (§15
   - Il report riporta i percorsi del container (`/data/watch/…`): Wayfinderr fa il cammino inverso. `--expect` non confronta i percorsi (§10), quindi un report di analyze resta valido anche se cambia il punto di montaggio.
 - **Cartella dei job:** `/data/watch/.wayfinderr/dyadrr/jobs/`. Il runner la crea se manca.
 - **Una cartella sola (0.57, TehMaat/dyadrr#117).** Wayfinderr può montare come `/data` una sola cartella dell'host, con dentro quelle di lavoro e i nomi scelti dall'utente. La variabile `DYADRR_JOBS_DIR` dà allora la cartella dei job (`/data/.wayfinderr/dyadrr/jobs`), e `/data/watch` non serve. I percorsi nei job non cambiano: relativi a `/data`, con una sottocartella come primo elemento. All'avvio la riga `mounted:` dice solo `/data`, perché le sottocartelle possono essere tante e non c'entrare. Senza la variabile tutto resta com'era.
+- **Senza Docker (0.58, TehMaat/dyadrr#96).** Su Windows il runner gira direttamente sul sistema, installato con Wayfinderr (TehMaat/wayfinderr#199), e le cartelle stanno dove le ha l'utente, anche su dischi diversi. `--folder <nome>=<percorso>`, ripetibile, dà il percorso di ognuna al posto di `/data/<nome>`; `watch` ci vuole sempre, e `--data` e `DYADRR_JOBS_DIR` non valgono. I job non cambiano. Niente collegamenti tra cartelle al posto dell'opzione: una disinstallazione che li segue può cancellare i film.
 - **Il file `<id>.job`.**
   - `<id>`: da 1 a 64 tra lettere ASCII, cifre, `-` e `_`, che comincia con una lettera o una cifra. Wayfinderr usa id che non si ripetono (per esempio un UUID). Un file con un altro nome si ignora: è il nome temporaneo con cui Wayfinderr lo scrive, prima di rinominarlo.
   - UTF-8, una riga `chiave=valore` per riga: la chiave è quello che precede il primo `=`, il valore tutto il resto, spazi compresi. Le righe vuote si ignorano, un CR in fondo alla riga si toglie.
@@ -1203,6 +1204,8 @@ Il protocollo di §14 visto dal runner. Wayfinderr ne scrive l'altra metà (§15
   5. **`<id>.cancel`**, controllato ogni secondo: il runner manda SIGTERM a Dyadrr **una volta sola**, perché un secondo segnale lo farebbe uscire senza pulizia (§10). Il contenuto non conta; un `.cancel` dopo la fine non fa niente.
   6. **Fine:** `<id>.json` è il report di Dyadrr. Se Dyadrr finisce senza report (crash di Node, ucciso), il runner ne scrive uno con il solo esito: `INTERRUPTED` se un segnale l'ha ucciso, `INTERNAL` altrimenti. Poi **`<id>.exit`**: il codice di uscita (§12) e un a capo, con un nome temporaneo e una rinomina. **`.exit` è sempre l'ultimo file, e quando c'è c'è anche `.json`**: Wayfinderr aspetta solo lui.
   7. Il runner non cancella mai i file di un lavoro: li cancella Wayfinderr dopo aver letto `.exit`, `.cancel` compreso.
+- **Lo stop su Windows (0.58).** Lì non ci sono segnali: fermare un processo lo chiude di colpo, senza pulizia e con ffmpeg o mkvmerge ancora accesi. Il runner (e `dyadrr-pairs`) lancia allora Dyadrr con un canale tra i due processi Node e ci manda un messaggio, che vale il SIGTERM: report `cancelled`, uscita 50. Se il canale si chiude perché il runner è morto, Dyadrr si ferma allo stesso modo, così un servizio chiuso a forza non lascia un merge acceso. Su Linux resta il segnale.
+  - Un file ancora aperto su Windows non si cancella né si sostituisce: la pulizia dei temporanei e le scritture con rinomina riprovano per circa 5 s.
 - **Runner fermato** (`docker stop`, che manda SIGTERM all'init, §14.2): con un lavoro in corso il runner manda SIGTERM a Dyadrr, aspetta il report `cancelled` (50), scrive `.exit` ed esce. Fermare il container vuol dire annullare il lavoro. Docker aspetta 10 s prima di SIGKILL: di norma bastano, ma il Compose dà `stop_grace_period: 30s`. Un secondo segnale fa uscire il runner subito.
 - **All'avvio, i `.run` senza `.exit`:** il container è stato fermato di colpo (SIGKILL, memoria esaurita, corrente) mentre il lavoro andava. Non si rilanciano: potrebbe essere proprio quel lavoro a far cadere il container, e un merge si ripete solo con una conferma nella GUI.
   - Se c'è `<id>.json`, Dyadrr aveva finito: `.exit` si ricava dal report.
@@ -1900,3 +1903,8 @@ Restano aperti, per la fase 2: le categorie `non-english` e `two-discs`; un `dub
   - **Perché:** tra mount separati spostare un file vuol dire copiarlo; con una radice sola è una rinomina, e i nomi delle cartelle li sceglie Wayfinderr nelle sue impostazioni.
   - **Perché una variabile:** riconoscere da soli la disposizione non è sicuro, il runner può partire prima che Wayfinderr crei la sua cartella. Così un'immagine nuova va anche con il Compose vecchio.
   - **Cosa cambia in cambio:** i download e i film in seeding non sono più protetti da un mount in sola lettura. Dyadrr non sovrascrive mai un file e cancella gli ingressi solo con `inputs=delete`, che Wayfinderr non usa.
+- **0.58:** Dyadrr su Windows senza Docker (§14.1, TehMaat/dyadrr#96, dalla 0.45.0), per l'installatore di Wayfinderr (TehMaat/wayfinderr#199).
+  - **Cosa cambia:** lo stop con un messaggio invece del segnale, `--folder`, e in `dovi` una named pipe al posto della FIFO.
+  - **ffmpeg:** resta la 6.1, quella su cui è provato il metodo; su Windows la 6.1.1. Con la 8.0 il video HDR10 dei test si legge SDR.
+  - **CI:** la suite gira anche su Windows, con i programmi veri.
+  - **Cosa non cambia:** il metodo, la taratura, i job, i report e tutto quello che succede su Linux.

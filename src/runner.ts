@@ -1,12 +1,13 @@
-import { spawn } from 'node:child_process';
 import { constants, createWriteStream } from 'node:fs';
 import { access, appendFile, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CHOICES, CHOICE_NAMES } from './choices.js';
 import { VIDEO_CHECK } from './video.js';
 import { INPUTS_OPTION, writeOutcomeReport, type Outcome } from './cli.js';
 import { DyadrrError, exitCodeFor, type ErrorCode } from './codes.js';
+import { replaceFile } from './files.js';
+import { launchDyadrr } from './launch.js';
 import { dyadrrVersion, isMode, type Mode, type Report } from './report.js';
 
 // Il runner dei file job (studio §14.1): nel container prende i lavori che
@@ -25,6 +26,8 @@ export const RUNNER = {
   watch: 'watch',
   /** La cartella dei job, rispetto a `dataDir`, senza `jobsEnv`. */
   jobs: 'watch/.wayfinderr/dyadrr/jobs',
+  /** La stessa, rispetto alla cartella sorvegliata (con `--folder`). */
+  jobsInWatch: '.wayfinderr/dyadrr/jobs',
   /** La variabile con la cartella dei job, per una sola cartella montata come `dataDir` (#117). */
   jobsEnv: 'DYADRR_JOBS_DIR',
   alive: 'dyadrr.alive',
@@ -120,16 +123,47 @@ export function parseJob(text: string): Job {
   return { command, inputs, options };
 }
 
+/** Le cartelle condivise per nome, con il loro percorso. */
+export type SharedFolders = ReadonlyMap<string, string>;
+
 /**
- * Un percorso del job nel container: relativo a `dataDir`, con `/`, senza
- * elementi vuoti, `.` o `..`; altrimenti `BAD_ARGUMENTS`.
+ * Legge `--folder <nome>=<percorso>`: nomi senza `/`, mai ripetuti, percorsi
+ * assoluti, e la cartella sorvegliata tra loro. Un errore è una frase.
  */
-export function dataPath(dataDir: string, path: string): string {
+export function parseFolders(values: readonly string[]): SharedFolders {
+  const folders = new Map<string, string>();
+  for (const value of values) {
+    const eq = value.indexOf('=');
+    const name = value.slice(0, eq);
+    const path = value.slice(eq + 1);
+    if (eq <= 0 || path === '') throw new Error(`--folder ${value}: use <name>=<path>`);
+    if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u.test(name)) throw new Error(`--folder ${value}: "${name}" is not a folder name`);
+    if (!isAbsolute(path)) throw new Error(`--folder ${value}: the path must be absolute`);
+    if (folders.has(name)) throw new Error(`--folder ${name} is given more than once`);
+    folders.set(name, resolve(path));
+  }
+  if (!folders.has(RUNNER.watch)) throw new Error(`--folder ${RUNNER.watch}=<path> is missing: the watched folder`);
+  return folders;
+}
+
+/** Su Windows anche `\` separa le cartelle, e `:` indica un disco o un flusso. */
+const FOREIGN = sep === '\\' ? /[\\:]/ : null;
+
+/**
+ * Un percorso del job: relativo a `dataDir`, con `/`, senza elementi vuoti,
+ * `.` o `..`; altrimenti `BAD_ARGUMENTS`. Con `folders` il primo elemento è il
+ * nome di una di quelle.
+ */
+export function dataPath(dataDir: string, path: string, folders?: SharedFolders): string {
   const parts = path.split('/');
-  if (parts.some((p) => p === '' || p === '.' || p === '..')) {
+  if (parts.some((p) => p === '' || p === '.' || p === '..' || FOREIGN?.test(p))) {
     throw badJob(`"${path}" is not a path relative to the shared folders (<folder>/…)`);
   }
-  return join(dataDir, ...parts);
+  if (!folders) return join(dataDir, ...parts);
+  const [name, ...rest] = parts;
+  const folder = folders.get(name!);
+  if (folder === undefined || rest.length === 0) throw badJob(`"${path}" is not in a shared folder (--folder): ${[...folders.keys()].join(', ')}`);
+  return join(folder, ...rest);
 }
 
 /** Una cartella in `dataDir`: il nome e se si scrive. */
@@ -141,13 +175,15 @@ export interface MountedFolder {
 /**
  * Le cartelle in `dataDir` (§14.1), quella sorvegliata per prima e poi per
  * nome: scrivibile se il runner ci può scrivere (`access` con `W_OK`, che su
- * un mount `:ro` dà `EROFS`). Nessuna se `dataDir` non si legge.
+ * un mount `:ro` dà `EROFS`). Nessuna se `dataDir` non si legge. Con `shared`,
+ * quelle che ci sono tra loro.
  */
-export async function mountedFolders(dataDir: string): Promise<MountedFolder[]> {
-  const names = await readdir(dataDir).catch(() => [] as string[]);
+export async function mountedFolders(dataDir: string, shared?: SharedFolders): Promise<MountedFolder[]> {
+  const paths = shared
+    ? [...shared]
+    : (await readdir(dataDir).catch(() => [] as string[])).map((name) => [name, join(dataDir, name)] as const);
   const folders: MountedFolder[] = [];
-  for (const name of names) {
-    const path = join(dataDir, name);
+  for (const [name, path] of paths) {
     if (!(await stat(path).catch(() => null))?.isDirectory()) continue;
     folders.push({ name, writable: await access(path, constants.W_OK).then(() => true, () => false) });
   }
@@ -181,15 +217,20 @@ export function jobLine(job: Pick<Job, 'command' | 'inputs'>): string {
  * `dataDir` non ha una cartella: se manca lo dice Dyadrr. Con una sola cartella
  * montata (`singleRoot`) non manca un mount, manca la cartella.
  */
-export async function unmountedInput(job: Pick<Job, 'inputs'>, dataDir: string, singleRoot = false): Promise<DyadrrError | null> {
+export async function unmountedInput(
+  job: Pick<Job, 'inputs'>,
+  dataDir: string,
+  singleRoot = false,
+  folders?: SharedFolders,
+): Promise<DyadrrError | null> {
   for (const input of job.inputs) {
     const parts = input.split('/');
     if (parts.length < 2) continue;
-    const folder = join(dataDir, parts[0]!);
+    const folder = folders ? folders.get(parts[0]!)! : join(dataDir, parts[0]!);
     if ((await stat(folder).catch(() => null))?.isDirectory()) continue;
     return new DyadrrError(
       'INPUT_UNREADABLE',
-      `${dataPath(dataDir, input)}: ${singleRoot ? `there is no folder ${parts[0]} in ${dataDir}` : `${parts[0]} is not mounted in this container (${folder})`}`,
+      `${dataPath(dataDir, input, folders)}: ${folders ? `the shared folder ${parts[0]} is missing (${folder})` : singleRoot ? `there is no folder ${parts[0]} in ${dataDir}` : `${parts[0]} is not mounted in this container (${folder})`}`,
     );
   }
   return null;
@@ -205,11 +246,11 @@ export function exitLine(code: number, report: Pick<Report, 'decision' | 'reason
 }
 
 /** Gli argomenti della riga di comando per un job, con il report e `--progress json` del runner. */
-export function jobArguments(job: Job, dataDir: string, reportPath: string): string[] {
-  const value = (key: string, v: string) => (PATH_KEYS.includes(key) ? dataPath(dataDir, v) : v);
+export function jobArguments(job: Job, dataDir: string, reportPath: string, folders?: SharedFolders): string[] {
+  const value = (key: string, v: string) => (PATH_KEYS.includes(key) ? dataPath(dataDir, v, folders) : v);
   return [
     job.command,
-    ...job.inputs.map((p) => dataPath(dataDir, p)),
+    ...job.inputs.map((p) => dataPath(dataDir, p, folders)),
     ...job.options.map(([key, v]) => `--${key}=${value(key, v)}`),
     `--report=${reportPath}`,
     '--progress=json',
@@ -228,7 +269,7 @@ async function writeAtomic(path: string, text: string): Promise<void> {
   const temp = join(dirname(path), `.${basename(path)}.${process.pid}.tmp`);
   try {
     await writeFile(temp, text);
-    await rename(temp, path);
+    await replaceFile(temp, path);
   } catch (e) {
     await rm(temp, { force: true });
     throw e;
@@ -257,12 +298,20 @@ export interface RunnerOptions {
    * serve. Senza, o vuota, `RUNNER.jobs`.
    */
   jobsDir?: string;
+  /**
+   * Le cartelle condivise una per una (`--folder <nome>=<percorso>`), al posto
+   * delle sottocartelle di `dataDir`: senza Docker stanno dove le ha l'utente,
+   * anche su dischi diversi. Quella sorvegliata (`RUNNER.watch`) ci vuole.
+   */
+  folders?: SharedFolders;
   /** Il segnale di stop: con un lavoro in corso, Dyadrr riceve SIGTERM e il lavoro si chiude. */
   signal: AbortSignal;
   /** Come si lancia Dyadrr; per default `bin.js` di questo pacchetto con questo Node. */
   dyadrr?: readonly string[];
   /** L'ambiente di Dyadrr; per default quello del runner. */
   env?: NodeJS.ProcessEnv;
+  /** Per i test: ferma Dyadrr come su Windows, con un messaggio (`launch.ts`). */
+  stopChannel?: boolean;
   /**
    * Le righe del log del runner (non dei lavori), per stderr; vanno anche in
    * `dyadrr.runner.jsonl`. Gli errori di quel file arrivano solo qui.
@@ -352,10 +401,12 @@ export async function runRunner(o: RunnerOptions): Promise<void> {
     log({ level: 'info', msg: typeof reason === 'string' ? `${reason}: stopping` : 'stopping' });
   };
   o.signal.addEventListener('abort', stopping, { once: true });
-  const jobs = o.jobsDir ? resolve(o.dataDir, o.jobsDir) : join(o.dataDir, RUNNER.jobs);
+  const jobs = o.folders
+    ? join(o.folders.get(RUNNER.watch)!, RUNNER.jobsInWatch)
+    : o.jobsDir ? resolve(o.dataDir, o.jobsDir) : join(o.dataDir, RUNNER.jobs);
   log({ level: 'info', msg: `dyadrr ${dyadrrVersion()}, jobs in ${jobs}` });
   try {
-    log({ level: 'info', msg: o.jobsDir ? await rootLine(o.dataDir) : mountedLine(await mountedFolders(o.dataDir)) });
+    log({ level: 'info', msg: o.jobsDir && !o.folders ? await rootLine(o.dataDir) : mountedLine(await mountedFolders(o.dataDir, o.folders)) });
     await work(o, jobs, log, file);
     log({ level: 'info', msg: 'stopped' });
   } catch (e) {
@@ -368,13 +419,13 @@ export async function runRunner(o: RunnerOptions): Promise<void> {
 }
 
 /** La cartella sorvegliata c'è e si scrive; poi la cartella dei job, che si crea se manca. */
-async function prepareWatched(dataDir: string, jobs: string): Promise<void> {
-  const watch = join(dataDir, RUNNER.watch);
+async function prepareWatched(dataDir: string, jobs: string, folders?: SharedFolders): Promise<void> {
+  const watch = folders?.get(RUNNER.watch) ?? join(dataDir, RUNNER.watch);
   if (!(await stat(watch).catch(() => null))?.isDirectory()) {
-    throw new Error(`${watch} is missing: mount the watched folder there`);
+    throw new Error(`${watch} is missing: ${folders ? `check --folder ${RUNNER.watch}=…` : 'mount the watched folder there'}`);
   }
   if (!(await access(watch, constants.W_OK).then(() => true, () => false))) {
-    throw new Error(`${watch} is not writable: mount the watched folder read-write`);
+    throw new Error(`${watch} is not writable: ${folders ? 'the runner writes the jobs and the merged files there' : 'mount the watched folder read-write'}`);
   }
   await mkdir(jobs, { recursive: true });
 }
@@ -395,7 +446,8 @@ async function prepareJobs(dataDir: string, jobs: string): Promise<void> {
 
 /** Il corpo del runner, dalla cartella dei job allo stop. */
 async function work(o: RunnerOptions, jobs: string, log: Log, file: RunnerLogFile): Promise<void> {
-  await (o.jobsDir ? prepareJobs : prepareWatched)(o.dataDir, jobs);
+  if (o.jobsDir && !o.folders) await prepareJobs(o.dataDir, jobs);
+  else await prepareWatched(o.dataDir, jobs, o.folders);
   await file.open(jobs);
 
   // Una scrittura alla volta: due insieme userebbero lo stesso nome
@@ -411,7 +463,7 @@ async function work(o: RunnerOptions, jobs: string, log: Log, file: RunnerLogFil
   await alive();
   const timer = setInterval(() => void alive(), o.aliveMs ?? RUNNER.aliveMs);
   try {
-    await recover(jobs, o.dataDir, log);
+    await recover(jobs, o, log);
     const reported = new Set<string>();
     while (!o.signal.aborted) {
       const id = await nextJob(jobs, reported, log);
@@ -424,7 +476,7 @@ async function work(o: RunnerOptions, jobs: string, log: Log, file: RunnerLogFil
 }
 
 /** Mode e file di un job che forse non si legge, per un report scritto dal runner. */
-function salvageJob(text: string, dataDir: string): { mode: Mode | null; files: string[] } {
+function salvageJob(text: string, { dataDir, folders }: Pick<RunnerOptions, 'dataDir' | 'folders'>): { mode: Mode | null; files: string[] } {
   const values = (key: string) => text.split('\n').flatMap((l) => {
     const line = l.endsWith('\r') ? l.slice(0, -1) : l;
     return line.startsWith(`${key}=`) ? [line.slice(key.length + 1)] : [];
@@ -432,7 +484,7 @@ function salvageJob(text: string, dataDir: string): { mode: Mode | null; files: 
   const command = values('command')[0];
   const files = values('input').map((p) => {
     try {
-      return dataPath(dataDir, p);
+      return dataPath(dataDir, p, folders);
     } catch {
       return p;
     }
@@ -445,7 +497,7 @@ function salvageJob(text: string, dataDir: string): { mode: Mode | null; files: 
  * rilanciano: `.exit` dal report se Dyadrr l'aveva scritto, altrimenti un
  * report `INTERRUPTED` (§14.1).
  */
-async function recover(jobs: string, dataDir: string, log: Log): Promise<void> {
+async function recover(jobs: string, o: RunnerOptions, log: Log): Promise<void> {
   const names = new Set(await readdir(jobs));
   for (const name of [...names].sort()) {
     const id = name.slice(0, -'.run'.length);
@@ -460,7 +512,7 @@ async function recover(jobs: string, dataDir: string, log: Log): Promise<void> {
     } else {
       reason = 'INTERRUPTED';
       const text = await readFile(file('run'), 'utf8').catch(() => '');
-      code = await writeOutcomeReport(file('json'), { ...salvageJob(text, dataDir), startedAt: new Date() }, {
+      code = await writeOutcomeReport(file('json'), { ...salvageJob(text, o), startedAt: new Date() }, {
         decision: 'error',
         code: 'INTERRUPTED',
         message: 'the job was interrupted: the container stopped while Dyadrr was running',
@@ -506,7 +558,7 @@ async function runJob(id: string, jobs: string, o: RunnerOptions, log: Log): Pro
   await (await open(file('log'), 'w')).close();
   const report = file('json');
   const text = await readFile(file('run'), 'utf8');
-  const salvaged = salvageJob(text, o.dataDir);
+  const salvaged = salvageJob(text, o);
   const outcome = (x: Outcome) => writeOutcomeReport(report, { ...salvaged, startedAt }, x);
 
   let code: number;
@@ -514,14 +566,14 @@ async function runJob(id: string, jobs: string, o: RunnerOptions, log: Log): Pro
   let argv: string[] | null = null;
   try {
     job = parseJob(text);
-    argv = jobArguments(job, o.dataDir, report);
+    argv = jobArguments(job, o.dataDir, report, o.folders);
     log({ level: 'info', job: id, msg: jobLine(job) });
   } catch (e) {
     if (!(e instanceof DyadrrError)) throw e;
     code = await outcome({ decision: 'error', code: e.code, message: e.message });
   }
   if (job !== null && argv !== null) {
-    const unmounted = await unmountedInput(job, o.dataDir, Boolean(o.jobsDir));
+    const unmounted = await unmountedInput(job, o.dataDir, Boolean(o.jobsDir), o.folders);
     if (await exists(file('cancel'))) {
       code = await outcome({ decision: 'cancelled', message: 'cancelled: cancelled before it started' });
     } else if (o.signal.aborted) {
@@ -537,24 +589,17 @@ async function runJob(id: string, jobs: string, o: RunnerOptions, log: Log): Pro
   log({ level: code! === 0 ? 'info' : 'warn', job: id, msg: exitLine(code!, written), code: written?.reasons[0]?.code });
 }
 
-/** Lancia Dyadrr e aspetta la fine; un solo SIGTERM per `.cancel` o per lo stop del runner. */
+/** Lancia Dyadrr e aspetta la fine; un solo stop per `.cancel` o per lo stop del runner. */
 async function launch(argv: string[], file: (ext: string) => string, o: RunnerOptions): Promise<number> {
-  const [command, ...args] = o.dyadrr ?? [process.execPath, join(__dirname, 'bin.js')];
-  const child = spawn(command!, [...args, ...argv], {
+  const { child, stop } = launchDyadrr([...(o.dyadrr ?? [process.execPath, join(__dirname, 'bin.js')]), ...argv], {
     cwd: o.dataDir,
     env: o.env ?? process.env,
-    stdio: ['ignore', 'ignore', 'pipe'],
+    stopChannel: o.stopChannel,
   });
   const logStream = createWriteStream(file('log'), { flags: 'a' });
   const logged = new Promise<void>((resolve) => logStream.on('close', () => resolve()));
-  child.stderr.pipe(logStream);
+  child.stderr!.pipe(logStream);
 
-  let stopped = false;
-  const stop = () => {
-    if (stopped || child.exitCode !== null || child.signalCode !== null) return;
-    stopped = true;
-    child.kill('SIGTERM');
-  };
   o.signal.addEventListener('abort', stop);
   const poll = setInterval(() => {
     void exists(file('cancel')).then((c) => c && stop());
@@ -572,7 +617,7 @@ async function launch(argv: string[], file: (ext: string) => string, o: RunnerOp
   const report = await readReport(file('json'));
   if (report) return end.code ?? exitCodeOfReport(report);
   const startedAt = new Date();
-  const { mode, files } = salvageJob(await readFile(file('run'), 'utf8'), o.dataDir);
+  const { mode, files } = salvageJob(await readFile(file('run'), 'utf8'), o);
   return writeOutcomeReport(file('json'), { mode, files, startedAt }, end.error
     ? { decision: 'error', code: 'INTERNAL', message: `dyadrr cannot be launched: ${end.error.message}` }
     : end.signal !== null

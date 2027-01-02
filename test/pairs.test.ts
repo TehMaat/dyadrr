@@ -29,6 +29,7 @@ import {
 } from '../src/pairs.js';
 import { dyadrrVersion, type Report } from '../src/report.js';
 import { runAsync, settle, tempDir } from './helpers/mkv.js';
+import { WINDOWS } from './helpers/program.js';
 
 // Le coppie reali della fase 1 (studio §15, punto 3). Il riassunto si prova
 // sul report vero di un'analisi idonea: 60 s di rumore rosa in 5.1, il
@@ -172,7 +173,7 @@ report.arguments.files = [args[1], args[2]];
 report.arguments.originalLanguage = option('original-language');
 if (args[1].endsWith('hang.mkv')) {
   let n = 0;
-  process.on('SIGTERM', () => {
+  const stop = () => {
     if (++n > 1) return;
     fs.writeFileSync(process.env.SIGNALS, String(n));
     setTimeout(() => {
@@ -181,7 +182,9 @@ if (args[1].endsWith('hang.mkv')) {
       fs.writeFileSync(out, JSON.stringify(report));
       process.exit(50);
     }, 300);
-  });
+  };
+  process.on('SIGTERM', stop);
+  process.on('message', stop);
   fs.writeFileSync(process.env.READY, '');
   setInterval(() => {}, 1000);
 } else {
@@ -277,11 +280,11 @@ test('elenco delle coppie: sezioni, chiavi e commenti; BAD_ARGUMENTS per un elen
 test('argomenti di analyze, cartella dei risultati per default e report riusabili', () => {
   const s = spec({ inputs: ['film/a.mkv', '/film/b.mkv'], originalLanguage: 'jpn' });
   assert.deepEqual(pairArguments(s, '/data', '/data/r/film.json'), [
-    'analyze', '/data/film/a.mkv', '/film/b.mkv', '--original-language=jpn', '--report=/data/r/film.json', '--progress=json',
+    'analyze', resolve('/data/film/a.mkv'), resolve('/film/b.mkv'), '--original-language=jpn', '--report=/data/r/film.json', '--progress=json',
   ]);
   assert.deepEqual(pairArguments(spec(), dir, 'x.json').slice(3), ['--report=x.json', '--progress=json']);
-  assert.equal(defaultResults('/data/taratura/coppie.txt'), '/data/taratura/coppie-results');
-  assert.equal(defaultResults('/data/coppie'), '/data/coppie-results');
+  assert.equal(defaultResults('/data/taratura/coppie.txt'), join('/data/taratura/coppie-results'));
+  assert.equal(defaultResults('/data/coppie'), join('/data/coppie-results'));
 
   const current = { dyadrr: eligible.dyadrr, calibration: eligible.calibration!.version };
   assert.ok(reusable(eligible, spec(), dir, current));
@@ -727,7 +730,9 @@ test('annullamento, crash e Dyadrr ucciso: un solo SIGTERM, report scritto da dy
 
   assert.deepEqual(json<Report>(join(results, 'a-crash.json')).reasons, [{ code: 'INTERNAL', message: 'dyadrr exited with code 3 without a report', explanation: null }]);
   const killed = json<Report>(join(results, 'b-kill.json'));
-  assert.deepEqual(killed.reasons, [{ code: 'INTERRUPTED', message: 'the analysis was interrupted: dyadrr was killed by SIGKILL', explanation: null }]);
+  assert.deepEqual(killed.reasons, [WINDOWS
+    ? { code: 'INTERNAL', message: 'dyadrr exited with code 1 without a report', explanation: null }
+    : { code: 'INTERRUPTED', message: 'the analysis was interrupted: dyadrr was killed by SIGKILL', explanation: null }]);
   assert.equal(killed.mode, 'analyze');
   assert.deepEqual(killed.arguments.files, [p('kill.mkv'), p('donor.mkv')]);
   assert.ok(!existsSync(join(results, 'd-after.json')));
@@ -735,7 +740,7 @@ test('annullamento, crash e Dyadrr ucciso: un solo SIGTERM, report scritto da dy
   const summary = json<Summary>(join(results, 'summary.json'));
   assert.deepEqual(summary.pairs.map((x) => [x.id, x.verdict, x.detail]), [
     ['a-crash', 'error', 'INTERNAL'],
-    ['b-kill', 'error', 'INTERRUPTED'],
+    ['b-kill', 'error', WINDOWS ? 'INTERNAL' : 'INTERRUPTED'],
     ['c-hang', 'cancelled', null],
     ['d-after', 'missing', null],
   ]);
