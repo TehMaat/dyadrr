@@ -111,6 +111,9 @@ before(async () => {
       '--language', '0:ita', p('ita-full.ass'),
     ]),
   ]);
+  // Su Windows due mkvmerge lanciati nello stesso istante danno gli stessi UID
+  // ai sottotitoli, che nei .sup non ne hanno: due film veri non nascono insieme.
+  await runAsync('mkvpropedit', ['-q', p('reference.mkv'), '--edit', 'track:3', '--set', 'track-uid=1003', '--edit', 'track:4', '--set', 'track-uid=1004']);
   reference = await readInput(settle(p('reference.mkv')), { calibration: cal });
   donor = await readInput(settle(p('donor.mkv')), { calibration: cal });
   textDonor = await readInput(settle(p('text-donor.mkv')), { calibration: cal });
