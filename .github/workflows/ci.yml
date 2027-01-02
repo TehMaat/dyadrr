@@ -40,6 +40,26 @@ jobs:
             exit 1
           fi
 
+  # La stessa suite su Windows, dove Dyadrr gira senza Docker (studio §14.5).
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      # I file come nel repository, con le righe che finiscono in LF.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install ffmpeg, mkvtoolnix and dovi_tool
+        shell: pwsh
+        run: |
+          ./scripts/install-windows-tools.ps1 "$env:RUNNER_TEMP\bin"
+          "$env:RUNNER_TEMP\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - run: npm ci
+      - run: npm test
+
   # Ogni PR che cambia Dyadrr alza la versione e la descrive nel CHANGELOG (CONTRIBUTING.md).
   version:
     if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'

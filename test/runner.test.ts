@@ -5,8 +5,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, sta
 import { join, resolve } from 'node:path';
 import { USAGE } from '../src/cli.js';
 import { DyadrrError } from '../src/codes.js';
+import { launchDyadrr } from '../src/launch.js';
 import type { Report } from '../src/report.js';
-import { JOB_KEYS, RUNNER, exitLine, jobArguments, jobLine, logLine, mountedFolders, mountedLine, parseJob, runRunner, type RunnerLogEntry } from '../src/runner.js';
+import { JOB_KEYS, RUNNER, exitLine, jobArguments, jobLine, logLine, mountedFolders, mountedLine, parseFolders, parseJob, runRunner, type RunnerLogEntry } from '../src/runner.js';
 import { dyadrrVersion } from '../src/report.js';
 import { ffmpegSource, mkvmerge, settle, tempDir } from './helpers/mkv.js';
 
@@ -469,6 +470,73 @@ setInterval(() => {}, 1000);
   assert.equal(read(join(data, 'signals')), '1');
   assert.equal(read(file('g-wait', 'exit')), '50\n');
   assert.ok(statSync(file('g-wait', 'exit')).mtimeMs >= statSync(file('g-wait', 'json')).mtimeMs, '.exit comes last');
+});
+
+test('--folder: nomi, percorsi assoluti, la cartella sorvegliata; i percorsi del job restano nelle cartelle', async () => {
+  const films = join(dir, 'Films di prova');
+  const downloads = join(dir, 'altrove', 'downloads');
+  const folders = parseFolders([`watch=${films}`, `downloads=${downloads}`]);
+  const argv = (lines: string[]) => jobArguments(parseJob(lines.join('\n')), films, '/r.json', folders);
+  assert.deepEqual(argv(['command=merge', 'input=watch/Film (2).mkv', 'input=downloads/Film/Film.mkv', 'output=watch/a=b.mkv']).slice(0, 4), [
+    'merge', join(films, 'Film (2).mkv'), join(downloads, 'Film', 'Film.mkv'), `--output=${join(films, 'a=b.mkv')}`,
+  ]);
+  for (const path of ['seeding/a.mkv', 'watch', 'watch/../a.mkv', '']) {
+    assert.throws(() => argv(['command=analyze', `input=${path}`]), (e) => e instanceof DyadrrError && e.code === 'BAD_ARGUMENTS', path);
+  }
+  for (const [values, message] of [
+    [['downloads=/x'], /--folder watch=<path> is missing/],
+    [['watch'], /use <name>=<path>/],
+    [['watch='], /use <name>=<path>/],
+    [['watch=films'], /must be absolute/],
+    [['a/b=/x'], /is not a folder name/],
+    [[`watch=${films}`, `watch=${films}`], /more than once/],
+  ] as const) assert.throws(() => parseFolders(values), message);
+});
+
+test('--folder e stop con un messaggio (come su Windows): un lavoro vero annullato non lascia niente', async () => {
+  const films = join(dir, 'data', 'watch');
+  const empty = join(dir, 'downloads-vuota');
+  mkdirSync(empty);
+  const jobs = join(films, RUNNER.jobsInWatch);
+  const file = (id: string, ext: string) => join(jobs, `${id}.${ext}`);
+  mkdirSync(jobs, { recursive: true });
+  const inputs = ['input=watch/reference.mkv', 'input=watch/donor.mkv', 'original-language=eng'];
+  writeJob(file('w-cancel', 'job'), ['command=analyze', ...inputs], 30);
+  writeJob(file('w-missing', 'job'), ['command=analyze', 'input=downloads/no.mkv', 'input=watch/donor.mkv'], 20);
+  writeJob(file('w-stop', 'job'), ['command=analyze', ...inputs], 10);
+  const stop = new AbortController();
+  const lines: RunnerLogEntry[] = [];
+  const folders = new Map([['watch', films], ['downloads', empty]]);
+  const running = runRunner({ dataDir: films, folders, signal: stop.signal, stopChannel: true, log: (l) => lines.push(l), pollMs: 20, aliveMs: 100 });
+  const working = (id: string) => () => existsSync(file(id, 'log')) && read(file(id, 'log')).includes('"phase"');
+
+  await until('w-cancel at work', working('w-cancel'));
+  writeFileSync(file('w-cancel', 'cancel'), '');
+  await until('w-cancel.exit', () => existsSync(file('w-cancel', 'exit')));
+  assert.equal(read(file('w-cancel', 'exit')), '50\n');
+  assert.deepEqual(report(file('w-cancel', 'json')).reasons, [{ code: 'CANCELLED', message: 'cancelled: received a stop request', explanation: null }]);
+
+  await until('w-stop at work', working('w-stop'));
+  assert.deepEqual(report(file('w-missing', 'json')).reasons.map((r) => r.code), ['INPUT_UNREADABLE']);
+  stop.abort('SIGTERM');
+  await running;
+  assert.equal(read(file('w-stop', 'exit')), '50\n');
+  assert.ok(lines.some((l) => l.msg === 'mounted: watch (rw), downloads (rw)'), JSON.stringify(lines));
+});
+
+test('se il processo che ha lanciato Dyadrr muore, il canale si chiude e Dyadrr si ferma con il report', async () => {
+  const films = join(dir, 'data', 'watch');
+  const json = join(dir, 'orfano.json');
+  const { child } = launchDyadrr(
+    [process.execPath, resolve(__dirname, '..', 'src', 'bin.js'), 'analyze', join(films, 'reference.mkv'), join(films, 'donor.mkv'), '--original-language=eng', `--report=${json}`, '--progress=json'],
+    { cwd: films, env: process.env, stopChannel: true },
+  );
+  // Dopo `disconnect` Node non manda `close`: basta `exit`.
+  const exited = new Promise<number | null>((done) => child.on('exit', done));
+  await new Promise<void>((done) => child.stderr!.on('data', () => done()));
+  child.disconnect();
+  assert.equal(await exited, 50);
+  assert.match(report(json).reasons[0]!.message, /the process that started dyadrr is gone/);
 });
 
 test('processo: dyadrr-runner senza la cartella sorvegliata non parte; con SIGTERM si ferma', async () => {

@@ -2,6 +2,7 @@
 import { createInterface } from 'node:readline';
 import { runCli } from './cli.js';
 import { CancelledError, EXIT_CODES } from './codes.js';
+import { onStopMessage } from './launch.js';
 
 // Il processo `dyadrr` (studio §10): segnali di stop, terminale, codice di
 // uscita. Tutto il resto è in `cli.ts`.
@@ -13,10 +14,13 @@ let stops = 0;
  * Un segnale di stop annulla il lavoro: i programmi esterni ricevono
  * SIGTERM, i temporanei si eliminano e il report dice `cancelled`. Un secondo
  * segnale esce subito, senza pulizia (gli avanzi si eliminano all'avvio
- * successivo, §6.4).
+ * successivo, §6.4). Lanciato dal runner su Windows, lo stop arriva da un
+ * canale (`launch.ts`): lì il Ctrl-C di un terminale o di un servizio arriva
+ * anche qui, insieme al messaggio, e il secondo stop non vale.
  */
+const launched = onStopMessage((error) => controller.abort(error));
 function stop(signal: NodeJS.Signals): void {
-  if (++stops > 1) process.exit(EXIT_CODES.cancelled);
+  if (++stops > 1 && !launched) process.exit(EXIT_CODES.cancelled);
   controller.abort(new CancelledError(`received ${signal}`));
 }
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => stop(signal));

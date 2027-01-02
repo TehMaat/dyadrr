@@ -10,6 +10,7 @@ import * as explain from './explain.js';
 import type { InputFile, InputTrack, TrackType } from './inputs.js';
 import { isTextSubtitle, type ExtraTrack, type Plan } from './plan.js';
 import { droppedReference } from './selection.js';
+import { removeAll } from './files.js';
 import { DEFAULT_TOOLS, runTool, runToolStreaming, type RunOptions, type ToolName, type ToolPaths, type ToolResult } from './tools.js';
 
 // Costruzione del file finale (studio §6, §7, §13): dal piano ai comandi di
@@ -870,7 +871,7 @@ export async function removeStaleJobs(tempDir: string): Promise<string[]> {
     if (!m || m[1] !== hostname()) continue;
     const pid = Number(m[2]);
     if (pid === process.pid ? ownJobs.has(name) : processAlive(pid)) continue;
-    await rm(join(tempDir, name), { recursive: true, force: true });
+    await removeAll(join(tempDir, name));
     removed.push(name);
   }
   return removed;
@@ -1100,7 +1101,7 @@ export async function buildMerge(request: BuildRequest, options: BuildOptions = 
 
 /** Elimina la cartella di lavoro, e la cartella dei temporanei predefinita se resta vuota. */
 export async function discardBuild(build: Pick<Build, 'jobDir' | 'tempDir' | 'defaultTempDir'>): Promise<void> {
-  await rm(build.jobDir, { recursive: true, force: true });
+  await removeAll(build.jobDir);
   ownJobs.delete(basename(build.jobDir));
   if (build.defaultTempDir) await rmdir(build.tempDir).catch(() => undefined);
 }
