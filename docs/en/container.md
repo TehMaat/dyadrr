@@ -106,6 +106,25 @@ where the jobs are, and `/data/watch` is no longer needed:
 Wayfinderr will use it with TehMaat/wayfinderr#284. Without the variable nothing
 changes.
 
+### Without Docker
+
+The runner also works directly on the system, for example on Windows. Each
+shared folder then has its own path, with `--folder`:
+
+```powershell
+dyadrr-runner --folder watch=D:\Films --folder downloads=E:\Downloads
+```
+
+- `watch` is Wayfinderr's watched folder and is always needed; the jobs are in
+  there, in `.wayfinderr/dyadrr/jobs/`. The paths are absolute.
+- The names are those of the paths in the jobs (`downloads/Film/Film.mkv`): the
+  jobs don't change. A name that isn't there is `BAD_ARGUMENTS`.
+- `--data` can't be used with it, and `DYADRR_JOBS_DIR` doesn't apply.
+- The report gives the real paths (`D:\Films\…`).
+- Windows has no signals: the runner asks Dyadrr to stop with a message, with
+  the same effect (`cancelled`, exit code 50, no temporary files). If the runner
+  is closed by force, Dyadrr stops by itself.
+
 ## Files of the job folder
 
 | File | Who writes it | What it contains |
