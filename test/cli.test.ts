@@ -560,13 +560,13 @@ test('report: un annullamento o un errore non sostituiscono il report di un\'ese
   const error = await cli(['analyze', 'reference.mkv', '--report', 'kept.json']);
   assert.equal(error.code, 30);
   assert.equal(readFileSync(p('kept.json'), 'utf8'), kept);
-  assert.match(error.stdout, /\/kept-error-\d{8}T\d{6}Z\.json\n$/);
+  assert.match(error.stdout, /[\\/]kept-error-\d{8}T\d{6}Z\.json\n$/);
   assert.deepEqual(reasons(error), ['BAD_ARGUMENTS']);
 
   // Con --progress json stderr resta fatto di sole righe JSON: basta stdout.
   const quiet = await cli(['analyze', 'reference.mkv', 'donor.mkv', '--report', 'kept.json', '--progress', 'json'], { signal: stop.signal });
   assert.equal(quiet.code, 50);
-  assert.match(quiet.stdout, /\/kept-cancelled-/);
+  assert.match(quiet.stdout, /[\\/]kept-cancelled-/);
   assert.deepEqual(quiet.events.map((e) => e.event), ['end']);
 
   // Un report che non conclude si sostituisce, anche con un altro che non conclude.
