@@ -10,6 +10,7 @@ import type { Report } from '../src/report.js';
 import { JOB_KEYS, RUNNER, exitLine, jobArguments, jobLine, logLine, mountedFolders, mountedLine, parseFolders, parseJob, runRunner, type RunnerLogEntry } from '../src/runner.js';
 import { dyadrrVersion } from '../src/report.js';
 import { ffmpegSource, mkvmerge, settle, tempDir } from './helpers/mkv.js';
+import { WINDOWS } from './helpers/program.js';
 
 // Il runner dei file job (studio §14.1) su una cartella di prova con la stessa
 // forma di /data nel container: `watch/` e la cartella dei job dentro. Il
@@ -195,7 +196,7 @@ test('runner: un job alla volta dal più vecchio, .log, .json e .exit; .cancel; 
   assert.equal(read(file('c-cancel', 'exit')), '50\n');
   const c = report(file('c-cancel', 'json'));
   assert.equal(c.decision, 'cancelled');
-  assert.deepEqual(c.reasons, [{ code: 'CANCELLED', message: 'cancelled: received SIGTERM', explanation: null }]);
+  assert.deepEqual(c.reasons, [{ code: 'CANCELLED', message: WINDOWS ? 'cancelled: received a stop request' : 'cancelled: received SIGTERM', explanation: null }]);
   assert.ok(c.inputs.every((i) => i !== null), 'the inputs were read');
   const events = read(file('c-cancel', 'log')).trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
   assert.deepEqual(events[0], { event: 'phase', phase: 'read', elapsedMs: events[0]!.elapsedMs });
@@ -314,7 +315,7 @@ process.exit(30);
   assert.equal(exitLine(40, null), 'exit code 40');
 });
 
-test('cartelle montate: una in sola lettura si dice ro; la cartella sorvegliata non scrivibile ferma il runner', { skip: process.getuid?.() === 0 && 'root writes everywhere' }, async () => {
+test('cartelle montate: una in sola lettura si dice ro; la cartella sorvegliata non scrivibile ferma il runner', { skip: WINDOWS ? 'no read-only folders on Windows' : process.getuid?.() === 0 && 'root writes everywhere' }, async () => {
   const { data } = dataDir('data-ro');
   const downloads = join(data, 'downloads');
   const watch = join(data, 'watch');
@@ -408,14 +409,16 @@ process.stderr.write(JSON.stringify({ event: 'phase', phase: 'read', elapsedMs: 
 if (args[1].endsWith('kill.mkv')) process.kill(process.pid, 'SIGKILL');
 if (args[1].endsWith('exit.mkv')) process.exit(3);
 let signals = 0;
-process.on('SIGTERM', () => {
+const stop = () => {
   if (++signals > 1) return;
   setTimeout(() => {
     fs.writeFileSync(process.env.SIGNALS, String(signals));
     fs.writeFileSync(report, JSON.stringify({ decision: 'cancelled', reasons: [{ code: 'CANCELLED', message: 'cancelled' }] }));
     process.exit(50);
   }, 500);
-});
+};
+process.on('SIGTERM', stop);
+process.on('message', stop);
 fs.writeFileSync(process.env.READY, '');
 setInterval(() => {}, 1000);
 `);
@@ -457,7 +460,10 @@ setInterval(() => {}, 1000);
 
   assert.equal(read(file('e-kill', 'exit')), '40\n');
   assert.deepEqual(report(file('e-kill', 'json')).reasons, [
-    { code: 'INTERRUPTED', message: 'the job was interrupted: dyadrr was killed by SIGKILL', explanation: null },
+    // Su Windows un processo ucciso esce con 1, senza dire da chi.
+    WINDOWS
+      ? { code: 'INTERNAL', message: 'dyadrr exited with code 1 without a report', explanation: null }
+      : { code: 'INTERRUPTED', message: 'the job was interrupted: dyadrr was killed by SIGKILL', explanation: null },
   ]);
   assert.match(read(file('e-kill', 'log')), /^\{"event":"phase","phase":"read","elapsedMs":0\}\n$/);
   assert.equal(read(file('f-exit', 'exit')), '40\n');
@@ -539,7 +545,7 @@ test('se il processo che ha lanciato Dyadrr muore, il canale si chiude e Dyadrr 
   assert.match(report(json).reasons[0]!.message, /the process that started dyadrr is gone/);
 });
 
-test('processo: dyadrr-runner senza la cartella sorvegliata non parte; con SIGTERM si ferma', async () => {
+test('processo: dyadrr-runner senza la cartella sorvegliata non parte; con SIGTERM si ferma', { skip: WINDOWS && 'no signals on Windows' }, async () => {
   const bin = resolve(__dirname, '..', 'src', 'runner-bin.js');
   const start = (args: string[], env: NodeJS.ProcessEnv = {}) => {
     const child = spawn(process.execPath, [bin, ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });

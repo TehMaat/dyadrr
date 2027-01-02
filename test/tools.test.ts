@@ -1,6 +1,6 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadCalibration } from '../src/calibration.js';
 import { DyadrrError } from '../src/codes.js';
@@ -16,6 +16,7 @@ import {
   withoutGuiLines,
 } from '../src/tools.js';
 import { tempDir } from './helpers/mkv.js';
+import { fakeProgram } from './helpers/program.js';
 
 const dir = tempDir();
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -28,10 +29,7 @@ const code = (expected: string) => (e: unknown) => {
 
 /** Un finto programma che stampa sempre lo stesso testo. */
 function fake(name: string, output: string): string {
-  const path = join(dir, name);
-  writeFileSync(path, `#!/bin/sh\ncat <<'EOF'\n${output}\nEOF\n`);
-  chmodSync(path, 0o755);
-  return path;
+  return fakeProgram(dir, name, `console.log(${JSON.stringify(output)});`);
 }
 
 test('versioni di mkvmerge e ffmpeg', async () => {
