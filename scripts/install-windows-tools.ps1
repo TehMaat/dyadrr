@@ -16,7 +16,7 @@ $tools = @(
      Sha = '0d9733d311dfe49f9dca0c350f7e6d978182673d333c6f07f7365daf9e6c81eb'
      Files = @('dovi_tool.exe') },
   @{ Url = 'https://mkvtoolnix.download/windows/releases/92.0/mkvtoolnix-64-bit-92.0.zip'
-     Sha = ''
+     Sha = 'dbc9f15979df40ffee7023d197ac3ad8cea037903783bd31afc87542111ac423'
      Files = 'mkvmerge.exe', 'mkvextract.exe', 'mkvpropedit.exe', 'mkvinfo.exe' }
 )
 
@@ -28,7 +28,7 @@ try {
     $zip = Join-Path $temp 'tool.zip'
     Invoke-WebRequest -Uri $tool.Url -OutFile $zip -UseBasicParsing
     $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($sha -ne $tool.Sha) { Write-Warning "$($tool.Url): SHA-256 $sha" }
+    if ($sha -ne $tool.Sha) { throw "$($tool.Url): SHA-256 $sha, expected $($tool.Sha)" }
     $out = Join-Path $temp 'out'
     Expand-Archive $zip $out
     foreach ($name in $tool.Files) {

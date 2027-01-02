@@ -280,11 +280,11 @@ test('elenco delle coppie: sezioni, chiavi e commenti; BAD_ARGUMENTS per un elen
 test('argomenti di analyze, cartella dei risultati per default e report riusabili', () => {
   const s = spec({ inputs: ['film/a.mkv', '/film/b.mkv'], originalLanguage: 'jpn' });
   assert.deepEqual(pairArguments(s, '/data', '/data/r/film.json'), [
-    'analyze', '/data/film/a.mkv', '/film/b.mkv', '--original-language=jpn', '--report=/data/r/film.json', '--progress=json',
+    'analyze', resolve('/data/film/a.mkv'), resolve('/film/b.mkv'), '--original-language=jpn', '--report=/data/r/film.json', '--progress=json',
   ]);
   assert.deepEqual(pairArguments(spec(), dir, 'x.json').slice(3), ['--report=x.json', '--progress=json']);
-  assert.equal(defaultResults('/data/taratura/coppie.txt'), '/data/taratura/coppie-results');
-  assert.equal(defaultResults('/data/coppie'), '/data/coppie-results');
+  assert.equal(defaultResults('/data/taratura/coppie.txt'), join('/data/taratura/coppie-results'));
+  assert.equal(defaultResults('/data/coppie'), join('/data/coppie-results'));
 
   const current = { dyadrr: eligible.dyadrr, calibration: eligible.calibration!.version };
   assert.ok(reusable(eligible, spec(), dir, current));

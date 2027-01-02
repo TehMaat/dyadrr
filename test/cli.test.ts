@@ -537,7 +537,7 @@ test('CANCELLED: un segnale di stop durante il merge o durante l\'analisi; tempo
   assert.deepEqual(reasons(a), ['CANCELLED']);
   assert.equal(a.report!.measurement, null);
   // Senza --report il nome viene da modalità e ora.
-  assert.match(a.stdout, /\/dyadrr-analyze-\d{8}T\d{6}Z\.json\n$/);
+  assert.match(a.stdout, /[\\/]dyadrr-analyze-\d{8}T\d{6}Z\.json\n$/);
 });
 
 test('report: un annullamento o un errore non sostituiscono il report di un\'esecuzione finita', async () => {
@@ -552,7 +552,7 @@ test('report: un annullamento o un errore non sostituiscono il report di un\'ese
   const cancelled = await cli(['analyze', 'reference.mkv', 'donor.mkv', '--report', 'kept.json'], { signal: stop.signal });
   assert.equal(cancelled.code, 50, cancelled.stderr);
   assert.equal(readFileSync(p('kept.json'), 'utf8'), kept, 'the finished report is untouched');
-  assert.match(cancelled.stdout, /\/kept-cancelled-\d{8}T\d{6}Z\.json\n$/);
+  assert.match(cancelled.stdout, /[\\/]kept-cancelled-\d{8}T\d{6}Z\.json\n$/);
   assert.equal(cancelled.report!.decision, 'cancelled');
   assert.equal(cancelled.report!.arguments.report, cancelled.stdout.trim());
   assert.match(cancelled.stderr, /kept\.json is of a finished run and is not overwritten: this report is .*kept-cancelled-/);

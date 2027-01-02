@@ -103,9 +103,9 @@ test('file job: chiavi e percorsi relativi alle cartelle montate; BAD_ARGUMENTS 
   });
   assert.deepEqual(jobArguments(job, '/data', '/data/watch/.wayfinderr/dyadrr/jobs/a.json'), [
     'merge',
-    '/data/watch/Film (2).mkv',
-    '/data/downloads/Film/Film.mkv',
-    '--output=/data/watch/Film = Il film.mkv',
+    join('/data/watch/Film (2).mkv'),
+    join('/data/downloads/Film/Film.mkv'),
+    `--output=${join('/data/watch/Film = Il film.mkv')}`,
     '--tail=trim',
     '--inputs=keep',
     '--original-language=eng',
@@ -118,7 +118,7 @@ test('file job: chiavi e percorsi relativi alle cartelle montate; BAD_ARGUMENTS 
   // `dovi` (#103): l'ordine degli ingressi conta, e resta quello del job.
   assert.deepEqual(
     jobArguments(parseJob('command=dovi\ninput=watch/hdr.mkv\ninput=downloads/dv.mkv\noutput=watch/out.mkv\n'), '/data', '/r.json'),
-    ['dovi', '/data/watch/hdr.mkv', '/data/downloads/dv.mkv', '--output=/data/watch/out.mkv', '--report=/r.json', '--progress=json'],
+    ['dovi', join('/data/watch/hdr.mkv'), join('/data/downloads/dv.mkv'), `--output=${join('/data/watch/out.mkv')}`, '--report=/r.json', '--progress=json'],
   );
 
   // Le chiavi sono le opzioni della riga di comando, salvo quelle del runner.
